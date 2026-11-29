@@ -3,5 +3,7 @@
   "item.caihongcity.wallet": "Wallet",
   "item.caihongcity.wallet.hint": "Wallet balance: %s CHB",
   "item.caihongcity.wallet.deposited": "Deposited %s banknote(s)",
+  "item.caihongcity.wallet.withdrawn": "Withdrew %s banknote(s) of denomination %s",
+  "item.caihongcity.wallet.empty": "The wallet is empty",
   "itemGroup.caihongcity-currency.currency": "CaihongCity: Currency"
 }
