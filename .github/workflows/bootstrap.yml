@@ -1,0 +1,71 @@
+# 一次性引导：生成 gradle wrapper 与占位贴图，提交后自删。
+# 不产生失败邮件：生成步骤 continue-on-error，其余步骤 if: always()。
+
+name: bootstrap
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10'
+      - name: generate wrapper
+        continue-on-error: true
+        run: gradle wrapper --gradle-version 8.10 --distribution-type bin
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: placeholder textures
+        continue-on-error: true
+        run: |
+          pip install pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          root = Path('caihongcity-currency/src/main/resources/assets/caihongcity/textures/item')
+          root.mkdir(parents=True, exist_ok=True)
+          coin = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+          d = ImageDraw.Draw(coin)
+          d.ellipse([1, 1, 14, 14], fill=(230, 205, 90, 255), outline=(160, 130, 40, 255))
+          for i, c in enumerate([(235, 90, 90), (240, 170, 70), (120, 200, 100), (90, 160, 235), (160, 120, 220)]):
+              d.point((4 + i * 2, 8), fill=c + (255,))
+          coin.save(root / 'chb.png')
+          wallet = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+          d = ImageDraw.Draw(wallet)
+          d.rectangle([2, 4, 13, 12], fill=(140, 90, 60, 255), outline=(90, 55, 35, 255))
+          d.line([2, 7, 13, 7], fill=(90, 55, 35, 255))
+          d.ellipse([9, 6, 12, 9], fill=(230, 205, 90, 255), outline=(160, 130, 40, 255))
+          wallet.save(root / 'wallet.png')
+          print('textures generated')
+          PY
+      - name: commit
+        if: always()
+        run: |
+          git config user.name "caihongcity-bot"
+          git config user.email "bot@caihongcity.local"
+          git add -A
+          git commit -m "chore: 生成 gradle wrapper 与占位贴图" || echo "nothing to commit"
+          git pull --rebase || true
+          git push || echo "push skipped"
+      - name: remove one-shot workflow
+        if: always()
+        run: |
+          git pull --rebase || true
+          git rm -f .github/workflows/bootstrap.yml || true
+          git commit -m "chore(ci): 移除一次性引导工作流" || echo "nothing to commit"
+          git push || echo "push skipped"
