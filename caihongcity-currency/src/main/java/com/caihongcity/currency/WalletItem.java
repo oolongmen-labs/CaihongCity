@@ -125,7 +125,7 @@ public class WalletItem extends Item {
         }
         nbt.put(CONTENTS, list);
 
-        ItemStack stack = CurrencyApi.create(item, bestDenom, take);
+        ItemStack stack = stackOf(item, bestDenom, take);
         ItemStack handStack = user.getStackInHand(targetHand);
         if (handStack.isEmpty()) {
             user.setStackInHand(targetHand, stack);
@@ -133,6 +133,23 @@ public class WalletItem extends Item {
             user.getInventory().offerOrDrop(stack);
         }
         return new int[]{take, bestDenom};
+    }
+
+    /**
+     * 造一叠纸币。阶梯内的面额走 {@link CurrencyApi#create}（校验 + 写 NBT）；
+     * 阶梯外的历史面额（早期版本留下的）直接按原数值写 NBT——这类纸币在彩虹市与钢云
+     * 都按 0 值处理（{@link CurrencyApi#denominationOf} 返回 0），但要能取出来，
+     * 不能因为校验把旧钱卡死在钱包里，更不能抛异常。
+     */
+    private static ItemStack stackOf(Item item, int denomination, int count) {
+        if (CurrencyApi.isAllowedDenomination(denomination)) {
+            return CurrencyApi.create(item, denomination, count);
+        }
+        ItemStack stack = new ItemStack(item, count);
+        NbtCompound nbt = new NbtCompound();
+        nbt.putInt(CurrencyApi.NBT_DENOMINATION, denomination);
+        stack.setNbt(nbt);
+        return stack;
     }
 
     /**
