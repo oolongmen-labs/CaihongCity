@@ -23,7 +23,8 @@ import net.minecraft.world.World;
  * 条目按 (物品 id, 面额) 分组——同一种物品的不同面额是两条独立记录。
  * 余额 = Σ 面额 × 张数；旧数据缺 {@code denom} 时按物品默认面额回退。
  *
- * <p>本期落地“存入手持货币 + 查看余额”；取出与支付求解在下期接 PaymentSolver。
+ * <p>交互：另一只手拿货币 → 存入；潜行 + 右键 → 取出面额最大的一叠；普通右键 → 列出内容与余额。
+ * 三栏 GUI（存入 / 余额 / 按面额取出）留到界面批次。
  */
 public class WalletItem extends Item {
     public static final String CONTENTS = "Contents";
@@ -49,10 +50,82 @@ public class WalletItem extends Item {
         if (deposited > 0) {
             user.setStackInHand(other, new ItemStack(Items.AIR));
             user.sendMessage(Text.translatable("item.caihongcity.wallet.deposited", deposited), true);
+            return TypedActionResult.success(wallet);
         }
 
-        user.sendMessage(Text.translatable("item.caihongcity.wallet.hint", balance(wallet)), true);
+        // 潜行 + 右键：取出面额最大的一叠
+        if (user.isSneaking()) {
+            int[] withdrawn = withdrawLargest(wallet, user, other);
+            if (withdrawn == null) {
+                user.sendMessage(Text.translatable("item.caihongcity.wallet.empty"), true);
+            } else {
+                user.sendMessage(Text.translatable("item.caihongcity.wallet.withdrawn",
+                        withdrawn[0], withdrawn[1]), true);
+            }
+            return TypedActionResult.success(wallet);
+        }
+
+        // 普通右键：列出内容与余额
+        user.sendMessage(Text.translatable("item.caihongcity.wallet.hint", balance(wallet)), false);
+        List<String> contents = describeContents(wallet);
+        if (contents.isEmpty()) {
+            user.sendMessage(Text.translatable("item.caihongcity.wallet.empty"), false);
+        } else {
+            for (String line : contents) {
+                user.sendMessage(Text.literal(line), false);
+            }
+        }
         return TypedActionResult.success(wallet);
+    }
+
+    /**
+     * 取出面额最大的一叠（最多 64 张），放进空着的那只手，塞不下就掉在脚下。
+     * 返回 {张数, 面额}；钱包为空返回 null。
+     */
+    public static int[] withdrawLargest(ItemStack wallet, PlayerEntity user, Hand targetHand) {
+        NbtCompound nbt = wallet.getNbt();
+        if (nbt == null || !nbt.contains(CONTENTS)) {
+            return null;
+        }
+        NbtList list = nbt.getList(CONTENTS, NbtList.COMPOUND_TYPE);
+        int bestIndex = -1;
+        int bestDenom = 0;
+        for (int i = 0; i < list.size(); i++) {
+            NbtCompound entry = list.getCompound(i);
+            int denom = entryDenomination(entry);
+            if (denom > bestDenom) {
+                bestDenom = denom;
+                bestIndex = i;
+            }
+        }
+        if (bestIndex < 0) {
+            return null;
+        }
+
+        NbtCompound entry = list.getCompound(bestIndex);
+        Identifier itemId = Identifier.tryParse(entry.getString(ID));
+        Item item = itemId == null ? null : Registries.ITEM.get(itemId);
+        if (item == null || item == Items.AIR) {
+            return null;
+        }
+
+        int available = entry.getInt(COUNT);
+        int take = Math.min(available, Math.max(1, item.getMaxCount()));
+        if (available == take) {
+            list.remove(bestIndex);
+        } else {
+            entry.putInt(COUNT, available - take);
+        }
+        nbt.put(CONTENTS, list);
+
+        ItemStack stack = CurrencyApi.create(item, bestDenom, take);
+        ItemStack handStack = user.getStackInHand(targetHand);
+        if (handStack.isEmpty()) {
+            user.setStackInHand(targetHand, stack);
+        } else {
+            user.getInventory().offerOrDrop(stack);
+        }
+        return new int[]{take, bestDenom};
     }
 
     /**
