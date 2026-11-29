@@ -1,0 +1,6 @@
+{
+  "item.caihongcity.chb": "Rainbow Coin",
+  "item.caihongcity.wallet": "Wallet",
+  "item.caihongcity.wallet.hint": "Wallet balance: %s CHB",
+  "itemGroup.caihongcity-currency.currency": "CaihongCity: Currency"
+}

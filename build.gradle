@@ -1,0 +1,8 @@
+plugins {
+    id 'fabric-loom' version '1.7-SNAPSHOT' apply false
+}
+
+allprojects {
+    group = project.maven_group
+    version = project.mod_version
+}

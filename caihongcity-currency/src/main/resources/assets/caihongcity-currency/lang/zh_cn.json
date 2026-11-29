@@ -1,0 +1,6 @@
+{
+  "item.caihongcity.chb": "彩虹币",
+  "item.caihongcity.wallet": "钱包",
+  "item.caihongcity.wallet.hint": "钱包余额：%s 彩虹币",
+  "itemGroup.caihongcity-currency.currency": "彩虹市：货币"
+}
