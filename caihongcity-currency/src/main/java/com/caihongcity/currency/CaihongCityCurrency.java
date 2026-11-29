@@ -1,10 +1,12 @@
 package com.caihongcity.currency;
 
 import com.caihongcity.currency.api.CurrencyApi;
+import com.caihongcity.currency.compat.SteelCloudCompat;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.text.Text;
@@ -20,8 +22,13 @@ import org.slf4j.LoggerFactory;
  * 文档里的 {@code caihongcity:CHB} 只能作为常量名/展示用。
  *
  * <p>面额不再写死在注册处：默认面额 100 只是“新造一张时的缺省值”，
- * 真正面额挂在物品栈 NBT（{@link CurrencyApi#NBT_DENOMINATION}）。
+ * 真正面额挂在物品栈 NBT（{@link CurrencyApi#NBT_DENOMINATION}），
+ * 且必须在 {@link CurrencyApi#DENOMINATION_LADDER} 阶梯内。
  * 装了 {@code steelcloud-core} 时彩虹市面值 API 停用，改由钢云纪元定义。
+ *
+ * <p>物品注册是“需要才注册”：如果钢云纪元已经先注册了 {@code caihongcity:chb}
+ * （它只在彩虹市缺席时才自注册兜底，但初始化顺序不保证），这里直接复用它，
+ * 绝不重复注册（重复 id 会直接崩 Registry）。
  */
 public class CaihongCityCurrency implements ModInitializer {
     public static final String MOD_ID = "caihongcity-currency";
@@ -39,8 +46,8 @@ public class CaihongCityCurrency implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        CHB = Registry.register(Registries.ITEM, CHB_ID, new Item(new Item.Settings()));
-        WALLET = Registry.register(Registries.ITEM, WALLET_ID, new WalletItem(new Item.Settings().maxCount(1)));
+        CHB = registerOrReuse(CHB_ID, new Item(new Item.Settings()));
+        WALLET = registerOrReuse(WALLET_ID, new WalletItem(new Item.Settings().maxCount(1)));
 
         CurrencyApi.register(CHB_ID, CHB_DEFAULT_DENOMINATION);
 
@@ -53,12 +60,29 @@ public class CaihongCityCurrency implements ModInitializer {
                 })
                 .build());
 
+        // 只在装了钢云纪元时生效：保证 caihongcity:chb 的 CurrencySpec 不会因初始化顺序而缺失
+        SteelCloudCompat.onInitialize(CHB);
+
         if (CurrencyApi.isStandalone()) {
-            LOGGER.info("CaihongCity currency API active (standalone), chb={} default denomination={}",
-                    CHB_ID, CHB_DEFAULT_DENOMINATION);
+            LOGGER.info("CaihongCity currency API active (standalone), chb={} default denomination={} ladder={}",
+                    CHB_ID, CHB_DEFAULT_DENOMINATION, CurrencyApi.ladderText());
         } else {
             LOGGER.info("steelcloud-core detected: CaihongCity currency API disabled, "
-                    + "denominations are authoritative in SteelCloud (chb={})", CHB_ID);
+                    + "denominations are authoritative in SteelCloud (chb={} ladder={})",
+                    CHB_ID, CurrencyApi.ladderText());
         }
+    }
+
+    /**
+     * 注册物品；如果该 id 已被其它模组注册（例如钢云纪元先初始化并自注册了彩虹币兜底），
+     * 直接复用已有物品，避免重复注册崩 Registry。
+     */
+    private static Item registerOrReuse(Identifier id, Item item) {
+        Item existing = Registries.ITEM.get(id);
+        if (existing != Items.AIR) {
+            LOGGER.warn("{} 已被其它模组注册，彩虹市复用该物品（不会重复注册）", id);
+            return existing;
+        }
+        return Registry.register(Registries.ITEM, id, item);
     }
 }

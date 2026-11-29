@@ -2,21 +2,25 @@
 
 本子项目提供两样东西：彩虹币物品（`caihongcity:chb`）与钱包（`caihongcity:wallet`），以及一个可以在独立运行时定义“物品面值”的 API。
 
-## 一、面额走 NBT，不走注册代码
+## 一、面额阶梯（与钢云纪元逐值对齐）
 
-早期实现把面值写死在注册处（“彩虹币 = 100”），同一种物品只能有一个面值。现在改成：
+阶梯固定为 **100 / 50 / 20 / 10 / 5 / 1**（降序），代码里是 `CurrencyApi.DENOMINATION_LADDER`，必须与钢云纪元 `RainbowCurrency.LADDER` 完全一致。
 
-- 物品栈 NBT 里放 `Denomination=<int>`；
-- 面额相同时才能堆叠——这条不需要 mixin：`ItemStack.canCombine` 用 `Objects.equals` 比较两个栈的 NBT，`PlayerInventory` 的合并逻辑也走它，所以不同面额的纸币天然不会叠在一起；
-- 物品的“默认面额”（新造一张时的缺省值，彩虹币 = 100）由 `CurrencyApi.register(itemId, defaultValue)` 登记，只作缺省，不参与判断面额归属。
+- 物品栈 NBT 里放 `Denomination=<int>`；面额相同才堆叠——`ItemStack.canCombine` 用 `Objects.equals` 比较 NBT，不同面额的纸币天然不叠。
+- 物品的“默认面额”（新造一张时的缺省值，彩虹币 = 100）由 `CurrencyApi.register(itemId, defaultValue)` 登记，且必须落在阶梯内。
+- `CurrencyApi.create(...)` 只接受阶梯内的面额，其它值直接 `IllegalArgumentException`，避免产出钢云读不懂的纸币。
+- `denominationOf(...)` 读 NBT；NBT 写了阶梯外的值时返回 **0**，不回退默认值。这与钢云 `CurrencySpec#denominationValueOf` 同口径：一张野面额纸币在两边都算 0 值，不会出现两套解释。
 
 取面额的唯一入口：
 
 ```java
-int d = CurrencyApi.denominationOf(stack);   // 优先 NBT，其次默认值，非货币返回 0
-ItemStack note = CurrencyApi.create(CurrencyItem, 50, 3); // 造 3 张面额 50
-long value = CurrencyApi.totalValue(note);   // 50 × 3
+int d = CurrencyApi.denominationOf(stack);              // 优先 NBT，其次默认值，非货币或阶梯外返回 0
+ItemStack note = CurrencyApi.create(CurrencyItem, 50, 3); // 造 3 张面额 50（面额必须在阶梯内）
+long value = CurrencyApi.totalValue(note);              // 50 × 3
+boolean ok = CurrencyApi.isAllowedDenomination(33);     // false
 ```
+
+> 要新增面额，必须两边同时改：彩虹市 `CurrencyApi.DENOMINATION_LADDER` 与钢云纪元 `RainbowCurrency.LADDER`。只改一边，另一边会把该面额当成 0。
 
 ## 二、和钢云纪元的关系：装了就不启用
 
@@ -27,27 +31,43 @@ long value = CurrencyApi.totalValue(note);   // 50 × 3
 | 只装彩虹市 | `CurrencyApi` | 按 NBT 定义面额，独立结算 |
 | 装了钢云纪元 | `steelcloud-core` 的 `CurrencyService` | `CurrencyApi` 停用（`isStandalone()` 为 false），彩虹市只保留物品与钱包容器 |
 
-设计意图：彩虹市要能单独当一个小型经济模组跑，但一旦进入钢云纪元整合包，经济规则（税率、额度、物价表、死亡阈值禁售）都在钢云纪元，彩虹市不能和它抢定义权，否则同一个 `caihongcity:chb` 会出现两套面额解释。
+物品 id 两边完全一致（`caihongcity:chb`）：装了彩虹市，钢云纪元不再重复注册（重复 id 会崩 Registry）。彩虹市这边也做了对称保护——注册前先 `Registries.ITEM.get(id)`，若该 id 已被注册则复用，绝不重复注册。
 
-> 待办：钢云纪元的 `CurrencySpec` 目前显式禁止“同一 Item 对应多个面额”（构造器里用 `seenItems` 校验）。要支持 NBT 面额，需要给它加一个“面额由 NBT 提供”的规格分支（例如 `CurrencySpec#dynamicDenomination(nbtKey)`），`CurrencyService#getBalance` 扫描物品栏时按栈取值。这一步在钢云纪元仓库做。
+### 初始化顺序与 CurrencySpec 补注册
+
+钢云的 `RainbowCurrency.register()` 在它自己的 `onInitialize()` 里读 `Registries.ITEM.get(caihongcity:chb)`；Fabric 不保证模组初始化顺序，钢云先跑时会读到 AIR、记一条 WARN 后直接返回，**连 CurrencySpec 都不注册**（彩虹币在钢云经济里静默失效：钱包存不进、余额恒 0）。
+
+彩虹市为此加了 `com/.../compat/SteelCloudCompat`：
+
+1. 模组初始化末尾试一次——若钢云已完成初始化且 `caihongcity:chb` 的 CurrencySpec 缺席，按钢云公开 API 补注册；
+2. `SERVER_STARTING` 再兜一次，覆盖“钢云后初始化”的情况；
+3. 已存在则跳过，绝不覆盖钢云自己的定义。
+
+实现用反射而不是编译期依赖：彩虹市对钢云必须是可选依赖（不装也能独立跑）。任何失败只记日志，不影响启动。
 
 ## 三、钱包数据格式
 
-`WalletItem` 的 NBT：
+`WalletItem` 的 NBT 与钢云 `SteelWalletItem` 共用同一个结构（条目多一个 `currency`）：
 
 ```
 Contents: [
-  { id: "caihongcity:chb", denom: 100, count: 50 },
-  { id: "caihongcity:chb", denom: 50,  count: 3  }
+  { currency: "caihongcity:chb", id: "caihongcity:chb", denom: 100, count: 50 },
+  { currency: "caihongcity:chb", id: "caihongcity:chb", denom: 50,  count: 3  }
 ]
 ```
 
 - 按 (物品 id, 面额) 分组，同 id 不同面额是两条记录；
+- `currency` = 货币 id，本模组里与物品 id 相同（`caihongcity:chb`），与钢云条目字段对齐，两个钱包内容语义一致；
+- 读到旧格式（缺 `currency`）时仍按 (id, denom) 匹配，并在下次写入/合并时补齐该字段；
 - 余额 = Σ denom × count；旧数据缺 `denom` 时回退物品默认面额；
 - 容量无限；`deposit` / `withdraw` / `balance` / `countOf` / `describeContents` 都是静态工具方法，供支付求解器和界面复用。
 
-## 四、还没做的
+## 四、语言文件
+
+语言文件在 `assets/caihongcity/lang/{zh_cn,en_us}.json`（命名空间是 `caihongcity`，不是模组 id）。放错目录会导致物品名、钱包提示全部显示原始 key，钢云纪元 `Text.translatable("item.caihongcity.chb")` 的货币名也会一起失效。
+
+## 五、还没做的
 
 - 支付求解器（净转移 + 两阶段 DP、`AmountTooLarge`、商人零钱池、溢出掉落 `owner` / `pickupDelay=10`）
 - 钱包 GUI（当前是“另一只手拿货币右键存入 + 余额提示”的过渡交互）
-- 开局发放（1 个钱包 + 50 张 100 面额）的钩子
+- 开局发放（1 个钱包 + 50 张 100 面额）的钩子；钢云纪元由 `FirstJoinGrant` 负责发放

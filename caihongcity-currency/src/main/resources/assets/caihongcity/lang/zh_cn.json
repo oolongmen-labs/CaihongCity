@@ -1,0 +1,9 @@
+{
+  "item.caihongcity.chb": "彩虹币",
+  "item.caihongcity.wallet": "钱包",
+  "item.caihongcity.wallet.hint": "钱包余额：%s 彩虹币",
+  "item.caihongcity.wallet.deposited": "已存入 %s 张货币",
+  "item.caihongcity.wallet.withdrawn": "取出 %s 张面额 %s 的彩虹币",
+  "item.caihongcity.wallet.empty": "钱包是空的",
+  "itemGroup.caihongcity-currency.currency": "彩虹市：货币"
+}

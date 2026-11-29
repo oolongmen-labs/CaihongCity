@@ -13,10 +13,15 @@
 ## 彩虹币
 
 - 物品 ID：`caihongcity:chb`（Mc 的 Identifier 强制小写，**不能**写成 `caihongcity:CHB`），代码常量名仍用 `CHB`
-- 面额：100
+- 面额：阶梯 **100 / 50 / 20 / 10 / 5 / 1**，单张默认 100；面额写在物品栈 NBT `Denomination`，阶梯外的值按 0 处理
 - 命名空间固定在 `caihongcity`，不借用钢云纪元的命名空间
 
-钢云纪元的社会模块会探测本模组：装了 `caihongcity-currency` 就不再重复注册彩虹币。
+## 与钢云纪元的兼容
+
+- 两边共用物品 id `caihongcity:chb`：装了 `caihongcity-currency`，钢云纪元不再重复注册彩虹币；彩虹市注册前也会先查注册表，已被注册就直接复用
+- 面额阶梯、NBT 键（`Denomination`）与钢云 `RainbowCurrency` 逐值一致；新增面额必须两边同时改
+- 钱包条目格式与钢云 `SteelWalletItem` 一致（`Contents: [{currency, id, denom, count}]`），两个钱包可同时存在、内容语义一致
+- 初始化顺序不保证：钢云先跑会读不到物品而跳过 CurrencySpec 注册。彩虹市为此在初始化末尾与 `SERVER_STARTING` 各补注册一次（`compat/SteelCloudCompat`，反射调用钢云公开 API，已存在则跳过）
 
 ## 构建
 

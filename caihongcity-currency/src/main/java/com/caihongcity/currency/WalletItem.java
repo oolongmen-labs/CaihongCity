@@ -19,15 +19,22 @@ import net.minecraft.world.World;
 /**
  * 钱包：存放货币物品，容量无限。
  *
- * <p>NBT 结构：{@code Contents} 为列表，每项 {@code {id, denom, count}}。
+ * <p>NBT 结构：{@code Contents} 为列表，每项 {@code {currency, id, denom, count}}。
  * 条目按 (物品 id, 面额) 分组——同一种物品的不同面额是两条独立记录。
  * 余额 = Σ 面额 × 张数；旧数据缺 {@code denom} 时按物品默认面额回退。
+ *
+ * <p><b>为什么条目里要有 {@code currency}</b>：钢云纪元的 {@code SteelWalletItem}
+ * 用同一个 {@code Contents} 结构，但它的条目多一个 {@code currency}（货币 id）。
+ * 两边钱包可以同时存在、内容语义一致，所以本模组写入条目时必须带上该字段；
+ * 读到旧格式（缺 {@code currency}）时仍按 (id, denom) 匹配，并在下次写入/合并时补齐。
  *
  * <p>交互：另一只手拿货币 → 存入；潜行 + 右键 → 取出面额最大的一叠；普通右键 → 列出内容与余额。
  * 三栏 GUI（存入 / 余额 / 按面额取出）留到界面批次。
  */
 public class WalletItem extends Item {
     public static final String CONTENTS = "Contents";
+    /** 货币 id（与钢云纪元 SteelWalletItem 同名字段，值为 {@code caihongcity:chb} 这类 id）。 */
+    public static final String CURRENCY = "currency";
     public static final String ID = "id";
     public static final String DENOMINATION = "denom";
     public static final String COUNT = "count";
@@ -147,7 +154,12 @@ public class WalletItem extends Item {
         return count;
     }
 
-    /** 按 (物品 id, 面额) 合并存入。 */
+    /**
+     * 按 (物品 id, 面额) 合并存入。
+     *
+     * <p>货币 id 与本模组的物品 id 相同（{@code caihongcity:chb}），所以条目里的
+     * {@code currency} 与 {@code id} 写同一个值；合并到旧条目时顺手把缺失的 {@code currency} 补齐。
+     */
     public static void deposit(ItemStack wallet, Identifier itemId, int denomination, int count) {
         if (count <= 0) {
             return;
@@ -161,12 +173,14 @@ public class WalletItem extends Item {
         for (int i = 0; i < list.size(); i++) {
             NbtCompound entry = list.getCompound(i);
             if (entry.getString(ID).equals(itemId.toString()) && entryDenomination(entry) == value) {
+                entry.putString(CURRENCY, itemId.toString());
                 entry.putInt(COUNT, entry.getInt(COUNT) + count);
                 nbt.put(CONTENTS, list);
                 return;
             }
         }
         NbtCompound entry = new NbtCompound();
+        entry.putString(CURRENCY, itemId.toString());
         entry.putString(ID, itemId.toString());
         entry.putInt(DENOMINATION, value);
         entry.putInt(COUNT, count);
