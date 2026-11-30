@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "caihongcity_projector",
+	"version": "${version}",
+	"name": "彩虹市：投影仪",
+	"description": "可在世界里投影图片的投影仪方块。支持在线图片链接，也支持直接引用资源包内的图片（pack:命名空间:路径），适配服务器资源包。基于 TeaConMC SlideShow / AIDA64S Slideshow（BSD-3-Clause）改版。",
+	"authors": [
+		"CaihongCity",
+		"TeaConMC", "BloCamLimb", "3TUSK", "ustc-zzzz", "Jonathan", "zbx1425", "AIDA64S"
+	],
+	"contact": {
+		"homepage": "https://github.com/oolongmen-labs/CaihongCity",
+		"sources": "https://github.com/oolongmen-labs/CaihongCity"
+	},
+	"license": "BSD-3-Clause",
+	"icon": "icon.png",
+	"environment": "*",
+	"accessWidener": "caihongcity_projector.accesswidener",
+	"entrypoints": {
+		"main": [
+			"com.caihongcity.projector.Slideshow"
+		],
+		"client": [
+			"com.caihongcity.projector.SlideshowClient"
+		],
+		"modmenu": [
+			"com.caihongcity.projector.SlideshowMenu"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.15.11",
+		"minecraft": "1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*",
+		"steelcloud-survival": "*"
+	}
+}

@@ -9,3 +9,4 @@ pluginManagement {
 rootProject.name = 'caihongcity'
 
 include 'caihongcity-currency'
+include 'caihongcity-projector'

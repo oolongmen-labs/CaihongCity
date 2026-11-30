@@ -1,0 +1,16 @@
+{
+    "variants": {
+        "base=up,facing=north": { "model": "caihongcity_projector:block/projector_inverted", "x": 180 },
+        "base=down,facing=north": { "model": "caihongcity_projector:block/projector" },
+        "base=up,facing=east":  { "model": "caihongcity_projector:block/projector_inverted", "x": 180, "y": 90 },
+        "base=down,facing=east":  { "model": "caihongcity_projector:block/projector", "y": 90 },
+        "base=up,facing=south": { "model": "caihongcity_projector:block/projector_inverted", "x": 180, "y": 180 },
+        "base=down,facing=south": { "model": "caihongcity_projector:block/projector", "y": 180 },
+        "base=up,facing=west":  { "model": "caihongcity_projector:block/projector_inverted", "x": 180, "y": 270 },
+        "base=down,facing=west":  { "model": "caihongcity_projector:block/projector", "y": 270 },
+        "base=up,facing=up": { "model": "caihongcity_projector:block/projector_down", "x": 180, "y": 180 },
+        "base=down,facing=up": { "model": "caihongcity_projector:block/projector_up", "y": 180 },
+        "base=up,facing=down": { "model": "caihongcity_projector:block/projector_up", "x": 180, "y": 180 },
+        "base=down,facing=down": { "model": "caihongcity_projector:block/projector_down", "y": 180 }
+    }
+}
