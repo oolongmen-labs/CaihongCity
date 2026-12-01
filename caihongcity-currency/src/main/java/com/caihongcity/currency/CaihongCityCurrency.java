@@ -55,7 +55,11 @@ public class CaihongCityCurrency implements ModInitializer {
                 .displayName(Text.translatable("itemGroup.caihongcity-currency.currency"))
                 .icon(() -> new ItemStack(CHB))
                 .entries((context, entries) -> {
-                    entries.add(CurrencyApi.create(CHB, CHB_DEFAULT_DENOMINATION, 1));
+                    // 按面额各放一份（每份带 CustomModelData，模型会换成对应深浅的贴图），
+                    // 而不是只放一个“没有面额”的物品——否则创造模式里看只有一个面值。
+                    for (int value : CurrencyApi.DENOMINATION_LADDER) {
+                        entries.add(CurrencyApi.create(CHB, value, 1));
+                    }
                     entries.add(WALLET);
                 })
                 .build());

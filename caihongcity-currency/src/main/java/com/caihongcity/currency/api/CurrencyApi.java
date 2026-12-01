@@ -32,6 +32,8 @@ import net.minecraft.util.Identifier;
 public final class CurrencyApi {
     /** 物品栈上记录面额的 NBT key（int），与钢云纪元 {@code NbtKeys.DENOMINATION} 相同。 */
     public static final String NBT_DENOMINATION = "Denomination";
+    /** 物品栈上记录模型选择值的 NBT key（int），与钢云纪元 {@code CurrencySpec.CUSTOM_MODEL_DATA_KEY} 相同。 */
+    public static final String CUSTOM_MODEL_DATA_KEY = "CustomModelData";
 
     /** 面额阶梯（降序），须与钢云纪元 {@code RainbowCurrency.LADDER} 逐值一致。 */
     public static final int[] DENOMINATION_LADDER = {100, 50, 20, 10, 5, 1};
@@ -143,6 +145,10 @@ public final class CurrencyApi {
         ItemStack stack = new ItemStack(item, count);
         NbtCompound nbt = new NbtCompound();
         nbt.putInt(NBT_DENOMINATION, value);
+        // 同一种物品要按面额换贴图，只能靠 CustomModelData 选模型：
+        // assets/caihongcity/models/item/chb.json 里按 custom_model_data 写 overrides，
+        // 面额越高贴图越深，映射写在模型里，这里只负责把面额标上去。
+        nbt.putInt(CUSTOM_MODEL_DATA_KEY, value);
         stack.setNbt(nbt);
         return stack;
     }
