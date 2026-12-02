@@ -5,5 +5,12 @@
   "item.caihongcity.wallet.deposited": "Deposited %s banknote(s)",
   "item.caihongcity.wallet.withdrawn": "Withdrew %s banknote(s) of denomination %s",
   "item.caihongcity.wallet.empty": "The wallet is empty",
-  "itemGroup.caihongcity-currency.currency": "CaihongCity: Currency"
+  "itemGroup.caihongcity-currency.currency": "CaihongCity: Currency",
+  "item.caihongcity.chb.tooltip.denomination": "Denomination: %s CHB",
+  "item.caihongcity.chb.tooltip.unknown": "Unknown denomination (not in 100/50/20/10/5/1)",
+  "item.caihongcity.wallet.tooltip.empty": "Wallet is empty",
+  "item.caihongcity.wallet.tooltip.entry": "%s x %s = %s CHB",
+  "item.caihongcity.wallet.tooltip.total": "Total: %s CHB",
+  "container.caihongcity.wallet": "Wallet",
+  "message.caihongcity.grant": "Starting funds granted: %s CHB (deposited into your wallet)"
 }

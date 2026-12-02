@@ -5,5 +5,12 @@
   "item.caihongcity.wallet.deposited": "已存入 %s 张货币",
   "item.caihongcity.wallet.withdrawn": "取出 %s 张面额 %s 的彩虹币",
   "item.caihongcity.wallet.empty": "钱包是空的",
-  "itemGroup.caihongcity-currency.currency": "彩虹市：货币"
+  "itemGroup.caihongcity-currency.currency": "彩虹市：货币",
+  "item.caihongcity.chb.tooltip.denomination": "面额：%s 彩虹币",
+  "item.caihongcity.chb.tooltip.unknown": "面额未知（不在 100/50/20/10/5/1 之内）",
+  "item.caihongcity.wallet.tooltip.empty": "钱包是空的",
+  "item.caihongcity.wallet.tooltip.entry": "%s × %s = %s CHB",
+  "item.caihongcity.wallet.tooltip.total": "合计：%s CHB",
+  "container.caihongcity.wallet": "钱包",
+  "message.caihongcity.grant": "已发放启动资金 %s 彩虹币（已存入钱包）"
 }

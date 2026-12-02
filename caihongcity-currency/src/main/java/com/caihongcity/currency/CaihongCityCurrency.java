@@ -55,13 +55,20 @@ public class CaihongCityCurrency implements ModInitializer {
                 .displayName(Text.translatable("itemGroup.caihongcity-currency.currency"))
                 .icon(() -> new ItemStack(CHB))
                 .entries((context, entries) -> {
-                    entries.add(CurrencyApi.create(CHB, CHB_DEFAULT_DENOMINATION, 1));
+                    // 按面额各放一份（每份带 CustomModelData，模型会换成对应深浅的贴图），
+                    // 而不是只放一个“没有面额”的物品——否则创造模式里看只有一个面值。
+                    for (int value : CurrencyApi.DENOMINATION_LADDER) {
+                        entries.add(CurrencyApi.create(CHB, value, 1));
+                    }
                     entries.add(WALLET);
                 })
                 .build());
 
         // 只在装了钢云纪元时生效：保证 caihongcity:chb 的 CurrencySpec 不会因初始化顺序而缺失
         SteelCloudCompat.onInitialize(CHB);
+
+        // 开局发放（1 钱包 + 50×100）；装了钢云纪元时自动让位给钢云的发放，不会发两份
+        FirstJoinGrant.register();
 
         if (CurrencyApi.isStandalone()) {
             LOGGER.info("CaihongCity currency API active (standalone), chb={} default denomination={} ladder={}",

@@ -28,8 +28,9 @@ import net.minecraft.world.World;
  * 两边钱包可以同时存在、内容语义一致，所以本模组写入条目时必须带上该字段；
  * 读到旧格式（缺 {@code currency}）时仍按 (id, denom) 匹配，并在下次写入/合并时补齐。
  *
- * <p>交互：另一只手拿货币 → 存入；潜行 + 右键 → 取出面额最大的一叠；普通右键 → 列出内容与余额。
- * 三栏 GUI（存入 / 余额 / 按面额取出）留到界面批次。
+ * <p>交互：另一只手拿货币 → 存入；普通右键 → 打开 9×3 箱格界面（格子背后是
+ * {@link WalletInventory}，每次改动立刻写回 NBT）；潜行 + 右键 → 快捷取出面额最大的一叠。
+ * 与钢云纪元 {@code steelcloud:wallet} 的交互与 NBT 完全一致。
  */
 public class WalletItem extends Item {
     public static final String CONTENTS = "Contents";
@@ -72,16 +73,11 @@ public class WalletItem extends Item {
             return TypedActionResult.success(wallet);
         }
 
-        // 普通右键：列出内容与余额
-        user.sendMessage(Text.translatable("item.caihongcity.wallet.hint", balance(wallet)), false);
-        List<String> contents = describeContents(wallet);
-        if (contents.isEmpty()) {
-            user.sendMessage(Text.translatable("item.caihongcity.wallet.empty"), false);
-        } else {
-            for (String line : contents) {
-                user.sendMessage(Text.literal(line), false);
-            }
-        }
+        // 普通右键：打开 9×3 箱格界面，格子里就是钱，直接拖放
+        user.openHandledScreen(new net.minecraft.screen.SimpleNamedScreenHandlerFactory(
+                (syncId, playerInventory, player) -> net.minecraft.screen.GenericContainerScreenHandler
+                        .createGeneric9x3(syncId, playerInventory, new WalletInventory(wallet)),
+                Text.translatable("container.caihongcity.wallet")));
         return TypedActionResult.success(wallet);
     }
 

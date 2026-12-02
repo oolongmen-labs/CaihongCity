@@ -62,12 +62,33 @@ Contents: [
 - 余额 = Σ denom × count；旧数据缺 `denom` 时回退物品默认面额；
 - 容量无限；`deposit` / `withdraw` / `balance` / `countOf` / `describeContents` 都是静态工具方法，供支付求解器和界面复用。
 
+### 钱包界面（9×3 箱格）
+
+普通右键打开原版 `minecraft:generic_9x3` 界面，格子背后是 `WalletInventory`：把 `Contents` 摊成若干最多 64 张的物品栈供直接拖放，每次 `setStack` 立刻写回钱包 NBT（中途下线/切维度不丢东西）。同面额超过 64 张会摊到多格，一页 27 格放不下的部分留在缓冲里、仍参与写回。潜行 + 右键仍是“快捷取出面额最大的一叠”。
+
+这与钢云纪元 `steelcloud:wallet` 的交互一致，且共用同一套 NBT，所以两个钱包的内容可以互换。
+
+### 面额显示：提示框 + 分级贴图
+
+- 彩虹币提示框显示 `面额：%s 彩虹币`；`Denomination` 缺失或不在阶梯内时显示“面额未知”，不再静默按默认值糊过去。
+- 钱包提示框按面额汇总（`100 × 50 = 5000 CHB`）并给出合计；空钱包显示“钱包是空的”。
+- 贴图按面额分级：`CurrencyApi.create` 会把面额写进 `CustomModelData`，`models/item/chb.json` 按 `custom_model_data` 指向 `chb_1/5/10/20/50/100.json`，面额越高贴图越深。
+- 创造模式标签页列出全部 6 种面额（每份带对应 `CustomModelData`），不再只有一个“无面额”的物品。
+- 提示框在客户端实现（`client/CurrencyTooltipsClient`）。装了 `steelcloud-core` 时钢云已给 `caihongcity:chb` 加过面额行，本类自动跳过面额行以免重复；`caihongcity:wallet` 始终由本类负责（钢云只管它自己的钱包）。
+
 ## 四、语言文件
 
 语言文件在 `assets/caihongcity/lang/{zh_cn,en_us}.json`（命名空间是 `caihongcity`，不是模组 id）。放错目录会导致物品名、钱包提示全部显示原始 key，钢云纪元 `Text.translatable("item.caihongcity.chb")` 的货币名也会一起失效。
 
-## 五、还没做的
+## 五、开局发放
 
-- 支付求解器（净转移 + 两阶段 DP、`AmountTooLarge`、商人零钱池、溢出掉落 `owner` / `pickupDelay=10`）
-- 钱包 GUI（当前是“另一只手拿货币右键存入 + 余额提示”的过渡交互）
-- 开局发放（1 个钱包 + 50 张 100 面额）的钩子；钢云纪元由 `FirstJoinGrant` 负责发放
+首次进服发 **1 个钱包 + 50 张 100 面额彩虹币（合计 5000）**，存进钱包而不是散在背包里。
+
+- 钩子：`FirstJoinGrant`，监听 `ServerPlayConnectionEvents.JOIN`。
+- **与钢云纪元互斥**：装了 `steelcloud-core` 时本钩子直接返回，由钢云 `FirstJoinGrant` 发放，避免发两份；判定写在每次进服时而不是初始化时，模组加载顺序不影响结果。
+- **幂等**：领过的玩家 UUID 记在 `GrantedPlayersState`，落在存档 `<world>/data/caihongcity_currency.dat`（原版 `PersistentState`）。状态属于存档，换存档会重新发。
+- 背包满时钱包掉在脚下，不吞钱。
+
+## 六、还没做的
+
+- 支付求解器（净转移 + 两阶段 DP、`AmountTooLarge`、商人零钱池、溢出掉落 `owner` / `pickupDelay=10`）——彩虹币在彩虹市里的用途与钢云纪元不同（不用于柜台交易），这块按需再说

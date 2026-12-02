@@ -1,4 +1,44 @@
 {
   "parent": "minecraft:item/generated",
-  "textures": { "layer0": "caihongcity:item/chb" }
+  "textures": {
+    "layer0": "caihongcity:item/chb"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "caihongcity:item/chb_1"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 5
+      },
+      "model": "caihongcity:item/chb_5"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 10
+      },
+      "model": "caihongcity:item/chb_10"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 20
+      },
+      "model": "caihongcity:item/chb_20"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 50
+      },
+      "model": "caihongcity:item/chb_50"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 100
+      },
+      "model": "caihongcity:item/chb_100"
+    }
+  ]
 }
