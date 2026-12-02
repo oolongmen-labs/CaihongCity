@@ -11,5 +11,6 @@
   "item.caihongcity.wallet.tooltip.empty": "Wallet is empty",
   "item.caihongcity.wallet.tooltip.entry": "%s x %s = %s CHB",
   "item.caihongcity.wallet.tooltip.total": "Total: %s CHB",
-  "container.caihongcity.wallet": "Wallet"
+  "container.caihongcity.wallet": "Wallet",
+  "message.caihongcity.grant": "Starting funds granted: %s CHB (deposited into your wallet)"
 }

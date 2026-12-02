@@ -67,6 +67,9 @@ public class CaihongCityCurrency implements ModInitializer {
         // 只在装了钢云纪元时生效：保证 caihongcity:chb 的 CurrencySpec 不会因初始化顺序而缺失
         SteelCloudCompat.onInitialize(CHB);
 
+        // 开局发放（1 钱包 + 50×100）；装了钢云纪元时自动让位给钢云的发放，不会发两份
+        FirstJoinGrant.register();
+
         if (CurrencyApi.isStandalone()) {
             LOGGER.info("CaihongCity currency API active (standalone), chb={} default denomination={} ladder={}",
                     CHB_ID, CHB_DEFAULT_DENOMINATION, CurrencyApi.ladderText());

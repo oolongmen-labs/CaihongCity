@@ -11,5 +11,6 @@
   "item.caihongcity.wallet.tooltip.empty": "钱包是空的",
   "item.caihongcity.wallet.tooltip.entry": "%s × %s = %s CHB",
   "item.caihongcity.wallet.tooltip.total": "合计：%s CHB",
-  "container.caihongcity.wallet": "钱包"
+  "container.caihongcity.wallet": "钱包",
+  "message.caihongcity.grant": "已发放启动资金 %s 彩虹币（已存入钱包）"
 }
