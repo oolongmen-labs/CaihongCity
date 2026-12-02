@@ -21,6 +21,7 @@
 - 两边共用物品 id `caihongcity:chb`：装了 `caihongcity-currency`，钢云纪元不再重复注册彩虹币；彩虹市注册前也会先查注册表，已被注册就直接复用
 - 面额阶梯、NBT 键（`Denomination`）与钢云 `RainbowCurrency` 逐值一致；新增面额必须两边同时改
 - 钱包条目格式与钢云 `SteelWalletItem` 一致（`Contents: [{currency, id, denom, count}]`），两个钱包可同时存在、内容语义一致
+- 开局发放：首次进服 1 个钱包 + 50 张 100 面额（合计 5000），幂等记在存档；装钢云纪元时让位给钢云发放，不发两份
 - 功能对齐钢云纪元：钱包右键打开 9×3 箱格界面（格子直接拖放、实时写回 NBT）、彩虹币/钱包物品提示框显示面额与内容物、彩虹币按面额分级贴图（越高越深）、创造标签页列出全部 6 种面额
 - 初始化顺序不保证：钢云先跑会读不到物品而跳过 CurrencySpec 注册。彩虹市为此在初始化末尾与 `SERVER_STARTING` 各补注册一次（`compat/SteelCloudCompat`，反射调用钢云公开 API，已存在则跳过）
 

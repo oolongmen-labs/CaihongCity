@@ -80,7 +80,15 @@ Contents: [
 
 语言文件在 `assets/caihongcity/lang/{zh_cn,en_us}.json`（命名空间是 `caihongcity`，不是模组 id）。放错目录会导致物品名、钱包提示全部显示原始 key，钢云纪元 `Text.translatable("item.caihongcity.chb")` 的货币名也会一起失效。
 
-## 五、还没做的
+## 五、开局发放
 
-- 支付求解器（净转移 + 两阶段 DP、`AmountTooLarge`、商人零钱池、溢出掉落 `owner` / `pickupDelay=10`）
-- 开局发放（1 个钱包 + 50 张 100 面额）的钩子；钢云纪元由 `FirstJoinGrant` 负责发放
+首次进服发 **1 个钱包 + 50 张 100 面额彩虹币（合计 5000）**，存进钱包而不是散在背包里。
+
+- 钩子：`FirstJoinGrant`，监听 `ServerPlayConnectionEvents.JOIN`。
+- **与钢云纪元互斥**：装了 `steelcloud-core` 时本钩子直接返回，由钢云 `FirstJoinGrant` 发放，避免发两份；判定写在每次进服时而不是初始化时，模组加载顺序不影响结果。
+- **幂等**：领过的玩家 UUID 记在 `GrantedPlayersState`，落在存档 `<world>/data/caihongcity_currency.dat`（原版 `PersistentState`）。状态属于存档，换存档会重新发。
+- 背包满时钱包掉在脚下，不吞钱。
+
+## 六、还没做的
+
+- 支付求解器（净转移 + 两阶段 DP、`AmountTooLarge`、商人零钱池、溢出掉落 `owner` / `pickupDelay=10`）——彩虹币在彩虹市里的用途与钢云纪元不同（不用于柜台交易），这块按需再说
