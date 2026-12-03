@@ -132,3 +132,62 @@ config/caihongcity-transit/map/
 - 仓库 `LICENSE`：**MIT License, Copyright (c) 2022 Jonathan Ho**；Modrinth 项目页 license 字段同为 `MIT`。
 - MIT 明确允许修改、再发布、再许可、商用，闭源分发也可以；义务只有"保留版权声明与许可全文 + 不得暗示作者背书"。
 - 另外两条与本项目相关：**不授予商标**（不能叫 MTR / 用它的 logo）；MTR 已经离开 1.20.1（4.1 只做 1.21.x），所以我们锁 4.0.5 自行维护。
+
+## 九、落地实现（已上线，2026-12-03）
+
+按你选的「整页替换」实现，子项目 `caihongcity-transit`。
+
+### 结构
+
+```
+caihongcity-transit/
+├── build.gradle                              # fabric-loom，compileOnly libs/mtr-4.0.5.jar
+└── src/main/
+    ├── java/com/caihongcity/transit/
+    │   ├── CaihongTransit.java               # 入口：建主题目录
+    │   ├── mixin/WebserverMixin.java         # 拦 Webserver#addServlet，替换根路径 servlet
+    │   └── web/
+    │       ├── ThemedMapServlet.java         # 接管 /：整页替换 / 官方页注入
+    │       ├── ThemeAssetServlet.java        # /caihong/*：theme.css、theme.js、assets/、examples/
+    │       └── ThemeFiles.java               # 主题目录读写 + 路径越界与大小校验
+    └── resources/
+        ├── fabric.mod.json / caihongcity_transit.mixins.json
+        └── caihongcity_transit/examples/index.html
+```
+
+### 和原方案的差异（重要）
+
+原方案写「包一个代理 servlet 持有 MTR 原 servlet 再委托」。实现时发现 **`ServletHolder#getServlet()` 在注册阶段返回 `null`**（`inst=false`，Jetty 要 start 后才实例化），拿不到原实例，委托不成立。
+
+改为**同构复刻** `Main$MainWebServlet` 的行为（已逐条对齐字节码）：URI 去掉所有 `/` 得到资源名 → 空名视为 `index.html` → 从 `WebserverResources.get(...)` 取内容 → 用 `ServletBase.sendResponse` 与 `getMimeType` 输出。唯一分叉在"首页文档"：主题目录有 `index.html` 就输出它，否则输出官方页并按需注入 `theme.css` / `theme.js`。
+
+好处是不依赖反射、不改 MTR 内部状态；坏处是如果 MTR 以后改了根 servlet 的资源命名规则，需要同步改 `relativePath()`。
+
+### 主题目录
+
+`<游戏目录>/config/caihongcity-transit/map/`，首次启动自动创建（含 README.md，并把示例页面放到 `examples/index.html`，**不会**自动接管首页）：
+
+| 文件 | 作用 |
+| --- | --- |
+| `index.html` | 整页替换 `/` |
+| `theme.css` / `theme.js` | 不整页替换时，注入到官方页 `</head>` 前 |
+| `assets/**` | 经 `/caihong/assets/<相对路径>` 访问 |
+| `examples/index.html` | 随模组附带的二维线路图示例 |
+
+安全：扩展名白名单（`assets/`、`examples/`、`theme.css`、`theme.js`）、`normalize + toRealPath` 双重越界校验、单文件 ≤ 8 MB、只输出静态字节、不执行任何服务端脚本。
+
+### 端到端验证记录（真机）
+
+1. Fabric 1.20.1 服务端 + fabric-api 0.92.2 + MTR 4.0.5 + 本模组，启动即打印 `已接管线路图首页：/ ，主题资源挂载在 /caihong/*`。
+2. 从 MTRBBS 帖（`thread-7573` 蛋市地铁 2.0）下载真实存档（29 MB）当世界，MTR 数据可用：`stations-and-routes` 返回 **50 站 / 24 条线路**。
+3. 把示例页面放成 `map/index.html`，浏览器打开 `http://localhost:8888/`：二维线路图、彩色线路、白色站点圆圈、中文站名、左侧线路显隐、右侧站点详情（曹访 / Caofang / `2427, 150, 3813` / 站点 ID / 经过 2 条线路）全部符合预期。
+
+### 每个页面操作的服务端等效命令
+
+| 页面操作 | 等效命令 |
+| --- | --- |
+| 打开线路图 | `curl -s http://localhost:8888/ \| head -c 100` |
+| 线路 / 站点数据 | `curl -s 'http://localhost:8888/mtr/api/map/stations-and-routes?x=0&y=64&radius=20000' \| python3 -c "import json,sys;d=json.load(sys.stdin)['data'];print(len(d['stations']),len(d['routes']))"` |
+| 站点详情里的坐标/ID | 同上接口里按 `id` 取 `x/y/z` |
+| 主题没生效时排查 | `curl -sI http://localhost:8888/caihong/theme.css`（200 = 文件服务正常） |
+| 越界防护 | `curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8888/caihong/assets/../../server.properties'` |
