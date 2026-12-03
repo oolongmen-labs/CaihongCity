@@ -1,11 +1,13 @@
 # 彩虹市交通 · MTR 线路图自定义网页样式 · 可行性研判
 
-结论：**可行，且不需要 fork MTR，做成附属模组就能实现。** 但有一个必须先讲清楚的落差——MTR 自带的"在线线路图"是 **Three.js(WebGL) 三维地图**，不是二维示意图。所以"改样式"分两种完全不同的做法，成本差一个量级：
+结论：**可行，且不需要 fork MTR，做成附属模组就能实现。** 但有一个必须先讲清楚的落差——MTR 的在线线路图**看起来是二维示意图**（俯视视角、圆点站标、圆角色带，就是官方页面的样子），**但它是由 Three.js/WebGL 画在 `<canvas>` 上的，不是 SVG 也不是 DOM**。所以"改样式"分两种完全不同的做法，成本差一个量级：
 
 | 做法 | 效果 | 成本 | 是否需要改 MTR |
 | --- | --- | --- | --- |
-| **注入式**（CSS/JS 追加到官方页面） | 改字体、配色、面板、背景；对整个 WebGL 画布可整体加滤镜 | 低 | 否（代理官方页面即可） |
-| **整页替换**（自己画二维线路图） | 真正的"地铁线路图"风格：色带、站点圆点、平行线、图例 | 中 | 否（读同一份 JSON API） |
+| **注入式**（CSS/JS 追加到官方页面） | 改字体、面板、抽屉、按钮、背景、图例等 DOM 层；对整张地图只能靠 `filter`/`opacity` 粗调（如整体 `hue-rotate`） | 低 | 否（代理官方页面即可） |
+| **整页替换**（自己画二维线路图） | 真正的"地铁线路图"控制权：线宽、圆角、站点圆标、平行线间距、配色、图例、字体全自己定 | 中 | 否（读同一份 JSON API） |
+
+> 上一版研判把官方地图说成"三维地图"，是错的：它视觉上就是二维的（见用户提供的截图）。但它的绘制途径确实是 WebGL，这条结论没变，而且正是它决定了"CSS 改不了线路颜色和线宽"。
 
 我们的功能设计成**两者都支持**：文件夹里放 `theme.css` 就注入，放 `index.html` 就整页接管。
 
@@ -34,7 +36,11 @@
 
 - `WebserverResources.get(String)` 是 **public static**，我已在 JDK 17 下直接调用取出 `index.html` 验证通过。这意味着我们可以在运行时读出官方页面，再决定注入或替换。
 
-- **地图渲染是 Three.js**：`chunk-N2PRLCFZ.js` 里全是 `ShaderMaterial` / `GLSL` / `LineMaterial` / `OrbitControls` 的代码，`main-*.js` 则是 PrimeNG 组件。**没有任何 d3**（我第一遍用 `grep d3` 命中的 392 处其实是 `index.html` 里 Unicode 区段注释 `U+...d3...`，是个假信号，已纠正）。
+- **地图是 WebGL 二维渲染**：Three.js 全部打包在 `main-AWRFYROK.js` 里（`WebGLRenderer` 32 处、`OrthographicCamera`/`PerspectiveCamera`、`LineSegments` 9 处、`MeshBasicMaterial` 5 处），线路是用 `LineSegments` 画的几何体、站点是网格体。**没有任何 d3**（我第一遍 `grep d3` 命中的 392 处其实是 `index.html` 里 Unicode 区段注释 `U+...d3...` 的假信号）。
+  - 推论 1：**CSS 改不到线**——线宽、圆角、配色都是顶点/材质数据，选色来自线路数据里的颜色字段。
+  - 推论 2：**没有可注入的 JS 钩子**——bundle 被压缩、没有暴露场景对象或主题 API（全库搜 `mapStyle`/`is3D`/`theme` 均为 0）。
+  - 推论 3：**能改的是 DOM 那一层**——`Station Details` 抽屉、`Arrivals`/`Routes` 标签页、`Show Terminating` 复选框、字体、背景底色，都是普通 Angular 元素，`theme.css` 能接管。
+  - 推论 4：想完全掌控外观 = 自己用同一份 JSON 重画，成本可控（数据现成、格式由 `SystemMapServlet` 决定）。
 
 - **API 端点**（`SystemMapServlet` 里的字面量）：`directions` / `stations-and-routes` / `departures` / `arrivals` / `clients`，前端确实在调 `getUrl("stations-and-routes")`、`getUrl("clients")`。同源、无鉴权，任何我们自己的页面都能直接吃这份数据。
 
@@ -117,7 +123,7 @@ config/caihongcity-transit/map/
 
 ## 七、需要你拍板的三点
 
-1. **默认体验**：`/` 保持官方页面 + 注入（保守），还是默认就给一张我们画的 2D 线路图（激进，看起来最像"线路图"）？
+1. **默认体验**：`/` 保持官方页面 + 注入（保守，外观只改得动 DOM 层），还是默认就换成我们画的 2D 线路图（激进，但外观完全自主）？
 2. **主题作用域**：先只做"全服统一"（本方案），还是同时做"每个玩家本地覆盖"？
 3. **分发形态**：主题就放 config 目录手改，还是也支持打包成 zip 一键导入（便于在整合包里分发/更新）？
 
