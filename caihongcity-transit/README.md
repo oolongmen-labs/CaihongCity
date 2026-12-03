@@ -87,6 +87,7 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-03：根 README 增加交通模块条目、交通简介小节与根级变更记录，`./gradlew :caihongcity-transit:build` 加入构建命令。
 - 2026-12-03：新增二维线路图基础版（四档线型筛选、换乘样式、深浅色、维度切换、搜索、站点面板含到站/经过线路、线路面板）；新增 [`CUSTOMIZE.md`](CUSTOMIZE.md)；修正文档中"11 种线路类型"的说法（4.0.5 实际只有 8 种，bus 为 4.1 预留）。
 - 2026-12-03：整页接管线路图首页（`ThemedMapServlet`）、主题资源挂载 `/caihong/*`、`config/caihongcity-transit/map/` 目录与示例页。
 - 2026-12-03：新增 `caihongcity-transit` 子项目骨架与 MTR 4.0.5 编译依赖。

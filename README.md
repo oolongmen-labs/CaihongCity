@@ -7,8 +7,9 @@
 | 模块 | id | 职责 |
 | --- | --- | --- |
 | 货币 | `caihongcity-currency` | 彩虹币物品、钱包、面额与支付（可在其他整合包单独引用） |
+| 交通 | `caihongcity-transit` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 
-后续模块（待建）：城市、商业、交通。
+后续模块（待建）：城市、商业。
 
 ## 彩虹币
 
@@ -25,11 +26,28 @@
 - 功能对齐钢云纪元：钱包右键打开 9×3 箱格界面（格子直接拖放、实时写回 NBT）、彩虹币/钱包物品提示框显示面额与内容物、彩虹币按面额分级贴图（越高越深）、创造标签页列出全部 6 种面额
 - 初始化顺序不保证：钢云先跑会读不到物品而跳过 CurrencySpec 注册。彩虹市为此在初始化末尾与 `SERVER_STARTING` 各补注册一次（`compat/SteelCloudCompat`，反射调用钢云公开 API，已存在则跳过）
 
+## 交通
+
+`caihongcity-transit` 是给 MTR 4.0.5（Fabric 1.20.1）做的附属模组，不是 fork：
+
+- 访问 `http://<服务器>:8888/` 即由自定义页面接管，其余 MTR 网页资源与 API 不受影响
+- 附带二维 SVG 线路图示例：四档线型可见性、换乘样式、深浅色、维度切换、搜索、站点面板（到站/经过线路）、线路面板
+- **不依赖 WebGL**，没有 GPU 的机器也能正常显示
+- 自定义方式（换肤 / 整页替换 / 改随包默认）见 [`caihongcity-transit/CUSTOMIZE.md`](caihongcity-transit/CUSTOMIZE.md)
+- 当前尚未实现：玩家层、方向规划；4.0.5 只有 8 种线路类型（无 bus，bus 为 4.1 预留）
+
 ## 构建
 
 ```bash
 ./gradlew build
 ./gradlew :caihongcity-currency:build
+./gradlew :caihongcity-transit:build
 ```
 
 JDK 17；wrapper 用 Gradle 8.10 官方分发源。
+
+## 变更记录
+
+- 2026-12-03：新增交通模块 `caihongcity-transit`（接管 MTR 线路图网页）；落地二维线路图基础版页面；新增自定义说明 `caihongcity-transit/CUSTOMIZE.md`。
+- 2026-12-03：根 README 补上交通模块条目与本节的简介。
+
