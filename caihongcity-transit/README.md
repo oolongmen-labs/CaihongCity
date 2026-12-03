@@ -4,6 +4,23 @@
 
 不是 fork，是 MTR 的附属模组（addon）；MTR 版本锁 `4.0.5`（Fabric 1.20.1）。
 
+## 功能（当前：基础版）
+
+附带的二维线路图（`examples/index.html`）已经覆盖官方页面的基础能力：
+
+- **地图渲染**：SVG 分层（票价区 / 线路 / 换乘 / 站点 / 站名 / 选中），线路平滑绘制，缩放时线宽与字号按 `1/k` 补偿。
+- **线路类型四档可见性**：`SOLID / HOLLOW / DASHED / HIDDEN`，只列数据里实际出现的类型；默认"前两类实线+空心、其余隐藏"，与官方一致；状态存 `localStorage.visibility_<type>`。
+- **换乘样式**：`DOTTED / HOLLOW`（`interchange_style`）。
+- **深色 / 浅色主题**：`dark_theme`，刷新保持。
+- **维度切换**：下拉来自接口的 `dimensions`，切换带 `?dimension=N` 重拉。
+- **搜索**：站点（中/英/ID）与线路（中/英/编号/类型）即时匹配，选中即定位。
+- **站点面板**：坐标、站点 ID、票价区、经过线路、复制坐标、定位；`到站`（POST `arrivals`，含只显示终到、倒计时、晚点、车辆编号）与 `经过线路`（逐站顺序、行程与停站时间）。
+- **线路面板**：编号/类型/环线/车辆段/站数、定位到线路、显示行程与停站时间、逐站表（点站名跳站点面板）。
+- **不依赖 WebGL**：纯 SVG，浏览器没有 GPU/WebGL 也能正常显示。
+
+尚未实现：玩家层（`clients`）、方向规划（`directions`）、用 `departures` 校准倒计时。详见
+[`docs/TRANSIT_MAP_FEATURES.md`](../../docs/TRANSIT_MAP_FEATURES.md)。
+
 ## 用法
 
 启动一次服务端/客户端后，主题目录已就位：
@@ -24,6 +41,17 @@ config/caihongcity-transit/map/
   `http://localhost:8888/` 看到的就是它。
 - 数据仍可调用同源接口：`/mtr/api/map/stations-and-routes`、`/departures`、
   `/arrivals`、`/directions`、`/clients`。
+- 三种自定义方式（换肤 / 整页替换 / 改随包默认）、文件规则、接口与排错见
+  [`CUSTOMIZE.md`](CUSTOMIZE.md)。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [`CUSTOMIZE.md`](CUSTOMIZE.md) | 自定义网页的方式：三种层级、目录规则、可用接口、示例与排错 |
+| [`../../docs/TRANSIT_MAP_FEATURES.md`](../../docs/TRANSIT_MAP_FEATURES.md) | 官方线路图功能清单、接口契约、已实现/未实现与分期 |
+| [`../../docs/TRANSIT_MAP_THEME.md`](../../docs/TRANSIT_MAP_THEME.md) | 接管首页的技术实现、扩展点与端到端验证记录 |
+| [`NOTICE`](NOTICE) | MTR 的 MIT 许可与版权声明 |
 
 ## 为什么整页替换
 
@@ -54,6 +82,14 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 产物：`caihongcity-transit/build/libs/caihongcity-transit-0.1.0.jar`。
 `libs/` 已在 `.gitignore` 中，不随仓库分发。
+
+## 变更记录
+
+> 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
+
+- 2026-12-03：新增二维线路图基础版（四档线型筛选、换乘样式、深浅色、维度切换、搜索、站点面板含到站/经过线路、线路面板）；新增 [`CUSTOMIZE.md`](CUSTOMIZE.md)；修正文档中"11 种线路类型"的说法（4.0.5 实际只有 8 种，bus 为 4.1 预留）。
+- 2026-12-03：整页接管线路图首页（`ThemedMapServlet`）、主题资源挂载 `/caihong/*`、`config/caihongcity-transit/map/` 目录与示例页。
+- 2026-12-03：新增 `caihongcity-transit` 子项目骨架与 MTR 4.0.5 编译依赖。
 
 ## 许可
 
