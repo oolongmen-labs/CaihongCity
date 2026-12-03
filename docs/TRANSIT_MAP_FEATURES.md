@@ -12,7 +12,11 @@
 | --- | --- |
 | 俯视 / 当前高度两种视角 | 纹理 `icon_map_top_view`、`icon_map_current_y`；地图按 Y 分层渲染 |
 | 缩放、平移、Focus on Map | `Focus on Map` 文案；OrbitControls 的 `minZoom/maxZoom` |
-| 11 种线路类型，每种 4 档显示样式 | `si` 表：`train_normal / train_light_rail / train_high_speed / boat_normal / boat_light_rail / boat_high_speed / cable_car_normal / bus_normal / bus_light_rail / bus_high_speed / airplane_normal`；样式 `SOLID / HOLLOW / DASHED / HIDDEN` |
+| 线路类型 4 档显示样式 | `SOLID / HOLLOW / DASHED / HIDDEN`；`localStorage.visibility_<type>` |
+| 实际会出现的类型只有 8 种 | 4.0.5 的 `TransportMode` 只有 `TRAIN / BOAT / CABLE_CAR / AIRPLANE`，`RouteType` 只有 `NORMAL / LIGHT_RAIL / HIGH_SPEED`，且只有 TRAIN、BOAT 允许类型变体（`hasRouteTypeVariation=true`），所以产出 `train_normal/light_rail/high_speed`、`boat_normal/light_rail/high_speed`、`cable_car_normal`、`airplane_normal` |
+| `si` 表里的 3 个 bus 项是 4.1 预留 | `bus_normal / bus_light_rail / bus_high_speed` 在 bundle 中存在，但 core 没有 BUS 枚举、官服真实数据 `bus_*` 计数为 0 → 死代码，页面应按数据实际出现的类型动态出图例 |
+| 默认可见性规则 | 未存过偏好时先把所有出现类型置 `HIDDEN`，再把前两类分别设为 `SOLID`、`HOLLOW`（官方源码逐字如此） |
+| 维度切换 | `Dimension` 下拉，选项来自响应的 `dimensions`，所有请求追加 `?dimension=N` |
 | 换乘连线样式 | `interchange_style` 取值 `DOTTED / HOLLOW` |
 | 深色 / 浅色主题 | `dark_theme` localStorage 键 |
 | 票价区 | `Fare Zones` 文案；站点字段 `zone1/zone2/zone3` |
@@ -48,15 +52,15 @@
 
 ### 5. 搜索
 
-`Search for anything...`：站名 / 线路名 / 线路编号模糊搜索，选中后聚焦到地图。
+`Search for anything...`：一个下拉同时搜 **站点 / 线路 / 玩家**（组件同时绑定 `stationClicked / routeClicked / clientClicked`），选中后聚焦并打开对应面板。
 
 ## 二、功能对应的数据接口（已实测）
 
 | 接口 | 方法 | 请求 | 关键返回 |
 | --- | --- | --- | --- |
-| `/mtr/api/map/stations-and-routes` | GET | 无 | `stations[{id,name,color,zone1..3,connections}]`、`routes[{id,name,color,number,type,circularState,hidden,stations[{id,x,y,z,name,dwellTime}],durations,depots}]` |
+| `/mtr/api/map/stations-and-routes` | GET | `?dimension=N`（N 为维度下标，0=主世界） | `stations[{id,name,color,zone1..3,connections}]`、`routes[{id,name,color,number,type,circularState,hidden,stations[{id,x,y,z,name,dwellTime}],durations,depots}]` |
 | `/mtr/api/map/clients` | GET | 无 | `clients[{id,name,x,z,routeId,stationId,routeStationId1,routeStationId2}]` |
-| `/mtr/api/map/arrivals` | **POST** | `{stationIdsHex:[id], maxCountPerPlatform}` | `arrivals[{destination,deviation,realtime,departureIndex,isTerminating,routeName,routeNumber,routeColor,circularState,platformName,cars[{vehicleId}],arrival,departure}]` |
+| `/mtr/api/map/arrivals` | **POST** | `{stationIdsHex:[id], maxCountPerPlatform:5}`（官方常量 `BI=5`） | `arrivals[{destination,deviation,realtime,departureIndex,isTerminating,routeName,routeNumber,routeColor,circularState,platformName,cars[{vehicleId}],arrival,departure}]` |
 | `/mtr/api/map/directions` | **POST** | `{startStationId,endStationId,startPositionX/Y/Z,endPositionX/Y/Z,startClientId,endClientId,maxWalkingDistance}` | `connections[{routeId,startStationId,endStationId,startPlatformName,endPlatformName,startTime,endTime,walkingDistance}]` |
 | `/mtr/api/map/departures` | GET | 无 | `departures[{id,departures[{deviation,departures[]}]}]` + `cachedResponseTime/currentTime` 用于时间校准 |
 
@@ -101,8 +105,8 @@
 
 | 期 | 内容 | 预估 | 服务端等效测试 |
 | --- | --- | --- | --- |
-| P0 | 线路类型 4 态筛选、深/浅主题、搜索 + 聚焦 | 半天 | `curl -s localhost:8888/mtr/api/map/stations-and-routes \| head -c 120`；页面识图核对配色/筛选 |
-| P1 | 站点详情补齐（Arrivals + Show Terminating + Routes 含运行时长）、玩家层 | 1~2 天 | `curl -s -X POST -H 'Content-Type: application/json' -d '{"stationIdsHex":["<id>"],"maxCountPerPlatform":20}' localhost:8888/mtr/api/map/arrivals`；`curl -s localhost:8888/mtr/api/map/clients` |
+| P0 ✅ | 线路类型 4 态筛选、深/浅主题、搜索 + 聚焦 | 已完成 | `curl -s localhost:8888/mtr/api/map/stations-and-routes \| head -c 120`；页面识图核对配色/筛选 |
+| P1 ◐ | 站点详情（Arrivals + Show Terminating + Routes）已完成；玩家层未做 | 剩余 1 天 | `curl -s -X POST -H 'Content-Type: application/json' -d '{"stationIdsHex":["<id>"],"maxCountPerPlatform":20}' localhost:8888/mtr/api/map/arrivals`；`curl -s localhost:8888/mtr/api/map/clients` |
 | P2 | 导航（起终点含玩家/坐标、步行距离、换乘样式）+ 地图高亮 + 分步列表 | 2~3 天 | `curl -s -X POST -H 'Content-Type: application/json' -d '{"startStationId":"<a>","endStationId":"<b>","maxWalkingDistance":250}' localhost:8888/mtr/api/map/directions` |
 | P3 | 中/英切换、票价区着色、线路详情（含 depot 列表） | 可选 | 同上 + 页面识图 |
 
@@ -115,3 +119,39 @@
 2. **轮询压力**：`clients` 3 s、`arrivals` 5 s，50 人内服务器可接受；后续可按在线人数动态降频。
 3. **大存档性能**：SVG 在 500 站以内流畅，超过 2000 站需换 canvas 分层渲染。
 4. **POST 接口无鉴权**：只能同源部署（我们本来就是接管 `/`），不要把这个页面单独拷到别的域名下用。
+
+## 六、基础版页面（2026-12-03 已落地并真机验收）
+
+页面：`caihongcity-transit/src/main/resources/caihongcity_transit/examples/index.html`（单文件、内联 CSS/JS、无外部依赖）。
+装到 `config/caihongcity-transit/map/index.html` 后整页接管 `/`。
+
+### 已实现
+
+| 能力 | 说明 | 服务端等效测试 |
+| --- | --- | --- |
+| 数据装载 | 读 `{code,currentTime,text,version,data}` 信封，校验 `code`；坐标只取 `routes[].stations[].x/z` | `curl -s 'localhost:8888/mtr/api/map/stations-and-routes?dimension=0' \| head -c 160` |
+| 维度切换 | 下拉来自 `data.dimensions`，切换即带 `?dimension=N` 重拉；空维度显示空态文案 | `curl -s 'localhost:8888/mtr/api/map/stations-and-routes?dimension=1'` |
+| 线条渲染 | SVG 分层 `fare → lines(type) → interchange → station → label → selection`；Catmull-Rom 平滑；线宽/字号按 `1/k` 补偿 | 页面识图 |
+| 四档可见性 | 每类 4 个按钮，键名 `visibility_<type>` 与官方一致；默认"前两类 SOLID+HOLLOW，其余 HIDDEN"并写回 localStorage | 刷新页面后状态保持 |
+| 换乘样式 | `interchange_style`；换乘站=该站被 ≥2 条**可见**线路经过；`DOTTED` 虚线环 / `HOLLOW` 空心环 | 切到空心看环 |
+| 深浅色 | `dark_theme`，`<html data-theme>` + CSS 变量，SVG 用 `var(--text/--stage/--halo)` | 切换后刷新仍保持 |
+| 票价区 | `zone1/2/3` 半透明圆盘叠加；本存档全 0 时提示"未设置票价区" | 需有 zone 数据的存档才能看到 |
+| 缩放/平移 | 滚轮、拖拽、双指、双击、`+/-/⤢(fit)`；`Focus on Map` 在站点面板里=定位到站点 | 页面操作 |
+| 搜索 | 站点（中/英/ID）+ 线路（中/英/编号/类型）即时下拉，回车取第一个 | 输入"曹访"/"3号线" |
+| 站点面板 | 名称/配色/中英名、坐标、站点 ID、票价区、经过线路 tags、复制坐标、定位；`到站`/`经过线路` 两个页签 | `curl -s -X POST -H 'Content-Type: application/json' -d '{"stationIdsHex":["EF07ED39C4F488C7"],"maxCountPerPlatform":5}' localhost:8888/mtr/api/map/arrivals` |
+| 到站页签 | 官方同款 body；`只显示终到列车`过滤 `isTerminating`；显示终点/站台/到站倒计时/晚点/车辆编号 | 同上（无车时显示空态） |
+| 经过线路页签 | 每条线路逐站序列 + 当前站高亮 + 行程/停站时间（`durations` 为空时给出说明） | `stations-and-routes` 里的 `durations/dwellTime` |
+| 线路面板 | 编号/类型/环线/车辆段/站数、`定位到线路`、`显示行程时间`、`显示停站时间`、逐站表（点站名跳站点面板） | 搜索"3号线"→点结果 |
+| 命中优化 | 站点可见圆 4.9px，另加 12px 透明热区；命中用 `elementFromPoint`（避开 pointer capture 导致 `e.target` 变 svg 的坑） | 任意缩放级别点站 |
+
+### 尚未实现（下一批）
+
+- 玩家层（`clients` 轮询、在乘线路高亮、Player 面板）——P2。
+- 方向规划（`directions` 表单 + 分段结果 + 地图高亮）——P3。
+- 到站/发车倒计时用 `departures` 校准（现在用 arrivals 的 `currentTime` 校正一次）。
+- 车型图案：接口只有 `vehicleId`，只能显示车号（见第五节缺口 1）。
+
+### 本轮新增的两条环境事实
+
+1. **官服与本机跑的是同一个前端 bundle**（`main-AWRFYROK.js` 等同名同 hash），官服 API 带 `?dimension=0`；所以"官服有哪些功能"可以直接以 jar 内源码为准。
+2. **本机浏览器（云主机 Chrome）没有 WebGL**：`canvas.getContext('webgl') === null`，官方 three.js 页面与本地原生页面都永远停在加载圈（数据其实已 200 返回）。这也是自定义二维页面在此环境的额外价值：不依赖 WebGL 也能跑。要看官方页面本身，需要在有 GPU/软件渲染（`--enable-unsafe-swiftshader`）的机器上打开。

@@ -180,7 +180,8 @@ caihongcity-transit/
 
 1. Fabric 1.20.1 服务端 + fabric-api 0.92.2 + MTR 4.0.5 + 本模组，启动即打印 `已接管线路图首页：/ ，主题资源挂载在 /caihong/*`。
 2. 从 MTRBBS 帖（`thread-7573` 蛋市地铁 2.0）下载真实存档（29 MB）当世界，MTR 数据可用：`stations-and-routes` 返回 **50 站 / 24 条线路**。
-3. 把示例页面放成 `map/index.html`，浏览器打开 `http://localhost:8888/`：二维线路图、彩色线路、白色站点圆圈、中文站名、左侧线路显隐、右侧站点详情（曹访 / Caofang / `2427, 150, 3813` / 站点 ID / 经过 2 条线路）全部符合预期。
+3. 把示例页面放成 `map/index.html`，浏览器打开 `http://localhost:8888/`：二维线路图（50 站 / 24 线）、彩色平滑线路、白色站点圆圈、中英站名、右下角图层面板（维度 / 四档线型 / 换乘样式 / 深浅色 / 票价区）、顶部搜索、右侧站点与线路抽屉全部符合预期。
+   功能清单与每个操作的 `curl` 等效见 [`TRANSIT_MAP_FEATURES.md`](TRANSIT_MAP_FEATURES.md) 第六节。
 
 ### 每个页面操作的服务端等效命令
 

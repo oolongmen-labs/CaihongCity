@@ -12,7 +12,7 @@
 config/caihongcity-transit/map/
 ├── README.md            # 自动生成的说明
 ├── examples/
-│   └── index.html       # 附带的二维线路图示例
+│   └── index.html       # 附带的二维线路图（基础版：筛选/主题/搜索/站点与线路面板）
 ├── theme.css            # 可选：注入官方页
 ├── theme.js             # 可选：注入官方页（defer）
 ├── index.html           # 可选：整页替换（优先级最高）
