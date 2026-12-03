@@ -36,6 +36,16 @@
 - 自定义方式（换肤 / 整页替换 / 改随包默认）见 [`caihongcity-transit/CUSTOMIZE.md`](caihongcity-transit/CUSTOMIZE.md)
 - 当前尚未实现：玩家层、方向规划；4.0.5 只有 8 种线路类型（无 bus，bus 为 4.1 预留）
 
+## 徽标
+
+| 子项目 | 图标 |
+| --- | --- |
+| 交通 `caihongcity-transit` | <img src="caihongcity-transit/src/main/resources/assets/caihongcity_transit/icon.png" width="72"> |
+| 货币 `caihongcity-currency` | <img src="caihongcity-currency/src/main/resources/assets/caihongcity-currency/icon.png" width="72"> |
+| 投影仪 `caihongcity-projector` | <img src="caihongcity-projector/src/main/resources/assets/caihongcity_projector/icon.png" width="72"> |
+
+三枚图标同属“彩虹市市徽”视觉体系：渐变双圆环 + 彩虹拱 + 深灰城市剪影，各自加入交通（悬索桥与双轨）、货币（彩虹“彩”字金币）、投影仪（彩虹光束）元素，512×512 PNG，已写入各模块 `fabric.mod.json` 的 `icon` 字段。
+
 ## 构建
 
 ```bash
@@ -47,6 +57,8 @@
 JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
+
+- 2026-12-04：三个子项目补齐模组图标（`assets/*/icon.png`，512×512，参考彩虹市市徽），写入 `fabric.mod.json`；交通新增中英双语发布文案 `caihongcity-transit/MODRINTH.md`。
 
 - 2026-12-03：新增交通模块 `caihongcity-transit`（接管 MTR 线路图网页）；落地二维线路图基础版页面；新增自定义说明 `caihongcity-transit/CUSTOMIZE.md`。
 - 2026-12-03：根 README 补上交通模块条目与本节的简介。

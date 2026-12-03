@@ -13,7 +13,7 @@
 		"sources": "https://github.com/oolongmen-labs/CaihongCity"
 	},
 	"license": "BSD-3-Clause",
-	"icon": "icon.png",
+	"icon": "assets/caihongcity_projector/icon.png",
 	"environment": "*",
 	"accessWidener": "caihongcity_projector.accesswidener",
 	"entrypoints": {

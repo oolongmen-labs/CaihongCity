@@ -6,6 +6,7 @@
   "description": "彩虹市：货币 —— 彩虹币与钱包",
   "authors": ["拉面", "乌龙"],
   "license": "All Rights Reserved",
+  "icon": "assets/caihongcity-currency/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["com.caihongcity.currency.CaihongCityCurrency"],

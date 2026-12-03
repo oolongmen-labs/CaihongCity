@@ -6,6 +6,7 @@
   "description": "MTR 线路图网页的可定制外观：把 HTML/CSS 放进 config/caihongcity-transit/map/ 即可接管首页。",
   "authors": ["CaihongCity"],
   "license": "MIT",
+  "icon": "assets/caihongcity_transit/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["com.caihongcity.transit.CaihongTransit"]
