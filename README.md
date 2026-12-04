@@ -31,6 +31,8 @@
 `caihongcity-transit` 是给 MTR 4.0.5（Fabric 1.20.1）做的附属模组，不是 fork：
 
 - 访问 `http://<服务器>:8888/` 即由自定义页面接管，其余 MTR 网页资源与 API 不受影响
+- **装好即用**：不放任何文件时首页默认就是内置的彩虹市页面；`config/caihongcity-transit/config.json` 的 `default_page` 可切回 MTR 原版页
+- 启动时自动生成自定义指引（`map/README.md`、`map/CUSTOMIZE.md`）与内置页面源文件（`map/examples/index.html`），并在控制台打印地址、当前来源与文件路径
 - 附带二维 SVG 线路图示例：四档线型可见性、换乘样式、深浅色、维度切换、搜索、站点面板（到站/经过线路）、线路面板
 - **不依赖 WebGL**，没有 GPU 的机器也能正常显示
 - 自定义方式（换肤 / 整页替换 / 改随包默认）见 [`caihongcity-transit/CUSTOMIZE.md`](caihongcity-transit/CUSTOMIZE.md)
@@ -58,6 +60,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-04：交通默认使用内置页面（无自定义页时不再回落 MTR 原版页），新增 `config.json` 开关与启动时的指引/源文件自动生成 + 控制台提示。
 - 2026-12-04：三个子项目补齐模组图标（`assets/*/icon.png`，512×512，参考彩虹市市徽），写入 `fabric.mod.json`；交通新增中英双语发布文案 `caihongcity-transit/MODRINTH.md`。
 
 - 2026-12-03：新增交通模块 `caihongcity-transit`（接管 MTR 线路图网页）；落地二维线路图基础版页面；新增自定义说明 `caihongcity-transit/CUSTOMIZE.md`。

@@ -4,6 +4,8 @@
 
 彩虹市整合包的交通子项目。当前唯一功能：**把 MTR 的网页线路图换成可自定义的外观**。
 
+装好即生效：**没有放任何自定义文件时，首页默认就是模组内置的彩虹市页面**，不再回落到 MTR 原版页面。
+
 不是 fork，是 MTR 的附属模组（addon）；MTR 版本锁 `4.0.5`（Fabric 1.20.1）。
 
 ## 功能（当前：基础版）
@@ -25,22 +27,34 @@
 
 ## 用法
 
-启动一次服务端/客户端后，主题目录已就位：
+启动一次服务端/客户端后，配置与主题目录会自动生成：
 
 ```
-config/caihongcity-transit/map/
-├── README.md            # 自动生成的说明
-├── examples/
-│   └── index.html       # 附带的二维线路图（基础版：筛选/主题/搜索/站点与线路面板）
-├── theme.css            # 可选：注入官方页
-├── theme.js             # 可选：注入官方页（defer）
-├── index.html           # 可选：整页替换（优先级最高）
-└── assets/              # 任意静态资源 → /caihong/assets/<路径>
+config/caihongcity-transit/
+├── config.json          # default_page / generate_files / print_startup_info
+└── map/
+    ├── README.md        # 自动生成：自定义指引
+    ├── CUSTOMIZE.md     # 自动生成：完整说明副本
+    ├── examples/
+    │   └── index.html   # 内置页面源文件（也是没自定义页面时的默认首页）
+    ├── theme.css        # 可选：注入官方页
+    ├── theme.js         # 可选：注入官方页（defer）
+    ├── index.html       # 可选：整页替换（优先级最高）
+    └── assets/          # 任意静态资源 → /caihong/assets/<路径>
 ```
 
-- 想"只换皮"：放 `theme.css` / `theme.js`，官方页 `</head>` 前会自动追加对应标签。
-- 想"整页接管"：把 `examples/index.html` 复制到上一级命名为 `index.html`，访问
-  `http://localhost:8888/` 看到的就是它。
+首页文档按顺序决定：
+
+| 优先级 | 条件 | 返回 |
+| --- | --- | --- |
+| 1 | `map/index.html` 存在 | 该文件 |
+| 2 | `config.json` 的 `default_page = builtin`（默认） | 内置彩虹市页面 |
+| 3 | `default_page = official` | MTR 官方页 + 注入 `theme.css` / `theme.js` |
+
+- 什么都不放：直接访问 `http://localhost:8888/` 就是内置页面（不依赖 WebGL）。
+- 想"只换皮"：放 `theme.css` / `theme.js`，并把 `default_page` 改成 `official`。
+- 想"整页接管"：把任意 HTML 放到 `map/index.html`，访问即可看到它。
+- 启动时控制台会打印地址、当前来源、各文件路径与本次新生成的文件；首次访问时再打印一次实际使用的来源。
 - 数据仍可调用同源接口：`/mtr/api/map/stations-and-routes`、`/departures`、
   `/arrivals`、`/directions`、`/clients`。
 - 三种自定义方式（换肤 / 整页替换 / 改随包默认）、文件规则、接口与排错见
@@ -50,7 +64,8 @@ config/caihongcity-transit/map/
 
 | 文档 | 内容 |
 | --- | --- |
-| [`CUSTOMIZE.md`](CUSTOMIZE.md) | 自定义网页的方式：三种层级、目录规则、可用接口、示例与排错 |
+| [`CUSTOMIZE.md`](CUSTOMIZE.md) | 自定义网页的方式：优先级、配置文件、目录规则、可用接口、示例与排错 |
+| `src/main/resources/caihongcity_transit/examples/README.md` | 启动时复制到 `map/README.md` 的速查指引（配置项、接口、两个坑） |
 | [`MODRINTH.md`](MODRINTH.md) | 发布用的中英双语简介：摘要、正文、分类与许可字段 |
 | [`../../docs/TRANSIT_MAP_FEATURES.md`](../../docs/TRANSIT_MAP_FEATURES.md) | 官方线路图功能清单、接口契约、已实现/未实现与分期 |
 | [`../../docs/TRANSIT_MAP_THEME.md`](../../docs/TRANSIT_MAP_THEME.md) | 接管首页的技术实现、扩展点与端到端验证记录 |
@@ -90,6 +105,7 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-04：首页新增内置页面兜底（`default_page = builtin`，默认），无自定义页面时不再回落到 MTR 原版页；新增 `config/caihongcity-transit/config.json`（`default_page` / `generate_files` / `print_startup_info`）；启动时自动生成 `map/README.md`、`map/CUSTOMIZE.md`、`map/examples/index.html` 并在控制台打印地址、当前来源与文件路径。
 - 2026-12-04：新增中英双语发布文案 [`MODRINTH.md`](MODRINTH.md)；模组图标 `assets/caihongcity_transit/icon.png`（512×512，参考彩虹市市徽设计，`fabric.mod.json` 增加 `icon` 字段）。
 - 2026-12-03：根 README 增加交通模块条目、交通简介小节与根级变更记录，`./gradlew :caihongcity-transit:build` 加入构建命令。
 - 2026-12-03：新增二维线路图基础版（四档线型筛选、换乘样式、深浅色、维度切换、搜索、站点面板含到站/经过线路、线路面板）；新增 [`CUSTOMIZE.md`](CUSTOMIZE.md)；修正文档中"11 种线路类型"的说法（4.0.5 实际只有 8 种，bus 为 4.1 预留）。

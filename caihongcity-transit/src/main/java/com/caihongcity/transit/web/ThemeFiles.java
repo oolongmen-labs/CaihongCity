@@ -1,5 +1,6 @@
 package com.caihongcity.transit.web;
 
+import com.caihongcity.transit.config.TransitConfig;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,8 +20,16 @@ import java.nio.file.Path;
 public final class ThemeFiles {
 
     public static final String RELATIVE_DIR = "config/caihongcity-transit/map";
+    private static final String BUNDLED_DIR = "/caihongcity_transit/examples";
     private static final Logger LOGGER = LoggerFactory.getLogger("CaihongTransit");
     private static final long MAX_BYTES = 8L * 1024 * 1024;
+    private static final String COPY_NOTICE = """
+            > 本文件由模组从 jar 复制而来，源文件在仓库 `caihongcity-transit/CUSTOMIZE.md`。
+            > 这里的相对链接可能失效；要改说明请改仓库里的那份。
+
+            """;
+
+    private static volatile byte[] bundledPageCache;
 
     private ThemeFiles() {
     }
@@ -29,29 +38,48 @@ public final class ThemeFiles {
         return FabricLoader.getInstance().getGameDir().resolve(RELATIVE_DIR).toAbsolutePath().normalize();
     }
 
-    /** 首次启动时建目录，并在空目录里放一份说明书（不覆盖任何已有文件）。 */
-    public static void ensureDirectory() {
+    /**
+     * 首次启动时建目录，并按配置放一份说明书 + 内置页面源文件（不覆盖任何已有文件）。
+     *
+     * @return 本次新建的文件列表，供控制台打印
+     */
+    public static java.util.List<Path> ensureDirectory() {
+        final java.util.List<Path> created = new java.util.ArrayList<>();
         try {
             final Path dir = directory();
             Files.createDirectories(dir.resolve("assets"));
-            final Path readme = dir.resolve("README.md");
-            if (Files.notExists(readme)) {
-                Files.writeString(readme, README, StandardCharsets.UTF_8);
+            Files.createDirectories(dir.resolve("examples"));
+            if (!TransitConfig.get().generateFiles()) {
+                LOGGER.info("配置项 generate_files = false，跳过指引与内置页面源文件的生成");
+                return created;
             }
-            // 示例页面放在 examples/ 下，不会自动接管首页；想用就复制到上一级并改名为 index.html
-            final Path example = dir.resolve("examples").resolve("index.html");
-            if (Files.notExists(example)) {
-                Files.createDirectories(example.getParent());
-                try (InputStream in = bundledExample()) {
-                    if (in != null) {
-                        Files.write(example, in.readAllBytes());
-                    }
-                }
-            }
-            LOGGER.info("线路图主题目录：{}", dir);
+            copyIfAbsent(dir.resolve("README.md"), "README.md", created, null);
+            copyIfAbsent(dir.resolve("CUSTOMIZE.md"), "CUSTOMIZE.md", created, COPY_NOTICE);
+            copyIfAbsent(dir.resolve("examples").resolve("index.html"), "index.html", created, null);
         } catch (Exception e) {
             LOGGER.error("创建线路图主题目录失败", e);
         }
+        return created;
+    }
+
+    private static void copyIfAbsent(Path target, String bundledName, java.util.List<Path> created, String prefix) throws IOException {
+        if (Files.exists(target)) {
+            return;
+        }
+        Files.createDirectories(target.getParent());
+        try (InputStream in = bundled(bundledName)) {
+            if (in == null) {
+                LOGGER.warn("jar 内缺少内置资源 {}，跳过生成 {}", bundledName, target);
+                return;
+            }
+            final byte[] body = in.readAllBytes();
+            if (prefix == null) {
+                Files.write(target, body);
+            } else {
+                Files.writeString(target, prefix + new String(body, StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+            }
+        }
+        created.add(target);
     }
 
     public static boolean exists(String relative) {
@@ -126,38 +154,27 @@ public final class ThemeFiles {
         return "application/octet-stream";
     }
 
-    /** 打包在 jar 内的默认示例页面（主题目录为空时首次复制出去）。 */
-    public static InputStream bundledExample() {
-        return ThemeFiles.class.getResourceAsStream("/caihongcity_transit/examples/index.html");
+    /** jar 内的资源流（默认页面 / 说明书）。 */
+    public static InputStream bundled(String name) {
+        return ThemeFiles.class.getResourceAsStream(BUNDLED_DIR + "/" + name);
     }
 
-    private static final String README = """
-            # 彩虹市：交通 · 线路图主题
-
-            MTR 的线路图网页（默认 http://localhost:8888/）会读取这个目录。
-
-            ## 两种用法
-
-            1. **只换皮**：放 `theme.css`（可再放 `theme.js`），会自动追加到官方页面末尾。
-               注意官方地图是 WebGL 画布，CSS 改不到线路本身，能改的是面板、字体、背景、图例。
-            2. **整页替换**：放 `index.html`，首页直接换成你的页面。数据仍可调用同源的
-               `/mtr/api/map/stations-and-routes`、`/departures`、`/arrivals`、`/directions`、`/clients`。
-
-            ## 目录
-
-            ```
-            config/caihongcity-transit/map/
-            ├── index.html      # 可选，整页接管
-            ├── theme.css       # 可选，注入到官方页面
-            ├── theme.js        # 可选，注入到官方页面（defer）
-            └── assets/         # 任意静态资源，通过 /caihong/assets/<文件名> 访问
-            ```
-
-            ## 限制
-
-            - 只读，只允许放到本目录内（`..` 和符号链接会被拒）；
-            - 单文件上限 8 MB；
-            - 只支持静态文件，不执行任何服务端脚本；
-            - 端口 8888 默认对所有网卡开放，公网服务器请务必在防火墙里限制来源。
-            """;
+    /** 内置页面字节，缓存一份；缺失返回 {@code null}。 */
+    public static byte[] bundledPage() {
+        byte[] cache = bundledPageCache;
+        if (cache != null) {
+            return cache;
+        }
+        try (InputStream in = bundled("index.html")) {
+            if (in == null) {
+                return null;
+            }
+            cache = in.readAllBytes();
+            bundledPageCache = cache;
+            return cache;
+        } catch (Exception e) {
+            LOGGER.warn("读取内置线路图页面失败", e);
+            return null;
+        }
+    }
 }

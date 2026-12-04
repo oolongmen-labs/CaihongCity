@@ -25,7 +25,7 @@
 
 ### Features
 
-- **Full page takeover** — opening `http://<server>:8888/` lands on your page instead of MTR's. Nothing else is intercepted.
+- **Full page takeover, works out of the box** — opening `http://<server>:8888/` lands on the bundled Caihong 2D map with zero configuration. Drop an `index.html` in to replace it, or set `default_page` to `official` to go back to MTR's page.
 - **Pure SVG rendering, no WebGL** — works on headless servers, integrated GPUs and low-end laptops where MTR's own map can't even start.
 - **Four line visibility styles** — solid / hollow / dashed / hidden, one per route type actually present in your data. Defaults match MTR (first two visible).
 - **Interchange styles** — dotted ring or hollow ring.
@@ -50,7 +50,7 @@ config/caihongcity-transit/map/
 └── examples/index.html # the bundled example page
 ```
 
-3. To use the bundled example, copy `examples/index.html` to `index.html` in the parent folder and reload the page. File changes are picked up live — no restart needed.
+3. Nothing else is required — the bundled page is already the default. To customize, copy `examples/index.html` to `index.html` in the parent folder (or write your own) and reload the page. File changes are picked up live — no restart needed.
 
 ### Customization
 
@@ -84,7 +84,7 @@ Mod code is MIT. Runtime dependency MTR is MIT, Copyright (c) 2022 Jonathan Ho �
 
 ### 功能
 
-- **整页接管**：访问 `http://<服务器>:8888/` 直接进入你的页面，其他路由不拦截。
+- **整页接管、开箱即用**：访问 `http://<服务器>:8888/` 默认就是内置的彩虹市二维线路图，什么都不用配；放 `index.html` 可整页替换，`default_page` 设为 `official` 可切回 MTR 原版页。
 - **纯 SVG 渲染、不依赖 WebGL**：没有 GPU 的服务器、核显笔记本也能正常显示（MTR 自带页面在这些环境里会一直转圈）。
 - **四档线型可见性**：实线 / 空心 / 点线 / 隐藏，只按数据里实际出现的线路类型生成图例，默认前两类可见，与官方一致。
 - **换乘样式**：点线环 / 空心环。
@@ -109,7 +109,7 @@ config/caihongcity-transit/map/
 └── examples/index.html # 随包附带的示例页
 ```
 
-3. 想直接用示例：把 `examples/index.html` 复制到上一级命名为 `index.html`，刷新网页即可；改文件无需重启服务器。
+3. 不需要额外操作，内置页面已经是默认首页。想自定义：把 `examples/index.html` 复制到上一级命名为 `index.html`（或写自己的），刷新网页即可；改文件无需重启服务器。
 
 ### 自定义
 

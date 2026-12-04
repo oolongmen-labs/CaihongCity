@@ -1,5 +1,6 @@
 package com.caihongcity.transit.web;
 
+import com.caihongcity.transit.config.TransitConfig;
 import org.mtr.core.generated.WebserverResources;
 import org.mtr.core.servlet.HttpResponseStatus;
 import org.mtr.core.servlet.ServletBase;
@@ -16,14 +17,22 @@ import java.nio.charset.StandardCharsets;
  * 接管 MTR 线路图首页（{@code /}）。
  *
  * <p>行为与 MTR 的 {@code Main$MainWebServlet} 同构：URI 去掉所有 "/" 得到资源名，空名换成
- * {@code index.html}，再从 {@code WebserverResources} 取内容。唯一区别是首页文档改由主题目录
- * 决定：有 {@code index.html} 就整页替换，否则用官方页面并注入 theme.css / theme.js。</p>
+ * {@code index.html}，再从 {@code WebserverResources} 取内容。区别是首页文档按以下顺序决定：</p>
+ * <ol>
+ *   <li>主题目录里有 {@code index.html} → 整页替换；</li>
+ *   <li>否则看 {@code config.json} 的 {@code default_page}：
+ *       {@code builtin}（默认）用 jar 内置的彩虹市页面，{@code official} 用 MTR 原版页并注入 theme.css / theme.js；</li>
+ *   <li>内置页面缺失时兜底回原版页。</li>
+ * </ol>
  */
 public final class ThemedMapServlet extends HttpServlet {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("CaihongTransit");
     private static final String END_HEAD = "</head>";
     private static final String DEFAULT_DOCUMENT = "index.html";
+
+    /** 上一次记录的页面来源，只在切换时打日志，避免每个请求刷屏。 */
+    private static volatile String lastSource;
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) {
@@ -84,7 +93,34 @@ public final class ThemedMapServlet extends HttpServlet {
 
     private static byte[] buildDocument() {
         final byte[] custom = ThemeFiles.read(DEFAULT_DOCUMENT);
-        return custom != null ? custom : buildOfficialDocumentWithInjections();
+        if (custom != null) {
+            logSource("custom");
+            return custom;
+        }
+        if (TransitConfig.get().defaultPage() == TransitConfig.DefaultPage.OFFICIAL) {
+            logSource("official");
+            return buildOfficialDocumentWithInjections();
+        }
+        final byte[] builtin = ThemeFiles.bundledPage();
+        if (builtin != null) {
+            logSource("builtin");
+            return builtin;
+        }
+        LOGGER.warn("jar 内缺少内置页面，回落到 MTR 原版页面");
+        logSource("official");
+        return buildOfficialDocumentWithInjections();
+    }
+
+    private static void logSource(String source) {
+        if (source.equals(lastSource)) {
+            return;
+        }
+        lastSource = source;
+        switch (source) {
+            case "custom" -> LOGGER.info("线路图首页来源：自定义页面 {}", ThemeFiles.directory().resolve(DEFAULT_DOCUMENT));
+            case "builtin" -> LOGGER.info("线路图首页来源：彩虹市交通内置页面（未检测到 map/index.html）");
+            default -> LOGGER.info("线路图首页来源：MTR 原版页面（default_page = official）");
+        }
     }
 
     /** 官方页面 + 自动追加的主题标签；没有任何主题文件时就是原样官方页面。 */

@@ -1,7 +1,36 @@
 # 自定义线路图网页
 
 本模组把 MTR 的网页线路图（`http://<服务器>:8888/`）交给你自己的 HTML/CSS/JS。
-下面三种方式可以单独用，也可以叠加用。
+**开箱即用**：不需要任何文件，首页默认就是模组内置的彩虹市页面；下面三种方式用来把它换成你自己的。
+
+## 首页从哪来
+
+| 优先级 | 条件 | 返回的文档 |
+| --- | --- | --- |
+| 1 | `map/index.html` 存在 | 该文件（整页替换） |
+| 2 | `config.json` 的 `default_page = builtin`（默认） | jar 内置的彩虹市页面 |
+| 3 | `default_page = official` | MTR 官方页 + 注入 `theme.css` / `theme.js` |
+| 兜底 | 内置页面资源缺失 | MTR 官方页 |
+
+控制台会在启动时和首次访问时打印**当前来源**，方便判断改动是否生效。
+
+## 配置文件
+
+`config/caihongcity-transit/config.json`（首启自动生成，改完需重启）：
+
+```json
+{
+  "default_page": "builtin",
+  "generate_files": true,
+  "print_startup_info": true
+}
+```
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `default_page` | `builtin` | `builtin` = 内置页面；`official` = MTR 原版页面。取值非法时按 `builtin` 处理并打 WARN |
+| `generate_files` | `true` | 启动时是否补生成 `README.md`、`CUSTOMIZE.md`、`examples/index.html`（已存在的文件不会覆盖） |
+| `print_startup_info` | `true` | 启动时是否在控制台打印地址、当前来源、各文件路径与本次新生成的文件 |
 
 ## 三种方式
 
@@ -9,9 +38,10 @@
 | --- | --- | --- | --- |
 | ① 换肤（保留官方页） | `theme.css`、`theme.js` | 注入到官方页 `</head>` 之前（`theme.js` 带 `defer`） | 只想改配色、加埋点、隐藏几个控件；要求浏览器有 WebGL |
 | ② 整页替换 | `index.html` | 直接接管 `/` 的首页文档 | 完全自定义布局与交互（随包附带的示例就是这一种） |
-| ③ 改随包默认 | 模组源码 `src/main/resources/caihongcity_transit/examples/index.html` | 重新构建后，所有使用者首次启动拿到的示例页 | 想把自己这版当成默认模板分发 |
+| ③ 改随包默认 | 模组源码 `src/main/resources/caihongcity_transit/examples/index.html` | 重新构建后，所有使用者首次启动拿到的示例页，同时也是「没有自定义页面」时的默认首页 | 想把自己这版当成默认模板分发 |
 
-优先级：**有 `index.html` 时 ① 不再生效**（因为整页已经是你的页面，没有官方页可注入）。
+优先级：**有 `index.html` 时 ① 不再生效**（因为整页已经是你的页面，没有官方页可注入），
+且此时 `default_page` 也不参与判断。
 
 ## 目录与生效规则
 
@@ -21,15 +51,17 @@
 ├── theme.css       # 可选，注入官方页
 ├── theme.js        # 可选，注入官方页
 ├── examples/
-│   └── index.html  # 随包示例（首启自动生成，不会自动接管首页）
+│   └── index.html  # 内置页面源文件（首启自动生成，不会自动接管首页）
 ├── assets/         # 任意静态资源 → /caihong/assets/<相对路径>
-└── README.md       # 首启自动生成的简短说明
+├── README.md       # 首启自动生成的自定义指引
+└── CUSTOMIZE.md    # 首启自动生成的本文件副本
 ```
 
-- 访问 `/` 时若存在 `index.html`，返回该文件；否则返回 MTR 官方页面。
+- 访问 `/` 时若存在 `index.html`，返回该文件；否则按 `default_page` 返回内置页面（默认）或 MTR 官方页面。
 - `theme.css` / `theme.js` 只注入官方页，注入点在 `</head>` 前，`theme.js` 为 `defer`。
 - `assets/` 下的文件通过 `/caihong/assets/...` 访问，例如 `assets/bg.png` → `/caihong/assets/bg.png`。
-- **改文件不用重启服务器**：每次请求都实时读盘，保存后刷新页面即可（改 jar 内的默认示例才需要重新 build）。
+- **改文件不用重启服务器**：每次请求都实时读盘，保存后刷新页面即可（改 jar 内的默认示例才需要重新 build）；
+  改 `config.json` 例外，需要重启。
 - 只接受静态文件：`index.html`、`theme.css`、`theme.js`、`assets/**`、`examples/**`；单文件 ≤ 8 MB；
   扩展名白名单；符号链接越界一律 404；**不执行任何服务端脚本**（没有模板变量、没有 PHP/JSP）。
 
