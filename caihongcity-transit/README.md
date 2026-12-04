@@ -35,8 +35,8 @@
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | T0 | 工具骨架：`doctor` / `import-page` / `import-rmp`、配置项、控制台命令、独立 jar | 完成 |
-| T1 | 渲染器接入主页面 | 待做 |
-| T2 | 7 种路径 + 16 种站标 + 主/副方案与降级链 | 待做 |
+| T1 | 渲染器接入主页面（视图切换 + 共用站点抽屉 + 缩放） | 完成 |
+| T2 | 站标样式矩阵 + 主/副方案与降级链 | 完成（路径统一按几何直绘，见下） |
 | T3 | 绑定工作台（手动 + 整线批量）、站点面板四组合语义 | 待做 |
 
 已经可用的部分：
@@ -46,6 +46,19 @@
 - 支持 7 个体系共 19 个样式 id（上海 5 / 北京 2 / 广州 3 / 香港 1 / 重庆 4 / JR 2 / 深圳自建 2），
   其它样式走「同体系近似 → 副方案 → 通用兜底」，不会让整张图失败。
 - `doctor` 一条命令检查配置、首页、线路图、样式注册表、绑定与端口。
+
+T1/T2 落地后的实际行为：
+
+- 页面顶栏出现 `游戏线网 / 线路图` 切换（只有导入过 `network.json` 才显示，否则自动隐藏，不会出现空按钮）。
+- 线路图由 `map/rmp/render.js` 渲染：可自定义——首启从 jar 释放一份，改它即可换画法，不覆盖已存在的文件。
+  它自己处理拖拽、滚轮缩放、适应窗口，颜色/字体全部走页面 CSS 变量，深浅色自动跟随。
+- 点站复用**同一个**站点抽屉：主标题是线路图站名，小字是游戏站名（两者归一化相同则不显示小字）；
+  未绑定的站小字为「本站未开通」，面板只给状态、不给线路与到站；已绑定的站提供「在游戏线网中查看」跳转。
+- 顶栏右上角状态、左下角图例显示 `站 / 线 / 已绑定 / 未绑定 / 已降级`，样式降级不弹窗、只计数。
+- 菜单里可选主方案（19 个样式）与「只用副方案渲染」，选择记在浏览器本地。
+- `import-rmp` 现在会剔除「不与任何车站相连」的节点（RMP 画布底部的图例样例：一个样例站标＋站名），
+  并在控制台列出被忽略的名字；画布边界只按真正的车站计算，因此地图会铺满窗口而不是缩在角落。
+  如果你的作品里确实有孤站，警告里会点名，加一条站间边即可保留。
 
 ## 用法
 
@@ -144,6 +157,7 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-04：标准线路图渲染器接入主页面：`map/rmp/render.js`（首启从 jar 释放）、顶栏视图切换、共用站点抽屉（主标题=线路图站名 / 小字=游戏站名或「本站未开通」）、图例计数、主/副样式选择写在菜单里；`ThemeAssetServlet` 放行 `rmp/` 与 `theme/`；`import-rmp` 剔除 RMP 图例样例节点并按真实车站收紧画布。
 - 2026-12-04：新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`；服务器控制台 `/caihongtransit` 直接调用同一份代码；工具优先打包进模组 jar 并在首启释放到 `config/caihongcity-transit/tools/`；`config.json` 新增 `tool.port`、`tool.allow_lan`、`rmp.default_style`、`rmp.default_fallback`、`rmp.silent_downgrade`（老配置自动补齐）；新增 [`../docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md)。
 - 2026-12-04：首页新增内置页面兜底（`default_page = builtin`，默认），无自定义页面时不再回落到 MTR 原版页；新增 `config/caihongcity-transit/config.json`（`default_page` / `generate_files` / `print_startup_info`）；启动时自动生成 `map/README.md`、`map/CUSTOMIZE.md`、`map/examples/index.html` 并在控制台打印地址、当前来源与文件路径。
 - 2026-12-04：新增中英双语发布文案 [`MODRINTH.md`](MODRINTH.md)；模组图标 `assets/caihongcity_transit/icon.png`（512×512，参考彩虹市市徽设计，`fabric.mod.json` 增加 `icon` 字段）。

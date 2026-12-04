@@ -49,6 +49,7 @@ public final class ThemeFiles {
             final Path dir = directory();
             Files.createDirectories(dir.resolve("assets"));
             Files.createDirectories(dir.resolve("examples"));
+            Files.createDirectories(dir.resolve("rmp"));
             if (!TransitConfig.get().generateFiles()) {
                 LOGGER.info("配置项 generate_files = false，跳过指引与内置页面源文件的生成");
                 return created;
@@ -56,6 +57,8 @@ public final class ThemeFiles {
             copyIfAbsent(dir.resolve("README.md"), "README.md", created, null);
             copyIfAbsent(dir.resolve("CUSTOMIZE.md"), "CUSTOMIZE.md", created, COPY_NOTICE);
             copyIfAbsent(dir.resolve("examples").resolve("index.html"), "index.html", created, null);
+            // 标准线路图渲染器：放在 map/rmp/ 下，用户改这一份就会覆盖内置实现
+            copyIfAbsent(dir.resolve("rmp").resolve("render.js"), "rmp/render.js", created, null);
         } catch (Exception e) {
             LOGGER.error("创建线路图主题目录失败", e);
         }

@@ -2,6 +2,7 @@ package com.caihongcity.transit.tool;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -190,13 +191,73 @@ public final class ImportRmp {
             }
         }
 
-        final Map<String, Object> bounds = new LinkedHashMap<>();
-        if (stations.isEmpty()) {
+        // RMP 画布底部常见「图例」：一个样例站点图标 + 样例站名，只与装饰/虚拟端点相连。
+        // 它们带 names，会被当成车站，但既不在线网里也没有站间边 —— 在这里剔除，否则页面下方会飘一排孤点。
+        final Map<String, Integer> degree = new HashMap<>();
+        for (String k : stationKeys) {
+            degree.put(k, 0);
+        }
+        for (Object item : lines) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> line = (Map<String, Object>) item;
+            final Object from = line.get("from");
+            final Object to = line.get("to");
+            if (stationKeys.contains(from) && stationKeys.contains(to)) {
+                degree.merge(String.valueOf(from), 1, Integer::sum);
+                degree.merge(String.valueOf(to), 1, Integer::sum);
+            }
+        }
+        final List<String> isolatedNames = new ArrayList<>();
+        final List<Object> kept = new ArrayList<>();
+        for (Object item : stations) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> station = (Map<String, Object>) item;
+            final String stationKey = String.valueOf(station.get("key"));
+            if (degree.getOrDefault(stationKey, 0) > 0) {
+                kept.add(item);
+            } else {
+                stationKeys.remove(stationKey);
+                final List<String> names = Json.stringList(station, "names");
+                isolatedNames.add(names == null || names.isEmpty() ? stationKey : names.get(0));
+            }
+        }
+        if (!isolatedNames.isEmpty()) {
+            stations.clear();
+            stations.addAll(kept);
+        }
+
+        // 边界只按真正的车站算（装饰节点、图例样例都不该撑大画布）
+        boolean anyStation = false;
+        minX = Double.MAX_VALUE;
+        minY = Double.MAX_VALUE;
+        maxX = -Double.MAX_VALUE;
+        maxY = -Double.MAX_VALUE;
+        for (Object item : stations) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> station = (Map<String, Object>) item;
+            final double x = Json.number(station, "x", Double.NaN);
+            final double y = Json.number(station, "y", Double.NaN);
+            if (Double.isNaN(x) || Double.isNaN(y)) {
+                continue;
+            }
+            anyStation = true;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+        }
+        if (!anyStation) {
             minX = 0;
             minY = 0;
             maxX = 0;
             maxY = 0;
         }
+        minX -= 60;
+        minY -= 60;
+        maxX += 60;
+        maxY += 60;
+
+        final Map<String, Object> bounds = new LinkedHashMap<>();
         bounds.put("minX", round(minX));
         bounds.put("minY", round(minY));
         bounds.put("maxX", round(maxX));
@@ -207,6 +268,9 @@ public final class ImportRmp {
         final List<Object> warnings = new ArrayList<>();
         if (!unsupportedTypes.isEmpty()) {
             warnings.add("有 " + unsupportedTypes.size() + " 种车站样式不在支持列表内，将按「同体系近似 → 副方案」渲染：" + unsupportedTypes);
+        }
+        if (!isolatedNames.isEmpty()) {
+            warnings.add("有 " + isolatedNames.size() + " 个节点不与任何车站相连（多为 RMP 图例样例），已忽略：" + isolatedNames);
         }
         if (danglingEdges > 0) {
             warnings.add("有 " + danglingEdges + " 条边的端点不是车站（虚拟换乘或装饰线），不参与换乘计算");

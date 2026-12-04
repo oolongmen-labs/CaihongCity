@@ -218,6 +218,41 @@ curl -sI http://localhost:8888/caihong/assets/logo.png | head -3
 curl -s 'http://localhost:8888/mtr/api/map/stations-and-routes?dimension=0' | head -c 160
 ```
 
+
+## 标准线路图（RMP）怎么改
+
+导入过 RMP 之后，顶栏会出现 `游戏线网 / 线路图` 切换；没有 `network.json` 时这个切换会自己藏起来。
+线路图相关的文件都在 `config/caihongcity-transit/map/rmp/`：
+
+| 文件 | 作用 | 能不能改 |
+| --- | --- | --- |
+| `network.json` | 归一化后的线网（站、边、样式、画布） | 只由 `import-rmp` 写，手改会被下次导入覆盖 |
+| `index.json` | 当前用的是哪一份线网、导入时间、站数线数 | 同上 |
+| `bindings.json` | 线路图车站 ↔ 游戏车站的绑定 | 可手改，结构见 [`docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md) 第 5 节；`/caihongtransit doctor` 会校验 |
+| `render.js` | 渲染器本体：站标、线路、标签、交互 | **可以整份替换**。首启从 jar 释放，之后不覆盖；改坏了删掉重启即可恢复 |
+| `styles/index.json` | 19 个受支持样式的注册表 | 可改，用来加自建体系的样式 |
+
+渲染器对外只依赖四个东西，所以自己重写也不难：
+
+```js
+// 页面会这样调用；你的实现只要提供同名方法即可
+window.CaihongRmp = {
+  create: ({ svg, onStation }) => ({
+    load(), setScheme({ primary, fallback, onlyFallback }), stats(),
+    station(key), binding(key), network(), select(key), focusKey(key), zoomBy(k), fit()
+  }),
+  families, pickName, sameName
+};
+```
+
+样式的两条口子都在页面里，不用改 `render.js`：
+
+- 菜单 →「车站样式（标准线路图）」：选主方案（19 个受支持样式之一）；
+- 菜单 →「只用副方案渲染」：全部站标走通用站形（默认胶囊），适合样式元素缺失的自建体系。
+
+想改**窗口与弹窗的风格**（不是线路图本身），直接改页面 CSS 变量与 `.drawer` 规则；
+线路图里的颜色、字号、选中态也都读这些变量，所以改一处两边一起变。
+
 ## 常见问题
 
 | 现象 | 原因 |
@@ -227,3 +262,5 @@ curl -s 'http://localhost:8888/mtr/api/map/stations-and-routes?dimension=0' | he
 | 官方页一直转圈 | 浏览器没有 WebGL（`canvas.getContext('webgl') === null`）。云主机默认如此，需要在本机 GPU 环境打开 |
 | `assets/` 下的图片 404 | 路径要写成 `/caihong/assets/<相对路径>`；符号链接指向目录外的会被拒绝 |
 | 改了 `examples/index.html` 没变 | 那是 jar 内的默认模板，运行中的服务器读的是 `config/.../map/` 下的副本 |
+| 顶栏没有「线路图」切换 | 还没导入 RMP：`/caihongtransit import-rmp <存档.json>`，然后硬刷新 |
+| 线路图底部多出一排孤立小站 | 那是 RMP 画布里的图例样例；新版本导入时会剔除并在控制台列出名字，老 `network.json` 重新导入一次即可 |

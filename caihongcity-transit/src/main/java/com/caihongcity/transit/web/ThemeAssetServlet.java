@@ -46,7 +46,9 @@ public final class ThemeAssetServlet extends HttpServlet {
 
     /** 白名单：只放行主题相关内容，其余一律 404。 */
     private static boolean isAllowed(String relative) {
-        if (relative.startsWith("assets/") || relative.startsWith("examples/")) {
+        // assets = 页面自己的资源；rmp = 标准线路图数据/渲染器/绑定（只读）；theme = 令牌与钩子
+        if (relative.startsWith("assets/") || relative.startsWith("examples/")
+                || relative.startsWith("rmp/") || relative.startsWith("theme/")) {
             return true;
         }
         return "theme.css".equals(relative) || "theme.js".equals(relative);

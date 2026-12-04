@@ -186,6 +186,16 @@ svg#map.panning{cursor:grabbing}
   .zoombar{top:10px;right:10px}
   .hint{display:none}
 }
+/* ---------- 标准线路图（RMP）视图 ---------- */
+#rmpStage{position:absolute;inset:0;display:none;background:var(--stage)}
+#rmpStage.on{display:block}
+#rmpStage svg{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#rmpStage svg:active{cursor:grabbing}
+.rmp-legend{position:absolute;left:14px;bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  font-size:11.5px;color:var(--muted);z-index:10;pointer-events:none}
+.rmp-legend b{color:var(--text);font-weight:600}
+#viewSeg{display:none}
+#viewSeg.on{display:flex}
 </style>
 </head>
 <body>
@@ -193,6 +203,10 @@ svg#map.panning{cursor:grabbing}
   <div class="brand">
     <div class="rainbow"></div>
     <h1>彩虹市线路图<span>Caihong Transit</span></h1>
+  </div>
+  <div class="seg" id="viewSeg" role="tablist" aria-label="视图">
+    <button data-v="auto" class="on" role="tab">游戏线网</button>
+    <button data-v="rmp" role="tab">线路图</button>
   </div>
   <div class="search">
     <span class="ico">⌕</span>
@@ -214,6 +228,16 @@ svg#map.panning{cursor:grabbing}
         <g id="gSel"></g>
       </g>
     </svg>
+
+    <div id="rmpStage">
+      <svg id="rmpSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="zoombar" style="right:14px">
+        <button id="rmpIn" title="放大">＋</button>
+        <button id="rmpOut" title="缩小">－</button>
+        <button id="rmpFit" title="适应窗口">⤢</button>
+      </div>
+      <div class="rmp-legend" id="rmpLegend"></div>
+    </div>
 
     <div class="zoombar">
       <button id="zin" title="放大">＋</button>
@@ -259,6 +283,13 @@ svg#map.panning{cursor:grabbing}
       <div class="field">
         <span>深色模式</span>
         <div class="switch" id="themeSw" role="switch"></div>
+      </div>
+      <div class="field" id="rmpField" style="display:none">
+        <label>车站样式（标准线路图）</label>
+        <select id="rmpStyleSel"></select>
+      </div>
+      <div class="field" id="rmpFbField" style="display:none">
+        <label class="toggle"><div class="switch" id="rmpOnlyFb"></div>只用副方案渲染</label>
       </div>
       <button class="wide" id="showAll">全部显示（重置可见性）</button>
       <div class="tip">四种线型：实线 / 空心 / 点线 / 隐藏。默认只显示前两类，与官方线路图一致。</div>
@@ -369,6 +400,158 @@ svg#map.panning{cursor:grabbing}
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
+
+  /* ================= 标准线路图（RMP） ================= */
+  var RMP = { api: null, ready: false, view: 'auto' };
+
+  function initRmp() {
+    var tag = document.createElement('script');
+    tag.src = '/caihong/rmp/render.js';
+    tag.onload = function () {
+      if (!window.CaihongRmp) return;
+      var qs = new URLSearchParams(location.search);
+      var api = window.CaihongRmp.create({
+        svg: $('rmpSvg'),
+        primary: qs.get('style') || lsGet('rmp_style') || 'auto',
+        fallback: qs.get('fallback') || lsGet('rmp_fallback') || 'generic-capsule',
+        onlyFallback: lsGet('rmp_only_fallback') === 'true',
+        onStation: function (key, binding) { openRmpStation(key, binding); }
+      });
+      api.load().then(function () {
+        RMP.api = api;
+        RMP.ready = true;
+        window.CaihongRmpView = api;   // 调试/工作台可复用
+        $('viewSeg').classList.add('on');
+        $('rmpField').style.display = '';
+        $('rmpFbField').style.display = '';
+        buildStyleOptions(api);
+        updateRmpLegend();
+        if (qs.get('view') === 'rmp') setView('rmp');
+        else if (lsGet('rmp_view') === 'rmp') setView('rmp');
+      }).catch(function (e) {
+        console.info('[caihong] 未加载标准线路图（没导入或文件损坏）：', e && e.message);
+      });
+    };
+    tag.onerror = function () {
+      console.info('[caihong] 没有 /caihong/rmp/render.js，跳过标准线路图');
+    };
+    document.head.appendChild(tag);
+  }
+
+  function buildStyleOptions(api) {
+    var sel = $('rmpStyleSel');
+    var families = window.CaihongRmp.families || {};
+    var cur = api.scheme.primary || 'auto';
+    var html = '';
+    Object.keys(families).forEach(function (key) {
+      html += '<option value="' + esc(key) + '"' + (key === cur ? ' selected' : '') + '>' + esc(families[key]) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.onchange = function () {
+      api.setScheme({ primary: sel.value });
+      lsSet('rmp_style', sel.value);
+      updateRmpLegend();
+    };
+    var sw = $('rmpOnlyFb');
+    sw.classList.toggle('on', !!api.scheme.onlyFallback);
+    sw.setAttribute('aria-checked', api.scheme.onlyFallback ? 'true' : 'false');
+    sw.onclick = function () {
+      var next = !api.scheme.onlyFallback;
+      api.setScheme({ onlyFallback: next });
+      sw.classList.toggle('on', next);
+      sw.setAttribute('aria-checked', next ? 'true' : 'false');
+      lsSet('rmp_only_fallback', next ? 'true' : 'false');
+      updateRmpLegend();
+    };
+  }
+
+  function updateRmpLegend() {
+    if (!RMP.api) return;
+    var st = RMP.api.stats();
+    var parts = [
+      '<span><b>' + st.stations + '</b> 站</span>',
+      '<span><b>' + st.edges + '</b> 条线</span>',
+      '<span><b>' + st.bound + '</b> 已绑定</span>',
+      '<span><b>' + st.unbound + '</b> 未绑定</span>'
+    ];
+    if (st.downgraded > 0) parts.push('<span><b>' + st.downgraded + '</b> 站已降级</span>');
+    var el = $('rmpLegend');
+    el.innerHTML = parts.join('');
+  }
+
+  function setView(view) {
+    RMP.view = view;
+    var isRmp = view === 'rmp';
+    if (isRmp && !RMP.ready) { toast('还没有导入标准线路图'); return; }
+    $('rmpStage').classList.toggle('on', isRmp);
+    $('map').style.display = isRmp ? 'none' : '';
+    var autoZoom = document.querySelector('.zoombar');
+    if (autoZoom) autoZoom.style.display = isRmp ? 'none' : '';
+    var hint = document.querySelector('.hint');
+    if (hint) hint.style.display = isRmp ? 'none' : '';
+    Array.prototype.forEach.call($('viewSeg').children, function (b) {
+      b.classList.toggle('on', b.dataset.v === view);
+    });
+    if (isRmp) {
+      $('stat').textContent = '标准线路图';
+      if (RMP.api) RMP.api.fit();
+    } else {
+      $('stat').textContent = S.statAuto || '加载中…';
+      renderAll();
+    }
+    closeDrawer();
+    lsSet('rmp_view', view);
+  }
+
+  /* 标准线路图里的站点面板：主标题用线路图站名，小字用游戏站名或状态 */
+  function openRmpStation(key, binding) {
+    if (!RMP.api) return;
+    var st = RMP.api.station(key);
+    if (!st) return;
+    var rmpName = window.CaihongRmp.pickName(st.names, 'zh');
+    var gameName = binding && binding.name ? binding.name : '';
+    var same = gameName && window.CaihongRmp.sameName(rmpName, gameName);
+
+    S.selStation = null;
+    S.selRoute = null;
+    $('dChip').style.background = binding ? 'var(--accent)' : '#8b949e';
+    $('dTitle').textContent = rmpName;
+    $('dSub').textContent = binding ? (same ? '' : splitName(gameName).zh) : '本站未开通';
+    $('drawer').classList.add('open');
+
+    if (!binding) {
+      $('dBody').innerHTML =
+        '<div class="kv"><span>状态</span><b>本站未开通</b></div>' +
+        '<div class="tip">这个站点画在线路图上，但还没有绑定到游戏里的车站，因此没有线路、票价与到站信息。</div>' +
+        '<div class="kv"><span>节点</span><b class="mono">' + esc(key) + '</b></div>';
+      return;
+    }
+
+    var edges = (RMP.api.network().edges || []).filter(function (e) {
+      return (e.from === key || e.to === key) && !e.virtual;
+    });
+    var seen = {};
+    var tags = '';
+    edges.forEach(function (e) {
+      var code = e.lineCode || '';
+      if (!code || seen[code]) return;
+      seen[code] = true;
+      tags += '<span class="tag"><i style="background:' + esc(e.color || '#8b949e') + '"></i>' + esc(code) + '</span>';
+    });
+
+    $('dBody').innerHTML =
+      '<div class="kv"><span>游戏车站</span><b>' + esc(splitName(gameName).zh) + '</b></div>' +
+      '<div class="kv"><span>经过线路（图）</span><b>' + Object.keys(seen).length + ' 条</b></div>' +
+      '<div class="tags">' + (tags || '<span class="tip">线路图上暂无线路</span>') + '</div>' +
+      '<div class="actions"><button id="gotoAuto">在游戏线网中查看</button></div>' +
+      '<div class="kv"><span>节点</span><b class="mono">' + esc(key) + '</b></div>';
+
+    $('gotoAuto').onclick = function () {
+      setView('auto');
+      openStation(binding.mtr);
+    };
+  }
+
   /* ================= 启动 ================= */
   function boot() {
     // 主题
@@ -415,7 +598,8 @@ svg#map.panning{cursor:grabbing}
       buildMenu();
       fit(true);
       $('veil').classList.add('hide');
-      $('stat').textContent = S.stations.size + ' 站 · ' + S.routes.size + ' 线 · ' + S.present.length + ' 类';
+      S.statAuto = S.stations.size + ' 站 · ' + S.routes.size + ' 线 · ' + S.present.length + ' 类';
+      if (RMP.view !== 'rmp') $('stat').textContent = S.statAuto;
     }).catch(function (e) {
       $('veilTxt').innerHTML = '线路数据读取失败：' + esc(e.message) +
         '<br><span style="font-size:12px">接口 ' + esc(API + 'stations-and-routes') + '</span>';
@@ -1296,6 +1480,13 @@ svg#map.panning{cursor:grabbing}
 
   /* ================= 启动 ================= */
   boot();
+  initRmp();
+  Array.prototype.forEach.call($('viewSeg').children, function (b) {
+    b.onclick = function () { setView(b.dataset.v); };
+  });
+  $('rmpIn').onclick = function () { if (RMP.api) RMP.api.zoomBy(1.2); };
+  $('rmpOut').onclick = function () { if (RMP.api) RMP.api.zoomBy(0.83); };
+  $('rmpFit').onclick = function () { if (RMP.api) RMP.api.fit(); };
 })();
 </script>
 </body>

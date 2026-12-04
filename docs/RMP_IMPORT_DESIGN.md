@@ -363,3 +363,42 @@ java -jar tools/caihongcity-transit-tool-<ver>.jar --game-dir /srv/mc import-rmp
 2. 取 6 张截图：自动视图已绑定异名 / 自动视图未绑定 / 标准视图已绑定异名 / 标准视图未绑定 / 混体系降级计数 / 深色模式
 3. 逐项对照本文件 §8 打勾
 4. 再拿真实作品跑一遍，确认没有只在合成数据上才成立的行为
+
+---
+
+## 11. 实施记录（T0 / T1 / T2）
+
+### 11.1 已落地
+
+| 项 | 实现 | 位置 |
+| --- | --- | --- |
+| RMP 解析 | `version` / `nodes` / `edges` / `style` 归一化；判站只认 `attributes[type].names` | `ImportRmp.java` |
+| 装饰排除 | `*-badge` / `text` / `i18n-text` / `facilities` / `image` / `fill` / `master` / `virtual` / `*-text` | `isDecorationType()` |
+| 图例剔除 | 只与 `misc_node_*`（装饰/虚拟端点）相连、没有站间边的节点视为图例样例，剔除并点名 | `ImportRmp.java`（本轮新增） |
+| 画布 | 只按真实车站坐标 +60 内边距，不再用 RMP 的 `svgViewBox`（含大量空白） | 同上 |
+| 渲染 | `window.CaihongRmp.create({svg,onStation})`，自带拖拽/缩放/适应/选中 | `map/rmp/render.js` |
+| 降级链 | `onlyFallback` → 体系不匹配 → 换乘站缺 `transfer` → 副方案 | `resolveStyle()` |
+| 视图切换 | 顶栏 `.seg`，`network.json` 不存在时整块隐藏 | `examples/index.html` |
+| 站点面板 | 与自动视图**同一个抽屉**：主标题=线路图站名，小字=游戏站名（归一化相同则折叠）/「本站未开通」 | `openRmpStation()` |
+| 资源路由 | `/caihong/rmp/*`（只读）与 `/caihong/theme/*` 放行 | `ThemeAssetServlet.isAllowed()` |
+| 首启释放 | `render.js` 复制到 `map/rmp/render.js`，已存在不覆盖 | `ThemeFiles.ensureDirectory()` |
+
+### 11.2 关于「7 种路径」
+
+真实作品（彩虹市 20261127）里 140 条边全部是 `diagonal` / `perpendicular`，且 108 条站间边**全部轴对齐**
+（纯水平 51、纯垂直 53，站距中位 75）。因此当前实现按「两端点 LaTeX 直连」绘制，对这种图是像素级正确；
+`simple` / `move` / `shinkansen` / `fluid` 等曲线段要等出现真实样本再补贝塞尔，不影响已导入作品。
+
+### 11.3 真实作品实测（2026-12-04）
+
+- 导入：`/caihongtransit import-rmp chc.json --force` → **103 站 / 140 条线 / 画布 2120×2120**
+  （116 个带名节点中有 13 个是图例样例，已剔除并点名；`foshan-metro-basic`×2 走副方案）
+- 故意混乱绑定：69 已绑定 / 34 未绑定、多处多对一、11 个「同名折叠」示例 → `doctor` 结论「可用（有警告）」
+- 页面：`?view=rmp` 直接进线路图；切换双向正常；点未绑定站 → 小字「本站未开通」且无线路区；
+  点同名站 → 小字为空；点异名站 → 小字为游戏站名；「在游戏线网中查看」跳转正常
+
+### 11.4 仍未做
+
+- T3a 绑定工作台 UI（现在只有 `doctor` 校验与手改 `bindings.json`）
+- 自动线网图视图里对已绑定站的「线路图站名」小字（当前只有标准视图反查游戏名）
+- 曲线路径、`rotate` 标签、双列站名（真实数据暂未出现）
