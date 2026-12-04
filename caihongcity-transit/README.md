@@ -25,13 +25,36 @@
 尚未实现：玩家层（`clients`）、方向规划（`directions`）、用 `departures` 校准倒计时。详见
 [`docs/TRANSIT_MAP_FEATURES.md`](../../docs/TRANSIT_MAP_FEATURES.md)。
 
+## 标准线路图（导入 RMP）
+
+支持导入 [RMP](https://railmapgen.org/?app=rmp) 导出的存档，自行渲染成二维线路图，并与游戏车站**按车站**绑定。
+与「自动绘制线网图」并列成为第二种视图；两种视图共用同一套站点面板，只有主体外观与窗口里的小字不同。
+
+当前进度（详见 [`docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md)）：
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| T0 | 工具骨架：`doctor` / `import-page` / `import-rmp`、配置项、控制台命令、独立 jar | 完成 |
+| T1 | 渲染器接入主页面 | 待做 |
+| T2 | 7 种路径 + 16 种站标 + 主/副方案与降级链 | 待做 |
+| T3 | 绑定工作台（手动 + 整线批量）、站点面板四组合语义 | 待做 |
+
+已经可用的部分：
+
+- `import-rmp` 能把 RMP 存档归一化成 `map/rmp/network.json`：判车站只认 `attributes[type].names` 是数组，
+  线名号牌、文本、图片、填充块等装饰节点自动排除；输出站点数、线数、画布尺寸与「不支持的样式」清单。
+- 支持 7 个体系共 19 个样式 id（上海 5 / 北京 2 / 广州 3 / 香港 1 / 重庆 4 / JR 2 / 深圳自建 2），
+  其它样式走「同体系近似 → 副方案 → 通用兜底」，不会让整张图失败。
+- `doctor` 一条命令检查配置、首页、线路图、样式注册表、绑定与端口。
+
 ## 用法
 
 启动一次服务端/客户端后，配置与主题目录会自动生成：
 
 ```
 config/caihongcity-transit/
-├── config.json          # default_page / generate_files / print_startup_info
+├── config.json          # default_page / tool / rmp 等
+├── tools/               # 首启自动释放的独立工具（jar + sh/bat），写盘只走这里
 └── map/
     ├── README.md        # 自动生成：自定义指引
     ├── CUSTOMIZE.md     # 自动生成：完整说明副本
@@ -60,6 +83,21 @@ config/caihongcity-transit/
 - 三种自定义方式（换肤 / 整页替换 / 改随包默认）、文件规则、接口与排错见
   [`CUSTOMIZE.md`](CUSTOMIZE.md)。
 
+### 线路图工具
+
+导入页面、导入 RMP 线路图、改绑定这些写盘操作**不在网页里**，走打包在模组中的独立程序：
+
+```
+/caihongtransit doctor                          # 自检
+/caihongtransit import-page /path/page.html     # 装自定义首页
+/caihongtransit import-rmp /path/city.json city # 导入 RMP 线路图
+/caihongtransit tool                            # 起绑定工作台（127.0.0.1:8899，一次性 token）
+/caihongtransit stop
+```
+
+离线时用 `config/caihongcity-transit/tools/caihong-transit.sh`（Windows 用 `.bat`），
+或直接 `java -jar caihongcity-transit-tool.jar --game-dir <游戏目录> <命令>`。
+
 ## 文档
 
 | 文档 | 内容 |
@@ -67,6 +105,7 @@ config/caihongcity-transit/
 | [`CUSTOMIZE.md`](CUSTOMIZE.md) | 自定义网页的方式：优先级、配置文件、目录规则、可用接口、示例与排错 |
 | `src/main/resources/caihongcity_transit/examples/README.md` | 启动时复制到 `map/README.md` 的速查指引（配置项、接口、两个坑） |
 | [`MODRINTH.md`](MODRINTH.md) | 发布用的中英双语简介：摘要、正文、分类与许可字段 |
+| [`../../docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md) | RMP 导入设计：数据格式、样式矩阵与降级链、绑定模型、站点面板四组合语义、边界情况与分期 |
 | [`../../docs/TRANSIT_MAP_FEATURES.md`](../../docs/TRANSIT_MAP_FEATURES.md) | 官方线路图功能清单、接口契约、已实现/未实现与分期 |
 | [`../../docs/TRANSIT_MAP_THEME.md`](../../docs/TRANSIT_MAP_THEME.md) | 接管首页的技术实现、扩展点与端到端验证记录 |
 | [`NOTICE`](NOTICE) | MTR 的 MIT 许可与版权声明 |
@@ -105,6 +144,7 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-04：新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`；服务器控制台 `/caihongtransit` 直接调用同一份代码；工具优先打包进模组 jar 并在首启释放到 `config/caihongcity-transit/tools/`；`config.json` 新增 `tool.port`、`tool.allow_lan`、`rmp.default_style`、`rmp.default_fallback`、`rmp.silent_downgrade`（老配置自动补齐）；新增 [`../docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md)。
 - 2026-12-04：首页新增内置页面兜底（`default_page = builtin`，默认），无自定义页面时不再回落到 MTR 原版页；新增 `config/caihongcity-transit/config.json`（`default_page` / `generate_files` / `print_startup_info`）；启动时自动生成 `map/README.md`、`map/CUSTOMIZE.md`、`map/examples/index.html` 并在控制台打印地址、当前来源与文件路径。
 - 2026-12-04：新增中英双语发布文案 [`MODRINTH.md`](MODRINTH.md)；模组图标 `assets/caihongcity_transit/icon.png`（512×512，参考彩虹市市徽设计，`fabric.mod.json` 增加 `icon` 字段）。
 - 2026-12-03：根 README 增加交通模块条目、交通简介小节与根级变更记录，`./gradlew :caihongcity-transit:build` 加入构建命令。

@@ -1,0 +1,146 @@
+package com.caihongcity.transit.tool;
+
+import java.io.PrintStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 命令行入口。同一份代码有两个宿主：
+ * <ul>
+ *   <li>独立运行：{@code java -jar caihongcity-transit-tool-<ver>.jar ...}</li>
+ *   <li>服务器控制台：{@code /caihongtransit ...}（模组内直接调用 {@link #run}）</li>
+ * </ul>
+ */
+public final class ToolCli {
+
+    /** 与模组版本保持一致；manifest 有 Implementation-Version 时以 manifest 为准。 */
+    private static final String FALLBACK_VERSION = "0.1.0";
+
+    public static void main(String[] args) {
+        final PrintStream out = Io.utf8(System.out);
+        final int code = new ToolCli().run(args, out);
+        out.flush();
+        if (code != 0) {
+            System.exit(code);
+        }
+    }
+
+    public int run(String[] args, PrintStream out) {
+        final List<String> positional = new ArrayList<>();
+        String gameDir = null;
+        String id = null;
+        Integer port = null;
+        Boolean allowLan = null;
+        boolean force = false;
+
+        for (int i = 0; i < args.length; i++) {
+            final String arg = args[i];
+            switch (arg) {
+                case "--game-dir", "-g" -> gameDir = value(args, ++i, arg, out);
+                case "--id" -> id = value(args, ++i, arg, out);
+                case "--port" -> port = parseInt(value(args, ++i, arg, out));
+                case "--force", "-f" -> force = true;
+                case "--allow-lan" -> allowLan = true;
+                case "--only-loopback" -> allowLan = false;
+                case "--help", "-h" -> {
+                    printHelp(out);
+                    return 0;
+                }
+                default -> {
+                    if (arg.startsWith("-") && arg.length() > 1) {
+                        out.println("未知参数：" + arg);
+                        printHelp(out);
+                        return 2;
+                    }
+                    positional.add(arg);
+                }
+            }
+        }
+
+        final String command = positional.isEmpty() ? "help" : positional.get(0);
+        final ToolPaths paths = ToolPaths.resolve(gameDir);
+
+        switch (command) {
+            case "help" -> {
+                printHelp(out);
+                return 0;
+            }
+            case "version", "--version" -> {
+                out.println("caihongcity-transit-tool " + version());
+                return 0;
+            }
+            case "doctor" -> {
+                return new Doctor(paths, out).run();
+            }
+            case "import-page" -> {
+                return new ImportPage(paths).run(positional.size() > 1 ? positional.get(1) : null, force, out);
+            }
+            case "import-rmp" -> {
+                return new ImportRmp(paths).run(positional.size() > 1 ? positional.get(1) : null, id, force, out);
+            }
+            case "tool", "serve", "workbench" -> {
+                final ToolConfig config = ToolConfig.load(paths.configFile());
+                final int preferred = port != null ? port : config.toolPort();
+                final boolean lan = allowLan != null ? allowLan : config.toolAllowLan();
+                final Workbench.Endpoint endpoint = Workbench.start(paths, preferred, lan, out);
+                return endpoint == null ? 1 : 0;
+            }
+            case "stop" -> {
+                Workbench.stopCurrent();
+                out.println("工作台已停止");
+                return 0;
+            }
+            default -> {
+                out.println("未知命令：" + command);
+                printHelp(out);
+                return 2;
+            }
+        }
+    }
+
+    private static String value(String[] args, int index, String flag, PrintStream out) {
+        if (index >= args.length) {
+            out.println(flag + " 后面要跟一个值");
+            return null;
+        }
+        return args[index];
+    }
+
+    private static Integer parseInt(String raw) {
+        try {
+            return raw == null ? null : Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String version() {
+        final String fromManifest = ToolCli.class.getPackage() == null
+                ? null
+                : ToolCli.class.getPackage().getImplementationVersion();
+        return fromManifest == null || fromManifest.isBlank() ? FALLBACK_VERSION : fromManifest;
+    }
+
+    private static void printHelp(PrintStream out) {
+        out.println("彩虹市：交通 · 线路图工具 " + version());
+        out.println();
+        out.println("用法：caihong-transit <命令> [参数]");
+        out.println();
+        out.println("  doctor                         自检：配置、页面、线路图、样式、绑定、端口");
+        out.println("  import-page <html> [--force]   安装自定义首页（覆盖前自动备份）");
+        out.println("  import-rmp <json> [--id 名字] [--force]");
+        out.println("                                 导入 RMP 存档为 map/rmp/network.json");
+        out.println("  tool [--port N] [--allow-lan]  起绑定工作台（默认 127.0.0.1:8899）");
+        out.println("  stop                           停掉正在运行的工作台");
+        out.println("  version                        版本号");
+        out.println("  help                           本说明");
+        out.println();
+        out.println("全局参数：");
+        out.println("  --game-dir <目录>              游戏目录（默认环境变量 CAIHONG_GAME_DIR，再退回当前目录）");
+        out.println();
+        out.println("在服务器控制台里，把命令换成 /caihongtransit 即可，例如：");
+        out.println("  /caihongtransit doctor");
+        out.println("  /caihongtransit import-rmp egg-city.json --id egg-city");
+        out.println("  /caihongtransit tool");
+    }
+}

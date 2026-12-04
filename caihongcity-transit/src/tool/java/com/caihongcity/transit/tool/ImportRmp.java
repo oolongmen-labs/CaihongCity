@@ -1,0 +1,322 @@
+package com.caihongcity.transit.tool;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * {@code import-rmp}：把 RMP 存档（graphology JSON）归一化成 {@code map/rmp/network.json}。
+ *
+ * <p>只做"读得准、归一化、能校验"，不做渲染。判车站的唯一依据是
+ * {@code attributes[type].names} 是数组 —— RMP 里 45 种样式没有统一前缀，
+ * 靠前缀判断会把 facilities / badge / text 节点误当成车站。</p>
+ */
+public final class ImportRmp {
+
+    /** 一条边的颜色信息。 */
+    private record LineColor(String city, String code, String fill, String text) {
+    }
+
+    private final ToolPaths paths;
+
+    public ImportRmp(ToolPaths paths) {
+        this.paths = paths;
+    }
+
+    /**
+     * @return 进程退出码：0 成功，2 参数/文件问题
+     */
+    public int run(String fileArg, String id, boolean force, java.io.PrintStream out) {
+        if (fileArg == null || fileArg.isBlank()) {
+            out.println("用法：import-rmp <RMP 的 JSON 文件> [--id <名字>] [--force]");
+            return 2;
+        }
+        final Path filePath = Path.of(fileArg).toAbsolutePath().normalize();
+        if (!Io.exists(filePath)) {
+            out.println("找不到文件：" + filePath);
+            return 2;
+        }
+        final String networkId = normalizeId(id == null ? stripExtension(filePath.getFileName().toString()) : id);
+        if (networkId == null) {
+            out.println("--id 只允许小写字母、数字、下划线、连字符，且不超过 32 个字符");
+            return 2;
+        }
+
+        final Map<String, Object> root;
+        try {
+            root = Json.parseObject(Io.read(filePath));
+        } catch (RuntimeException e) {
+            out.println("不是合法的 RMP 存档：" + e.getMessage());
+            return 2;
+        }
+        final Map<String, Object> graph = Json.map(root, "graph");
+        if (graph == null) {
+            out.println("缺少 graph 节点，看起来不是 RMP 存档");
+            return 2;
+        }
+
+        paths.ensureDirectories();
+        if (Io.exists(paths.networkFile()) && !force) {
+            out.println("已存在 " + paths.networkFile());
+            out.println("如要覆盖请加 --force（覆盖前会自动备份）");
+            return 2;
+        }
+
+        final List<Object> nodes = Json.list(graph, "nodes") == null ? List.of() : Json.list(graph, "nodes");
+        final List<Object> edges = Json.list(graph, "edges") == null ? List.of() : Json.list(graph, "edges");
+
+        final List<Object> stations = new ArrayList<>();
+        final List<Object> lines = new ArrayList<>();
+        final Set<String> stationKeys = new LinkedHashSet<>();
+        final Map<String, Integer> unsupportedTypes = new LinkedHashMap<>();
+        final Map<String, Integer> skippedNodeTypes = new LinkedHashMap<>();
+        int unknownPathTypes = 0;
+
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+
+        for (Object raw : nodes) {
+            if (!(raw instanceof Map<?, ?>)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> node = (Map<String, Object>) raw;
+            final Object attrRaw = node.get("attributes");
+            if (!(attrRaw instanceof Map)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> attributes = (Map<String, Object>) attrRaw;
+            final double x = Json.number(attributes, "x", Double.NaN);
+            final double y = Json.number(attributes, "y", Double.NaN);
+            if (!Double.isNaN(x) && !Double.isNaN(y)) {
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+            }
+
+            final String type = Json.string(attributes, "type", null);
+            if (type == null) {
+                continue;
+            }
+            final Map<String, Object> style = Json.map(attributes, type);
+            final List<String> names = style == null ? null : Json.stringList(style, "names");
+            if (names == null || names.isEmpty() || isDecorationType(type)) {
+                // 装饰节点（线名标签、附体号牌、文本、图片、填充块）也可能带 names，
+                // 但它们不是车站 —— 只靠 names 判断会把这些算进站点数
+                skippedNodeTypes.merge(type, 1, Integer::sum);
+                continue;
+            }
+
+            final String key = Json.string(node, "key", null);
+            final String stationKey = key != null ? key : "auto-" + stations.size();
+            stationKeys.add(stationKey);
+
+            if (!Styles.isSupported(type)) {
+                unsupportedTypes.merge(type, 1, Integer::sum);
+            }
+
+            final Map<String, Object> station = new LinkedHashMap<>();
+            station.put("key", stationKey);
+            station.put("x", x);
+            station.put("y", y);
+            station.put("type", type);
+            station.put("names", names);
+            station.put("style", style);
+            stations.add(station);
+        }
+
+        for (Object raw : edges) {
+            if (!(raw instanceof Map<?, ?>)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> edge = (Map<String, Object>) raw;
+            final Object attrRaw = edge.get("attributes");
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> attributes = attrRaw instanceof Map ? (Map<String, Object>) attrRaw : new LinkedHashMap<>();
+            final String from = Json.string(edge, "source", null);
+            final String to = Json.string(edge, "target", null);
+            if (from == null || to == null) {
+                continue;
+            }
+
+            final String pathType = Json.string(attributes, "type", "simple");
+            final String styleKey = Json.string(attributes, "style", "single-color");
+            final Map<String, Object> styleAttr = Json.map(attributes, styleKey);
+            final List<String> color = styleAttr == null ? null : Json.stringList(styleAttr, "color");
+            final LineColor lineColor = color == null || color.size() < 3
+                    ? null
+                    : new LineColor(color.get(0), color.get(1), color.get(2), color.size() > 3 ? color.get(3) : "#fff");
+            if (lineColor == null || lineColor.code() == null || lineColor.code().isBlank()) {
+                // 没有线路代号的边（虚拟换乘、装饰线）不参与"经过线路"统计，但仍要画出来
+                unknownPathTypes += 0;
+            }
+
+            final Map<String, Object> line = new LinkedHashMap<>();
+            line.put("key", Json.string(edge, "key", "e-" + lines.size()));
+            line.put("from", from);
+            line.put("to", to);
+            line.put("path", pathType);
+            line.put("strokeStyle", styleKey);
+            if (lineColor != null) {
+                line.put("color", lineColor.fill());
+                line.put("lineCode", lineColor.code());
+                line.put("city", lineColor.city());
+                line.put("textColor", lineColor.text());
+            }
+            line.put("geometry", attributes);
+            lines.add(line);
+        }
+
+        // 只有两端都是车站的边才算"线路图上的线"；带 virtual 的单独标出来，不参与 transfer 推导
+        int danglingEdges = 0;
+        for (Object item : lines) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> line = (Map<String, Object>) item;
+            final boolean fromOk = stationKeys.contains(line.get("from"));
+            final boolean toOk = stationKeys.contains(line.get("to"));
+            final String stroke = String.valueOf(line.get("strokeStyle"));
+            line.put("virtual", stroke.contains("virtual"));
+            if (!fromOk || !toOk) {
+                danglingEdges++;
+            }
+        }
+
+        final Map<String, Object> bounds = new LinkedHashMap<>();
+        if (stations.isEmpty()) {
+            minX = 0;
+            minY = 0;
+            maxX = 0;
+            maxY = 0;
+        }
+        bounds.put("minX", round(minX));
+        bounds.put("minY", round(minY));
+        bounds.put("maxX", round(maxX));
+        bounds.put("maxY", round(maxY));
+        bounds.put("width", round(maxX - minX));
+        bounds.put("height", round(maxY - minY));
+
+        final List<Object> warnings = new ArrayList<>();
+        if (!unsupportedTypes.isEmpty()) {
+            warnings.add("有 " + unsupportedTypes.size() + " 种车站样式不在支持列表内，将按「同体系近似 → 副方案」渲染：" + unsupportedTypes);
+        }
+        if (danglingEdges > 0) {
+            warnings.add("有 " + danglingEdges + " 条边的端点不是车站（虚拟换乘或装饰线），不参与换乘计算");
+        }
+
+        final Map<String, Object> network = new LinkedHashMap<>();
+        network.put("schema", 1);
+        network.put("id", networkId);
+        network.put("importedAt", Io.now());
+        final Map<String, Object> sourceInfo = new LinkedHashMap<>();
+        sourceInfo.put("app", "rmp");
+        sourceInfo.put("version", Json.number(root, "version", 0));
+        sourceInfo.put("file", filePath.getFileName() == null ? "" : filePath.getFileName().toString());
+        sourceInfo.put("bytes", Io.size(filePath));
+        network.put("source", sourceInfo);
+        network.put("bounds", bounds);
+        network.put("stations", stations);
+        network.put("edges", lines);
+        final Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("stations", stations.size());
+        stats.put("edges", lines.size());
+        stats.put("unsupportedStyles", unsupportedTypes);
+        network.put("stats", stats);
+        network.put("warnings", warnings);
+
+        final Path backup = Io.backup(paths.networkFile());
+        Io.write(paths.networkFile(), Json.writePretty(network));
+        writeRegistry(networkId, stations.size(), lines.size(), Json.number(root, "version", 0));
+        if (!Io.exists(paths.stylesIndex())) {
+            Io.write(paths.stylesIndex(), Json.writePretty(Styles.defaultIndex()));
+        }
+
+        out.println("已导入：" + filePath.getFileName());
+        out.println("  车站 " + stations.size() + " 个，线 " + lines.size() + " 条，画布 " 
+                + round(maxX - minX) + " × " + round(maxY - minY));
+        out.println("  输出 " + paths.networkFile());
+        out.println("  注册表 " + paths.networkIndex());
+        if (backup != null) {
+            out.println("  旧文件已备份 " + backup);
+        }
+        for (Object warning : warnings) {
+            out.println("  注意：" + warning);
+        }
+        out.println("下一步：/caihongtransit tool  起绑定工作台，或直接编辑 " + paths.bindingsFile());
+        return 0;
+    }
+
+    private void writeRegistry(String id, int stationCount, int edgeCount, double sourceVersion) {
+        final Map<String, Object> registry;
+        if (Io.exists(paths.networkIndex())) {
+            try {
+                registry = Json.parseObject(Io.read(paths.networkIndex()));
+            } catch (RuntimeException e) {
+                // 注册表坏了就重建，别让它挡住导入
+                return;
+            }
+        } else {
+            registry = new LinkedHashMap<>();
+            registry.put("schema", 1);
+        }
+        registry.put("current", id);
+        final List<Object> networks = Json.list(registry, "networks") == null ? new ArrayList<>() : new ArrayList<>(Json.list(registry, "networks"));
+        networks.removeIf(item -> item instanceof Map<?, ?> map && id.equals(map.get("id")));
+        final Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("id", id);
+        entry.put("file", "network.json");
+        entry.put("stations", stationCount);
+        entry.put("edges", edgeCount);
+        entry.put("sourceVersion", sourceVersion);
+        entry.put("importedAt", Io.now());
+        networks.add(0, entry);
+        registry.put("networks", networks);
+        Io.write(paths.networkIndex(), Json.writePretty(registry));
+    }
+
+    /** RMP 里不是车站的节点类型：线名/号牌、纯文本、图片、设施、填充块、虚拟换乘点。 */
+    private static boolean isDecorationType(String type) {
+        if (type == null) {
+            return true;
+        }
+        return type.endsWith("badge")
+                || type.equals("text")
+                || type.equals("i18n-text")
+                || type.equals("facilities")
+                || type.equals("image")
+                || type.equals("fill")
+                || type.equals("master")
+                || type.equals("virtual")
+                || type.endsWith("-text");
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+
+    private static String stripExtension(String name) {
+        final int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    /** 只留小写字母数字下划线连字符，长度 1–32；非法返回 {@code null}。 */
+    static String normalizeId(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        final String lower = raw.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_-]", "-");
+        final String trimmed = lower.replaceAll("^-+|-+$", "");
+        if (trimmed.isEmpty() || trimmed.length() > 32) {
+            return null;
+        }
+        return trimmed;
+    }
+}

@@ -29,6 +29,21 @@ config/caihongcity-transit/
         └── index.html   # 内置页面源文件，可直接复制改成自己的
 ```
 
+## 线路图工具（写盘只走这里）
+
+网页是只读的；导入页面、导入线路图、改绑定都在服务器控制台：
+
+```
+/caihongtransit doctor                          自检
+/caihongtransit import-page <html>              装自定义首页
+/caihongtransit import-rmp <json> [名字]        导入 RMP 线路图
+/caihongtransit tool                            起绑定工作台（127.0.0.1:8899，一次性 token）
+/caihongtransit stop
+```
+
+工具也随模组释放到 `config/caihongcity-transit/tools/`，可以离线跑：
+`./caihong-transit.sh --game-dir <游戏目录> doctor`。
+
 ## 配置项
 
 `config/caihongcity-transit/config.json`，改完重启服务器：
@@ -38,6 +53,9 @@ config/caihongcity-transit/
 | `default_page` | `builtin` | `builtin` = 内置页面；`official` = MTR 原版页面（配 theme.css / theme.js 用） |
 | `generate_files` | `true` | 启动时是否补生成本目录下的指引与 `examples/index.html`（不会覆盖已有文件） |
 | `print_startup_info` | `true` | 启动时是否在控制台打印上面这些路径与当前首页来源 |
+| `tool.port` | `8899` | 绑定工作台端口，被占用自动顺延 |
+| `tool.allow_lan` | `false` | 只有 `true` 才监听 0.0.0.0 |
+| `rmp.default_style` / `rmp.default_fallback` | `auto` / `generic-capsule` | 标准线路图的默认样式体系与副方案 |
 
 ## 可用接口（同源、无鉴权）
 

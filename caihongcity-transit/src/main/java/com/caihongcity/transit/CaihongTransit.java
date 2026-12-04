@@ -1,12 +1,17 @@
 package com.caihongcity.transit;
 
+import com.caihongcity.transit.command.TransitCommand;
 import com.caihongcity.transit.config.TransitConfig;
 import com.caihongcity.transit.web.ThemeFiles;
+import com.caihongcity.transit.web.ToolBundle;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 public final class CaihongTransit implements ModInitializer {
@@ -17,7 +22,12 @@ public final class CaihongTransit implements ModInitializer {
     @Override
     public void onInitialize() {
         final TransitConfig config = TransitConfig.load();
-        final List<Path> created = ThemeFiles.ensureDirectory();
+        final List<Path> created = new ArrayList<>(ThemeFiles.ensureDirectory());
+        created.addAll(ToolBundle.ensureExtracted());
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                TransitCommand.register(dispatcher));
+
         if (config.printStartupInfo()) {
             printStartupInfo(config, created);
         }
@@ -35,6 +45,10 @@ public final class CaihongTransit implements ModInitializer {
             source = "彩虹市交通内置页面";
         }
 
+        final Path rmpDir = dir.resolve("rmp");
+        final boolean hasNetwork = Files.isRegularFile(rmpDir.resolve("network.json"));
+        final boolean hasBindings = Files.isRegularFile(rmpDir.resolve("bindings.json"));
+
         LOGGER.info("");
         LOGGER.info("========== 彩虹市：交通 ==========");
         LOGGER.info("线路图地址   http://localhost:8888/");
@@ -46,6 +60,14 @@ public final class CaihongTransit implements ModInitializer {
         LOGGER.info("内置页面源码 {}", dir.resolve("examples").resolve("index.html"));
         LOGGER.info("换成自己的页面：把任意 HTML 放到 {} 即可（支持 /caihong/assets/ 下的静态资源）", dir.resolve("index.html"));
         LOGGER.info("只在原版页面上换肤：放 theme.css / theme.js，并把 default_page 设为 official");
+        LOGGER.info("--- 线路图工具（写盘只走这里，网页只读）---");
+        LOGGER.info("工具 jar     {}", ToolBundle.toolJar());
+        LOGGER.info("控制台用法   /caihongtransit doctor | import-page <文件> | import-rmp <文件> [名字] | tool | stop");
+        LOGGER.info("离线用法     java -jar {} --game-dir <游戏目录> doctor", ToolBundle.toolJar().getFileName());
+        LOGGER.info("标准线路图   {}（{}）", rmpDir.resolve("network.json"), hasNetwork ? "已导入" : "未导入");
+        LOGGER.info("绑定文件     {}（{}）", rmpDir.resolve("bindings.json"), hasBindings ? "已有" : "无");
+        LOGGER.info("默认样式     {}，副方案 {}，降级提示 {}", config.rmpDefaultStyle(),
+                config.rmpDefaultFallback(), config.rmpSilentDowngrade() ? "静默" : "弹窗");
         if (!created.isEmpty()) {
             LOGGER.info("本次新生成：");
             created.forEach(path -> LOGGER.info("  + {}", path));

@@ -16,13 +16,19 @@
 
 ## 配置文件
 
-`config/caihongcity-transit/config.json`（首启自动生成，改完需重启）：
+`config/caihongcity-transit/config.json`（首启自动生成；老版本缺的段落会自动补齐，改完需重启）：
 
 ```json
 {
   "default_page": "builtin",
   "generate_files": true,
-  "print_startup_info": true
+  "print_startup_info": true,
+  "tool": { "port": 8899, "allow_lan": false },
+  "rmp": {
+    "default_style": "auto",
+    "default_fallback": "generic-capsule",
+    "silent_downgrade": true
+  }
 }
 ```
 
@@ -31,6 +37,13 @@
 | `default_page` | `builtin` | `builtin` = 内置页面；`official` = MTR 原版页面。取值非法时按 `builtin` 处理并打 WARN |
 | `generate_files` | `true` | 启动时是否补生成 `README.md`、`CUSTOMIZE.md`、`examples/index.html`（已存在的文件不会覆盖） |
 | `print_startup_info` | `true` | 启动时是否在控制台打印地址、当前来源、各文件路径与本次新生成的文件 |
+| `tool.port` | `8899` | 绑定工作台端口；被占用时自动 +1 顺延（最多到 8909） |
+| `tool.allow_lan` | `false` | 只有显式设为 `true` 才监听 `0.0.0.0`，否则强制只听 `127.0.0.1` |
+| `rmp.default_style` | `auto` | `auto` = 按 RMP 里的样式 id 原样渲染；也可写 `shanghai` / `beijing` / `guangzhou` / `hongkong` / `chongqing` / `jr` / `shenzhen` |
+| `rmp.default_fallback` | `generic-capsule` | 副方案，只能取 `generic-dot` / `generic-capsule` / `generic-ring`（元素需求最少的那几种） |
+| `rmp.silent_downgrade` | `true` | 站点样式降级时只做角落计数，不弹窗 |
+
+> 线路图本身的端口不在这里 —— 它继承 MTR 的网页端口，本模组只接管首页文档。
 
 ## 三种方式
 
@@ -53,8 +66,18 @@
 ├── examples/
 │   └── index.html  # 内置页面源文件（首启自动生成，不会自动接管首页）
 ├── assets/         # 任意静态资源 → /caihong/assets/<相对路径>
+├── rmp/            # 标准线路图（由工具导入，不要手写 network.json）
+│   ├── network.json    # 归一化后的 RMP 图数据
+│   ├── index.json      # 线路图注册表（current 指向当前使用的那份）
+│   ├── bindings.json   # 车站级绑定：线路图节点 → 游戏车站 id
+│   └── styles/         # 车站样式注册表与自定义 glyph
 ├── README.md       # 首启自动生成的自定义指引
 └── CUSTOMIZE.md    # 首启自动生成的本文件副本
+
+<游戏目录>/config/caihongcity-transit/
+├── config.json
+├── map/            # 上面这一整棵树
+└── tools/          # 首启自动释放的独立工具（jar + 启动脚本）
 ```
 
 - 访问 `/` 时若存在 `index.html`，返回该文件；否则按 `default_page` 返回内置页面（默认）或 MTR 官方页面。
@@ -64,6 +87,67 @@
   改 `config.json` 例外，需要重启。
 - 只接受静态文件：`index.html`、`theme.css`、`theme.js`、`assets/**`、`examples/**`；单文件 ≤ 8 MB；
   扩展名白名单；符号链接越界一律 404；**不执行任何服务端脚本**（没有模板变量、没有 PHP/JSP）。
+
+## 线路图工具：所有写盘操作的唯一入口
+
+**网页永远只读。** 导入页面、导入 RMP 线路图、改绑定这些「只有服主该做」的事，
+都走一个打包在模组里、可以单独运行的程序。它不是网页的一部分，也不监听公网。
+
+### 两种启动方式
+
+```bash
+# ① 服务器控制台（推荐，权限天然只有 OP 能用）
+/caihongtransit help
+/caihongtransit doctor
+/caihongtransit import-page /path/to/mypage.html
+/caihongtransit import-rmp /path/to/city.json egg-city
+/caihongtransit tool          # 起绑定工作台
+/caihongtransit stop
+
+# ② 离线（准备好再开服，或另一台机器上处理）
+cd config/caihongcity-transit/tools
+./caihong-transit.sh --game-dir /srv/mc doctor          # Windows 用 caihong-transit.bat
+java -jar caihongcity-transit-tool.jar --game-dir /srv/mc import-rmp city.json --id egg-city
+```
+
+游戏目录也可以用环境变量指定：`export CAIHONG_GAME_DIR=/srv/mc`。
+
+### 各命令做什么
+
+| 命令 | 作用 | 安全措施 |
+| --- | --- | --- |
+| `doctor` | 自检配置、首页、线路图、样式、绑定、端口，一条命令列出全部坏项 | 只读，不改任何文件 |
+| `import-page <html>` | 把 HTML 装成首页（等价于手写 `map/index.html`） | 只收 `.html/.htm`、≤ 8 MB；目标已存在要 `--force`；覆盖前自动备份 |
+| `import-rmp <json> [名字]` | 把 RMP 存档归一化成 `map/rmp/network.json` + 注册表 | 判车站只认 `attributes[type].names`；装饰节点（线名号牌、文本、图片）自动排除；覆盖前备份 |
+| `tool` | 起绑定工作台 | 只监听 `127.0.0.1`；一次性 token 打印在控制台，30 分钟过期 |
+| `stop` | 停掉工作台 | — |
+
+### 工作台
+
+启动后控制台会打印形如：
+
+```
+工作台已启动：http://127.0.0.1:8899/?token=6f61…300a
+```
+
+- 端口默认 8899，被占用自动顺延；`tool.allow_lan` 为 `true` 才会绑 `0.0.0.0`
+- 没带 token 或 token 过期一律 403，日志里留一条
+- 状态接口：`GET /api/state?token=…`（线路图站点数/线数/画布、已绑定数、当前配置）
+- 当前版本提供的是工作台骨架与状态接口，完整的绑定编辑界面随后续版本补齐
+
+### 已经能用的校验
+
+```bash
+# 导出一份 RMP → 归一化 → 自检
+java -jar caihongcity-transit-tool.jar --game-dir /srv/mc import-rmp city.json --id city
+java -jar caihongcity-transit-tool.jar --game-dir /srv/mc doctor
+
+# 工作台状态
+curl -s "http://127.0.0.1:8899/api/state?token=<控制台打印的 token>"
+```
+
+`import-rmp` 的输出会告诉你：认出了多少站、多少线、画布尺寸，以及**哪些车站样式不在支持列表内**
+（这些站会按「同体系近似 → 副方案」渲染，不会让整张图失败）。
 
 ## 可用的数据接口（同源、无鉴权）
 
