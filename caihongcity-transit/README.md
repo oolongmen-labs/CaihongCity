@@ -54,8 +54,12 @@ T1/T2 落地后的实际行为：
   它自己处理拖拽、滚轮缩放、适应窗口，颜色/字体全部走页面 CSS 变量，深浅色自动跟随。
 - 点站复用**同一个**站点抽屉：主标题是线路图站名，小字是游戏站名（两者归一化相同则不显示小字）；
   未绑定的站小字为「本站未开通」，面板只给状态、不给线路与到站；已绑定的站提供「在游戏线网中查看」跳转。
-- 顶栏右上角状态、左下角图例显示 `站 / 线 / 已绑定 / 未绑定 / 已降级`，样式降级不弹窗、只计数。
+- 顶栏右上角状态、左下角图例显示 `站 / 线 / 已绑定 / 未绑定 / 已降级 / 图例`，样式降级不弹窗、只计数。
+- 面板里的「在游戏线网中查看」会切到自动线网图、打开该游戏车站的抽屉，并把镜头对准它。
 - 菜单里可选主方案（19 个样式）与「只用副方案渲染」，选择记在浏览器本地。
+- **图例元素**：作品里自己画的图例（样例站标＋说明文字）不会当车站使唤 —— 导入时把「只连装饰端点」的节点自动标为图例，
+  之后可用 `/caihongtransit legend add|remove|rect|clear` 增删，支持 `rect x1 y1 x2 y2` 按矩形批量框选。
+  图例照原样式画在图上（画布会把图例算进去，不会被裁掉），但**不参与绑定、不响应点击、不计入站数**。
 - `import-rmp` 现在会剔除「不与任何车站相连」的节点（RMP 画布底部的图例样例：一个样例站标＋站名），
   并在控制台列出被忽略的名字；画布边界只按真正的车站计算，因此地图会铺满窗口而不是缩在角落。
   如果你的作品里确实有孤站，警告里会点名，加一条站间边即可保留。
@@ -157,6 +161,7 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-04：新增图例元素：导入时自动标记只连装饰端点的节点，工具支持 `legend add/remove/rect/clear`（矩形批量框选），图例照原样式绘制但不绑定、不可点、不计站数、参与画布计算；`render.js` 改为哈希托管，未改动过则随模组升级（旧版备份），改过则保留并提示。
 - 2026-12-04：标准线路图渲染器接入主页面：`map/rmp/render.js`（首启从 jar 释放）、顶栏视图切换、共用站点抽屉（主标题=线路图站名 / 小字=游戏站名或「本站未开通」）、图例计数、主/副样式选择写在菜单里；`ThemeAssetServlet` 放行 `rmp/` 与 `theme/`；`import-rmp` 剔除 RMP 图例样例节点并按真实车站收紧画布。
 - 2026-12-04：新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`；服务器控制台 `/caihongtransit` 直接调用同一份代码；工具优先打包进模组 jar 并在首启释放到 `config/caihongcity-transit/tools/`；`config.json` 新增 `tool.port`、`tool.allow_lan`、`rmp.default_style`、`rmp.default_fallback`、`rmp.silent_downgrade`（老配置自动补齐）；新增 [`../docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md)。
 - 2026-12-04：首页新增内置页面兜底（`default_page = builtin`，默认），无自定义页面时不再回落到 MTR 原版页；新增 `config/caihongcity-transit/config.json`（`default_page` / `generate_files` / `print_startup_info`）；启动时自动生成 `map/README.md`、`map/CUSTOMIZE.md`、`map/examples/index.html` 并在控制台打印地址、当前来源与文件路径。

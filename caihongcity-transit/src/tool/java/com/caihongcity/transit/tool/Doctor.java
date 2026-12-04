@@ -108,13 +108,39 @@ public final class Doctor {
                 fail("network.json 里没有车站");
                 return keys;
             }
+            int legendInNetwork = 0;
             for (Object item : stations) {
-                if (item instanceof Map<?, ?> station && station.get("key") != null) {
-                    keys.add(String.valueOf(station.get("key")));
+                if (!(item instanceof Map<?, ?> station) || station.get("key") == null) {
+                    continue;
                 }
+                if (Boolean.TRUE.equals(station.get("legend"))) {
+                    legendInNetwork++;
+                    continue;   // 图例元素不参与绑定校验，也不该算「没绑定」
+                }
+                keys.add(String.valueOf(station.get("key")));
             }
             ok("network.json：" + keys.size() + " 站 / " + (edges == null ? 0 : edges.size()) + " 线，"
                     + Io.humanSize(Io.size(paths.networkFile())));
+            final Legend legendFile = Legend.load(paths.legendFile());
+            int autoVisible = 0;
+            for (Object item : stations) {
+                if (item instanceof Map<?, ?> station && Boolean.TRUE.equals(station.get("legend"))
+                        && !legendFile.isDisabled(String.valueOf(station.get("key")))) {
+                    autoVisible++;
+                }
+            }
+            final int legendTotal = autoVisible + legendFile.size();
+            if (legendTotal > 0) {
+                ok("图例元素：" + legendTotal + " 个（照原样画在图上，不绑定、不响应点击）");
+            }
+            if (legendFile.size() > 0 && Io.exists(paths.bindingsFile())) {
+                final Bindings b = Bindings.load(paths.bindingsFile());
+                for (String key : legendFile.keys()) {
+                    if (b.get(key) != null) {
+                        warn("图例元素 " + key + " 上有一条绑定，已被忽略（图例不可绑定）");
+                    }
+                }
+            }
             final List<Object> warningsInFile = Json.list(network, "warnings");
             if (warningsInFile != null) {
                 for (Object warning : warningsInFile) {

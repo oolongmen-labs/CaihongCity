@@ -475,6 +475,7 @@ svg#map.panning{cursor:grabbing}
       '<span><b>' + st.unbound + '</b> 未绑定</span>'
     ];
     if (st.downgraded > 0) parts.push('<span><b>' + st.downgraded + '</b> 站已降级</span>');
+    if (st.legend > 0) parts.push('<span><b>' + st.legend + '</b> 图例</span>');
     var el = $('rmpLegend');
     el.innerHTML = parts.join('');
   }
@@ -549,6 +550,9 @@ svg#map.panning{cursor:grabbing}
     $('gotoAuto').onclick = function () {
       setView('auto');
       openStation(binding.mtr);
+      // 只开面板不移动视图的话，玩家还得自己找站，所以顺手把镜头对准它
+      var pos = S.pos.get(binding.mtr);
+      if (pos) focusOn(pos.x, pos.z, Math.max(S.k, 0.9));
     };
   }
 

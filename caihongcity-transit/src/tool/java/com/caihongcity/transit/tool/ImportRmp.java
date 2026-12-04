@@ -207,26 +207,28 @@ public final class ImportRmp {
                 degree.merge(String.valueOf(to), 1, Integer::sum);
             }
         }
-        final List<String> isolatedNames = new ArrayList<>();
-        final List<Object> kept = new ArrayList<>();
+        final List<Object> warnings = new ArrayList<>();
+
+        // 图例样例不做删除：它们是作品里画出来的图例图形，删掉会让图缺一块。
+        // 只打上 legend 标记 —— 渲染器照原样式画，但不绑定、不响应点击、不计入站数。
+        final List<String> legendNames = new ArrayList<>();
         for (Object item : stations) {
             @SuppressWarnings("unchecked")
             final Map<String, Object> station = (Map<String, Object>) item;
             final String stationKey = String.valueOf(station.get("key"));
             if (degree.getOrDefault(stationKey, 0) > 0) {
-                kept.add(item);
-            } else {
-                stationKeys.remove(stationKey);
-                final List<String> names = Json.stringList(station, "names");
-                isolatedNames.add(names == null || names.isEmpty() ? stationKey : names.get(0));
+                continue;
             }
+            station.put("legend", true);
+            final List<String> names = Json.stringList(station, "names");
+            legendNames.add(names == null || names.isEmpty() ? stationKey : names.get(0));
         }
-        if (!isolatedNames.isEmpty()) {
-            stations.clear();
-            stations.addAll(kept);
+        if (!legendNames.isEmpty()) {
+            warnings.add("有 " + legendNames.size() + " 个节点不与任何车站相连，已自动标为图例（不可绑定、不可点击）：" + legendNames
+                    + "；如其中确实有真车站，用 legend remove 取消并用 RMP 补一条站间边");
         }
 
-        // 边界只按真正的车站算（装饰节点、图例样例都不该撑大画布）
+        // 画布按「车站 + 图例」算：图例是作品的一部分，不能裁到画面外；装饰节点（文字/色块）仍不参与
         boolean anyStation = false;
         minX = Double.MAX_VALUE;
         minY = Double.MAX_VALUE;
@@ -265,12 +267,8 @@ public final class ImportRmp {
         bounds.put("width", round(maxX - minX));
         bounds.put("height", round(maxY - minY));
 
-        final List<Object> warnings = new ArrayList<>();
         if (!unsupportedTypes.isEmpty()) {
             warnings.add("有 " + unsupportedTypes.size() + " 种车站样式不在支持列表内，将按「同体系近似 → 副方案」渲染：" + unsupportedTypes);
-        }
-        if (!isolatedNames.isEmpty()) {
-            warnings.add("有 " + isolatedNames.size() + " 个节点不与任何车站相连（多为 RMP 图例样例），已忽略：" + isolatedNames);
         }
         if (danglingEdges > 0) {
             warnings.add("有 " + danglingEdges + " 条边的端点不是车站（虚拟换乘或装饰线），不参与换乘计算");
@@ -290,7 +288,14 @@ public final class ImportRmp {
         network.put("stations", stations);
         network.put("edges", lines);
         final Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("stations", stations.size());
+        int legendCount = 0;
+        for (Object item : stations) {
+            if (item instanceof Map<?, ?> map && Boolean.TRUE.equals(map.get("legend"))) {
+                legendCount++;
+            }
+        }
+        stats.put("stations", stations.size() - legendCount);
+        stats.put("legend", legendCount);
         stats.put("edges", lines.size());
         stats.put("unsupportedStyles", unsupportedTypes);
         network.put("stats", stats);
@@ -298,13 +303,15 @@ public final class ImportRmp {
 
         final Path backup = Io.backup(paths.networkFile());
         Io.write(paths.networkFile(), Json.writePretty(network));
-        writeRegistry(networkId, stations.size(), lines.size(), Json.number(root, "version", 0));
+        writeRegistry(networkId, stations.size() - legendCount, lines.size(), Json.number(root, "version", 0));
         if (!Io.exists(paths.stylesIndex())) {
             Io.write(paths.stylesIndex(), Json.writePretty(Styles.defaultIndex()));
         }
 
         out.println("已导入：" + filePath.getFileName());
-        out.println("  车站 " + stations.size() + " 个，线 " + lines.size() + " 条，画布 " 
+        out.println("  车站 " + (stations.size() - legendCount) + " 个"
+                + (legendCount > 0 ? "（另有 " + legendCount + " 个图例元素，不绑定、不可点）" : "")
+                + "，线 " + lines.size() + " 条，画布 "
                 + round(maxX - minX) + " × " + round(maxY - minY));
         out.println("  输出 " + paths.networkFile());
         out.println("  注册表 " + paths.networkIndex());

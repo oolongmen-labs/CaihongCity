@@ -231,6 +231,24 @@ curl -s 'http://localhost:8888/mtr/api/map/stations-and-routes?dimension=0' | he
 | `bindings.json` | 线路图车站 ↔ 游戏车站的绑定 | 可手改，结构见 [`docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md) 第 5 节；`/caihongtransit doctor` 会校验 |
 | `render.js` | 渲染器本体：站标、线路、标签、交互 | **可以整份替换**。首启从 jar 释放，之后不覆盖；改坏了删掉重启即可恢复 |
 | `styles/index.json` | 19 个受支持样式的注册表 | 可改，用来加自建体系的样式 |
+| `legend.json` | 被标为「图例」的节点（`keys`）与被解除的自动标记（`disable`） | 可手改，但推荐用 `legend` 命令 |
+
+### 图例元素
+
+作品里画的图例（样例站标＋说明文字）常常也带站名，导入时会被当成车站。两套办法处理：
+
+```bash
+/caihongtransit legend                          # 列表：自动 / 手动 / 已解除
+/caihongtransit legend rect -650 1150 -550 1400  # 按矩形批量框选（RMP 画布坐标）
+/caihongtransit legend add stn_xxx stn_yyy       # 精确标
+/caihongtransit legend remove stn_xxx            # 取消（自动标记会记进 disable，重新导入也不回弹）
+/caihongtransit legend clear                     # 清空手动标记并恢复自动标记
+```
+
+图例元素照原样式画在图上，但**不参与绑定、不响应点击、不计入站数**，也不会出现在「未绑定」统计里；
+画布边界会把图例一起算进去，所以不会被裁到画面外。导入时「只连装饰端点」的节点自动进这一类，控制台会点名。
+
+`render.js` 是受托管文件：没改过就随模组升级（旧版存成 `render.js.bak.<时间>`），改过则保留你的版本并在控制台提示。
 
 渲染器对外只依赖四个东西，所以自己重写也不难：
 

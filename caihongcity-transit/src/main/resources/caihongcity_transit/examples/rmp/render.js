@@ -91,7 +91,8 @@
       bindings: {},
       boundByKey: {},
       k: 1, tx: 0, ty: 0, fitK: 1,
-      stats: { stations: 0, edges: 0, downgraded: 0, unbound: 0, bound: 0 },
+      legendKeys: {},
+      stats: { stations: 0, edges: 0, downgraded: 0, unbound: 0, bound: 0, legend: 0 },
       selected: null,
       NS: 'http://www.w3.org/2000/svg'
     };
@@ -108,10 +109,32 @@
         })
         .then(function (bindings) {
           state.bindings = (bindings && bindings.stations) || {};
+          return fetch('/caihong/rmp/legend.json', { cache: 'no-cache' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
+        })
+        .then(function (legend) {
+          indexLegend(legend);
           indexBindings();
           build();
           return state.network;
         });
+    }
+
+    /* 图例元素：来自两处 —— 导入时就标好的（network.stations[].legend），以及事后用工具补标的 legend.json。
+       它们只作为图画出图，不参与绑定、不响应点击、不计入站数/绑定数。 */
+    function indexLegend(legend) {
+      state.legendKeys = {};
+      ((state.network && state.network.stations) || []).forEach(function (s) {
+        if (s.legend) state.legendKeys[s.key] = true;
+      });
+      var keys = legend && legend.keys;
+      if (Array.isArray(keys)) keys.forEach(function (k) { state.legendKeys[k] = true; });
+      // 工具里「取消图例」过的自动标记：从集合里去掉
+      var disabled = legend && legend.disable;
+      if (Array.isArray(disabled)) disabled.forEach(function (k) { delete state.legendKeys[k]; });
+      // 图例元素即使被误绑定也不生效
+      Object.keys(state.legendKeys).forEach(function (k) { delete state.bindings[k]; });
     }
 
     function indexBindings() {
@@ -252,6 +275,7 @@
 
       /* --- 站 --- */
       stations.forEach(function (s) {
+        if (state.legendKeys[s.key]) return;   // 图例元素单独画，见 paintLegend
         var boundEntry = state.boundByKey[s.key];
         var style = resolveStyle(s, edges);
         if (style.downgraded) state.stats.downgraded++;
@@ -329,8 +353,52 @@
         s._shape = shape;
       });
 
-      state.stats.stations = stations.length;
+      state.stats.stations = stations.filter(function (s) { return !state.legendKeys[s.key]; }).length;
+      state.stats.legend = stations.filter(function (s) { return !!state.legendKeys[s.key]; }).length;
       state.stats.edges = Object.keys(corridors).length;
+      paintLegend(byKey);
+    }
+
+    /* 图例元素：按原样式画出来，但整组 pointer-events:none，没有热区、没有 click */
+    function paintLegend(byKey) {
+      var network = state.network || {};
+      var stations = network.stations || [];
+      var edges = network.edges || [];
+      var g = document.createElementNS(state.NS, 'g');
+      g.setAttribute('id', 'rmpLegendLayer');
+      g.setAttribute('style', 'pointer-events:none');
+      stations.forEach(function (s) {
+        if (!state.legendKeys[s.key]) return;
+        var isInt = INTERCHANGE[s.type] || (s.style && Array.isArray(s.style.transfer) && s.style.transfer.length > 0);
+        var shape = document.createElementNS(state.NS, 'circle');
+        shape.setAttribute('cx', s.x);
+        shape.setAttribute('cy', s.y);
+        if (isInt) {
+          shape = document.createElementNS(state.NS, 'rect');
+          shape.setAttribute('x', s.x - 15);
+          shape.setAttribute('y', s.y - 8);
+          shape.setAttribute('width', '30');
+          shape.setAttribute('height', '16');
+          shape.setAttribute('rx', '8');
+          shape.setAttribute('fill', 'var(--panel-solid, #fff)');
+        } else {
+          shape.setAttribute('r', '7.5');
+          shape.setAttribute('fill', 'var(--panel-solid, #fff)');
+        }
+        shape.setAttribute('stroke', pickColor(s, edges));
+        shape.setAttribute('stroke-width', '3');
+        g.appendChild(shape);
+
+        var label = document.createElementNS(state.NS, 'text');
+        label.setAttribute('x', s.x + 18);
+        label.setAttribute('y', s.y + 5);
+        label.setAttribute('font-size', '15');
+        label.setAttribute('fill', 'var(--text, #1b2434)');
+        label.setAttribute('dominant-baseline', 'middle');
+        label.textContent = pickName(s.names, 'zh');
+        g.appendChild(label);
+      });
+      state.gLabels.appendChild(g);
     }
 
     function pickColor(station, edges) {
@@ -432,7 +500,12 @@
       },
       scheme: scheme,
       stats: function () { return state.stats; },
-      binding: function (key) { return state.boundByKey[key] || null; },
+      binding: function (key) {
+        if (state.legendKeys[key]) return null;   // 图例不可绑定
+        return state.boundByKey[key] || null;
+      },
+      isLegend: function (key) { return !!state.legendKeys[key]; },
+      legendKeys: function () { return Object.keys(state.legendKeys); },
       station: function (key) {
         return ((state.network && state.network.stations) || []).filter(function (s) { return s.key === key; })[0] || null;
       },

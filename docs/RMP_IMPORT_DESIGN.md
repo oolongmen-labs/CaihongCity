@@ -402,3 +402,21 @@ java -jar tools/caihongcity-transit-tool-<ver>.jar --game-dir /srv/mc import-rmp
 - T3a 绑定工作台 UI（现在只有 `doctor` 校验与手改 `bindings.json`）
 - 自动线网图视图里对已绑定站的「线路图站名」小字（当前只有标准视图反查游戏名）
 - 曲线路径、`rotate` 标签、双列站名（真实数据暂未出现）
+
+
+### 11.5 图例元素（2026-12-04 追加）
+
+RMP 作品常在画布角落画图例（样例站标 + 文字），这些节点同样带 `names`，会被判成车站。处理方式：
+
+| 来源 | 判定 | 存放 |
+| --- | --- | --- |
+| 导入时自动 | 不与任何车站相连（所有相邻边都指向 `misc_node_*` 装饰/虚拟端点） | `network.json` 里该站 `legend: true` |
+| 事后手动 | `legend add` / `legend rect`（矩形框选） | `map/rmp/legend.json` 的 `keys` |
+| 取消自动 | `legend remove` 一个自动标记的节点 | `legend.json` 的 `disable`（重新导入不回弹） |
+
+渲染与交互契约：
+
+- 画在独立的 `#rmpLegendLayer`，整层 `pointer-events:none`，没有热区、不触发站点面板；
+- 不进入 `stats.stations` / `unbound` / `bound`，单独计数 `stats.legend`，左下图例显示「N 图例」；
+- 不参与绑定：`binding(key)` 对图例恒返回 `null`，即使 `bindings.json` 里误留了记录也被忽略（`doctor` 会警告）；
+- **参与画布计算**：图例是作品的一部分，bounds 含图例，避免被裁到可视区外。

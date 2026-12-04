@@ -40,6 +40,10 @@ public final class TransitCommand {
                 .then(CommandManager.literal("import-page")
                         .then(CommandManager.argument("file", StringArgumentType.greedyString())
                                 .executes(context -> run(context, splitPageArgs(context)))))
+                .then(CommandManager.literal("legend")
+                        .executes(context -> run(context, new String[]{"legend", "list"}))
+                        .then(CommandManager.argument("args", StringArgumentType.greedyString())
+                                .executes(context -> run(context, splitSimple(context, "legend")))))
                 .then(CommandManager.literal("import-rmp")
                         .then(CommandManager.argument("args", StringArgumentType.greedyString())
                                 .executes(context -> run(context, splitRmpArgs(context))))));
@@ -49,6 +53,18 @@ public final class TransitCommand {
         final List<String> args = new ArrayList<>();
         args.add("import-page");
         for (String part : StringArgumentType.getString(context, "file").trim().split("\\s+")) {
+            if (!part.isEmpty()) {
+                args.add(part);
+            }
+        }
+        return args.toArray(new String[0]);
+    }
+
+    /** 直接把剩余参数按空白切开交给工具，例如 {@code legend rect -600 1150 500 1400}。 */
+    private static String[] splitSimple(CommandContext<ServerCommandSource> context, String command) {
+        final List<String> args = new ArrayList<>();
+        args.add(command);
+        for (String part : StringArgumentType.getString(context, "args").trim().split("\\s+")) {
             if (!part.isEmpty()) {
                 args.add(part);
             }

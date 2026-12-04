@@ -69,6 +69,10 @@ public final class ToolPaths {
         return rmpDir().resolve("index.json");
     }
 
+    public Path legendFile() {
+        return rmpDir().resolve("legend.json");
+    }
+
     public Path bindingsFile() {
         return rmpDir().resolve("bindings.json");
     }
