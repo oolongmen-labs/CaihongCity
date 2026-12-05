@@ -1,0 +1,13 @@
+{
+  "extId": "caihongcity-tool",
+  "version": "0.1.0",
+  "name": "彩虹市线路图工具",
+  "description": "导入线路图网页、维护两图车站绑定、预览成品页面。与游戏内自定义线路图使用同一份数据。",
+  "author": "CaihongCity",
+  "pages": [
+    {
+      "name": "线路图工具",
+      "url": "/"
+    }
+  ]
+}

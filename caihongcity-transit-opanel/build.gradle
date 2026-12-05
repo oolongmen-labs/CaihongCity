@@ -1,0 +1,32 @@
+plugins {
+    id 'java'
+}
+
+base { archivesName = 'caihongcity-transit-opanel' }
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // OPanel 扩展 API 与它暴露给扩展的 Javalin 类型。只在编译期需要，
+    // 运行期由 OPanel 提供，绝不能打进扩展 jar（会与宿主冲突）。
+    compileOnly 'cn.opanel:opanel-api:2.2.13'
+    compileOnly 'io.javalin:javalin:5.6.4'
+}
+
+// 本模块不直接依赖 caihongcity-transit 的类：运行时通过反射调用
+// com.caihongcity.transit.tool.web.ToolHost，避免类加载器隔离导致扩展整体加载失败。
+// 详见 docs/OPANEL_TOOL_DESIGN.md 的 2.1。
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+jar {
+    // OPanel 只扫描 opanel/extensions/*.jar 内的 extension.json 与 web/，不需要额外元数据
+    from('LICENSE') {
+        into 'META-INF'
+    }
+}
