@@ -217,6 +217,8 @@ svg#map.panning{cursor:grabbing}
   #map.preview #gStations, #map.preview #gSel { opacity:.20; filter:grayscale(1); transition:opacity .18s }
   #map.preview #gLabels { opacity:.10; filter:grayscale(1) }
   #map.preview #gPreview { pointer-events:none }
+  .dirpick { display:flex; align-items:center; gap:8px; margin:10px 0 2px; font-size:12px; color:var(--muted) }
+  .dirpick select { flex:1; min-width:0; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:12.5px }
   .pvbar { position:absolute; left:16px; top:14px; z-index:12; display:none; align-items:center; gap:8px;
     padding:7px 10px 7px 12px; border-radius:10px; background:var(--panel); box-shadow:0 6px 22px rgba(0,0,0,.16);
     font-size:12.5px; color:var(--text) }
@@ -988,10 +990,18 @@ svg#map.panning{cursor:grabbing}
     return set;
   }
 
+  // MTR 里同一车站在不同方向/线路上可能存了略有偏差的坐标（双线站台），
+  // 画线一律吸附到 stations 列表里的「站心」，否则反向线段会跟站标错开。
+  function stPos(st) {
+    var p = st && st.id ? S.pos.get(st.id) : null;
+    if (p) return { x: num(p.x), y: num(p.z) };
+    return { x: num(st.x), y: num(st.z) };
+  }
+
   function routePoints(r) {
     var pts = [];
     (r.stations || []).forEach(function (st) {
-      var p = { x: num(st.x), y: num(st.z) };
+      var p = stPos(st);
       if (pts.length && pts[pts.length - 1].x === p.x && pts[pts.length - 1].y === p.y) return;
       pts.push(p);
     });
@@ -1031,7 +1041,8 @@ svg#map.panning{cursor:grabbing}
       if (v === 'HIDDEN' || r.hidden) return;
       var list = [];
       (r.stations || []).forEach(function (st) {
-        var p = { id: st.id || ('@' + num(st.x) + ',' + num(st.z)), x: num(st.x), y: num(st.z) };
+        var pp = stPos(st);
+        var p = { id: st.id || ('@' + pp.x + ',' + pp.y), x: pp.x, y: pp.y };
         var last = list[list.length - 1];
         if (last && last.id === p.id && last.x === p.x && last.y === p.y) return;
         list.push(p);
@@ -1075,9 +1086,13 @@ svg#map.panning{cursor:grabbing}
       var sp = SP;   // 线型已统一宽度，并列间距只需贴着走
       colors.forEach(function (cv, i) {
         var off = (i - (n - 1) / 2) * sp;
+        var gks = [];
+        cv.routes.forEach(function (rid) { var kk = S.groupOf.get(rid); if (kk && gks.indexOf(kk) < 0) gks.push(kk); });
+        var gkAttr = ' data-gk="' + esc(gks.join(' ')) + '"';
         var ax = g.a.x + nx * off, ay = g.a.y + ny * off;
         var bx = g.b.x + nx * off, by = g.b.y + ny * off;
         var oneWay = cv.dirs.size === 1;
+        var pathPts = null;      // 折线绕行时记录实际画出的折点（已含并排偏移），箭头据此定位
 
         // 单向段：如果直线会压到「这条线自己的、但这个方向不停靠」的车站，就在站旁加转折点绕过去。
         // 不属于这条线的站不管——单独预览这条线时自然看得出真相。
@@ -1123,9 +1138,9 @@ svg#map.panning{cursor:grabbing}
               var vx0 = dx0 / dl, vy0 = dy0 / dl;
               var proj = (o.x - cur.x) * vx0 + (o.y - cur.y) * vy0;
               if (proj <= 0 || proj >= dl) return;
-              // 转折点就设在「站点旁边」：沿当前行进方向的法向，从站心往外推 (半径 + 1.8 倍线宽)
+              // 转折点就设在「站点旁边」：沿当前行进方向的法向，从站心往外推 (半径 + 2.6 倍线宽)
               var nx0 = -vy0, ny0 = vx0;
-              var push = (o.r + L().lineWidth * sc * 1.8) * o.side;
+              var push = (o.r + L().lineWidth * sc * 2.6) * o.side;
               var turn = { x: o.x + nx0 * push, y: o.y + ny0 * push };
               pts.push(turn);
               cur = turn;
@@ -1137,6 +1152,7 @@ svg#map.panning{cursor:grabbing}
               dparts.push((pi === 0 ? 'M' : 'L') + (pts[pi].x + nx * off).toFixed(2) + ',' + (pts[pi].y + ny * off).toFixed(2));
             }
             d = dparts.join(' ');
+            pathPts = pts.map(function (pp) { return { x: pp.x + nx * off, y: pp.y + ny * off }; });
           }
         }
 
@@ -1144,42 +1160,61 @@ svg#map.panning{cursor:grabbing}
         var cls = 'line' + (n > 1 ? ' line-parallel' : '');
         if (cv.vis === 'HOLLOW') {
           // 所有线型统一宽度：空心线也不再画粗，只是中间多一条底色内芯
-          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+          out.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
             'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
-          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+          out.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
             'style="stroke:var(--stage)" stroke-width="' + (w * 0.55).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
         } else if (cv.vis === 'DASHED') {
-          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+          out.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
             'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-dasharray="' + (9 * sc).toFixed(2) + ' ' + (7 * sc).toFixed(2) + '" ' +
             'stroke-linejoin="round" stroke-linecap="butt"/>');
         } else {
-          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+          out.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
             'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
         }
 
         // 单向区间 / 单向线路的方向箭头：三角箭头，横向宽度不超过线宽，不会盖到并排的邻居
         var as = num(L().arrowScale);
         if (as > 0 && cv.dirs.size === 1) {
-          var d0 = cv.dirs.values().next().value;
-          var vx = d0.tx - d0.fx, vy = d0.ty - d0.fy;
+          // 箭头要落在「实际画出来的折线」上，按折线累计长度取 32% 处，方向取该处的局部走向
+          // 注意：不能用 g.a→g.b（那是按几何顺序规范化的，方向可能反），要用真实行进方向
+          var line2 = (dirInfo && pathPts && pathPts.length > 1) ? pathPts
+            : [{ x: (dirInfo ? dirInfo.fx : ax) + nx * off, y: (dirInfo ? dirInfo.fy : ay) + ny * off },
+               { x: (dirInfo ? dirInfo.tx : bx) + nx * off, y: (dirInfo ? dirInfo.ty : by) + ny * off }];
+          var segLens = [], total = 0;
+          for (var li = 0; li < line2.length - 1; li++) {
+            var sl = Math.hypot(line2[li + 1].x - line2[li].x, line2[li + 1].y - line2[li].y);
+            segLens.push(sl); total += sl;
+          }
+          var target = total * 0.32, acc = 0, kseg = 0, fr = 0.5;
+          if (total > 0) {
+            for (var si = 0; si < segLens.length; si++) {
+              if (acc + segLens[si] >= target || si === segLens.length - 1) {
+                kseg = si; fr = segLens[si] > 0 ? Math.min(1, Math.max(0, (target - acc) / segLens[si])) : 0.5; break;
+              }
+              acc += segLens[si];
+            }
+          }
+          var A2 = line2[kseg], B2 = line2[kseg + 1] || A2;
+          var vx = B2.x - A2.x, vy = B2.y - A2.y;
           var vl = Math.hypot(vx, vy) || 1;
           vx /= vl; vy /= vl;
-          var half = w * 0.46 * as;      // 箭头半宽（总宽 ≤ 线宽，不会盖到并排邻居）
-          var back = w * 1.35 * as;      // 尾长
-          var tipD = w * 1.95 * as;      // 尖端伸出（沿行进方向，不增加横向宽度）
-          // 放在出站后 32% 处：刚离开站标的干净位置，也避开两向共线的并拢段
-          var t = 0.32;
-          var axisX = g.b.x - g.a.x, axisY = g.b.y - g.a.y;
-          var along = (vx * axisX + vy * axisY) >= 0 ? t : 1 - t;   // 行进方向在 a→b 轴上是否同向
-          var mx = g.a.x + axisX * along + nx * off;
-          var my = g.a.y + axisY * along + ny * off;
-          var p1x = mx + vx * tipD, p1y = my + vy * tipD;
-          var p2x = mx - vx * back - vy * half, p2y = my - vy * back + vx * half;
-          var p3x = mx - vx * back + vy * half, p3y = my - vy * back - vx * half;
-          // 同色实心箭头压在线上等于看不见：改为「挖空」的箭头（填画布底色），横向宽度仍不超过线宽
-          out.push('<polygon class="arrow" data-route="' + rid + '" points="' +
-            p1x.toFixed(2) + ',' + p1y.toFixed(2) + ' ' + p2x.toFixed(2) + ',' + p2y.toFixed(2) + ' ' +
-            p3x.toFixed(2) + ',' + p3y.toFixed(2) + '" style="fill:var(--stage);pointer-events:none"/>');
+          var half = w * 0.50 * as;      // 箭头半宽（总宽 = 线宽，不会盖到并排邻居）
+          var armL = w * 1.70 * as;      // 箭头长度（沿行进方向）
+          var thick = w * 0.52 * as;     // 箭头笔画厚度
+          var mx = A2.x + (B2.x - A2.x) * fr;
+          var my = A2.y + (B2.y - A2.y) * fr;
+          // 「挖空」的 V 形（chevron）：宽度不超过线宽，长度 1.3 倍线宽，比细三角在小尺寸下更认得出来
+          var px0 = mx, py0 = my;                              // 箭头尖
+          var ax1 = mx - vx * armL + -vy * half, ay1 = my - vy * armL + vx * half;      // 左后外角
+          var ax2 = mx - vx * (armL - thick) + -vy * (half - thick), ay2 = my - vy * (armL - thick) + vx * (half - thick);
+          var acx = mx - vx * (armL - thick), acy = my - vy * (armL - thick);           // 中间内凹点
+          var ax3 = mx - vx * (armL - thick) - -vy * (half - thick), ay3 = my - vy * (armL - thick) - vx * (half - thick);
+          var ax4 = mx - vx * armL - -vy * half, ay4 = my - vy * armL - vx * half;      // 右后外角
+          function pt(x, y) { return x.toFixed(2) + ',' + y.toFixed(2); }
+          out.push('<polygon class="arrow" data-route="' + rid + '"' + gkAttr + ' points="' +
+            pt(px0, py0) + ' ' + pt(ax1, ay1) + ' ' + pt(ax2, ay2) + ' ' + pt(acx, acy) + ' ' +
+            pt(ax3, ay3) + ' ' + pt(ax4, ay4) + '" style="fill:var(--stage);pointer-events:none"/>');
         }
       });
     });
@@ -1443,7 +1478,7 @@ svg#map.panning{cursor:grabbing}
   /* ================= 线路预览 ================= */
   var PREVIEW = { on: false, key: null };
 
-  function enterPreview(gk) {
+  function enterPreview(gk, byRoute) {
     var g = S.groups && S.groups.get(gk);
     if (!g) return;
     PREVIEW.on = true; PREVIEW.key = gk;
@@ -1454,8 +1489,8 @@ svg#map.panning{cursor:grabbing}
       $('pvName').textContent = '正在预览：' + g.zh + (g.en ? ' / ' + g.en : '');
       bar.classList.add('on');
     }
-    openRoute(gk);          // 右侧显示这条线的站点列表
     if (RMP && RMP.view === 'rmp' && typeof setView === 'function') setView('game');
+    if (!byRoute) openRoute(gk, true);
     renderAll();
   }
 
@@ -1468,45 +1503,69 @@ svg#map.panning{cursor:grabbing}
     renderAll();
   }
 
-  // 整条线（两个方向一起）画在顶层：线、站标、站名都自己画，不受「优先级收敛」影响
+  // 整条线（所有方向）置顶显示：直接克隆 #gLines / #gStations 里属于这条线的真实图元，
+  // 所以折线绕行、方向箭头、空心内芯、站标尺寸全部和主图一模一样，不另画一套。
   function renderPreview(sc) {
     var box = $('gPreview');
     if (!box) return;
     if (!PREVIEW.on) { if (box.innerHTML) box.innerHTML = ''; return; }
     var g = S.groups.get(PREVIEW.key);
     if (!g) { box.innerHTML = ''; return; }
-    var w = L().lineWidth * sc;
-    var color = hex(g.color);
+
+    var key = PREVIEW.key;
     var out = [];
 
-    g.ids.forEach(function (rid) {
-      var r = S.routes.get(rid); if (!r) return;
-      var pts = [];
-      (r.stations || []).forEach(function (st) {
-        var p = S.pos.get(st.id);
-        if (p) pts.push(num(p.x).toFixed(2) + ',' + num(p.z).toFixed(2));
-      });
-      if (pts.length < 2) return;
-      out.push('<path d="M' + pts.join('L') + '" fill="none" stroke="' + color +
-        '" stroke-width="' + (w * 1.15).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round" opacity=".95"/>');
+    Array.prototype.forEach.call(document.querySelectorAll('#gLines [data-gk]'), function (el) {
+      var ls = (el.getAttribute('data-gk') || '').split(' ');
+      if (ls.indexOf(key) >= 0) out.push(el.outerHTML);
     });
 
-    // 站标：换乘环 + 白芯；站名一律靠右，带 halo
-    var seen = {};
-    var list = g.stations || [];
+    var ids = {};
+    (g.stations || []).forEach(function (st) { ids[st.id] = 1; });
+    Array.prototype.forEach.call(document.querySelectorAll('#gStations circle.st[data-id]'), function (el) {
+      if (!ids[el.getAttribute('data-id')]) return;
+      var c = el.cloneNode(true);
+      // 预览里的站标一律可点（主图里被档位压暗的站，预览时也要能认出来）
+      c.removeAttribute('opacity');
+      c.setAttribute('style', 'cursor:pointer');
+      out.push(c.outerHTML);
+    });
+
+    // 站名：这条线的所有站都给名字（不受优先级档位限制），仍然做位置避让，避免糊成一团
     var counts = lineCounts();
-    list.forEach(function (st) {
-      if (seen[st.id]) return; seen[st.id] = 1;
+    var fs = L().labelFont * sc, gap = L().labelGap * sc;
+    var placed = [];
+    function hit(a, b) {
+      return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    }
+    (g.stations || []).forEach(function (st) {
       var p = S.pos.get(st.id); if (!p) return;
       var rr = stationRadius(counts.get(st.id) || 1, sc);
-      out.push('<circle cx="' + num(p.x).toFixed(2) + '" cy="' + num(p.z).toFixed(2) + '" r="' + (rr + 1.6 * sc).toFixed(2) +
-        '" fill="' + color + '"/>');
-      out.push('<circle cx="' + num(p.x).toFixed(2) + '" cy="' + num(p.z).toFixed(2) + '" r="' + (rr * 0.62).toFixed(2) +
-        '" fill="var(--stage)"/>');
-      var nm = splitName((S.stations.get(st.id) || {}).name || st.name || '');
-      out.push('<text x="' + (num(p.x) + rr + L().labelGap * sc * 1.1).toFixed(2) + '" y="' + (num(p.z) + L().labelFont * sc * 0.36).toFixed(2) +
-        '" font-size="' + (L().labelFont * sc).toFixed(2) + '" font-weight="600" fill="var(--text)" ' +
-        'style="paint-order:stroke;stroke:var(--halo);stroke-width:' + (3.4 * sc).toFixed(2) + '">' + esc(nm.zh) + '</text>');
+      var nm = splitName((S.stations.get(st.id) || {}).name || st.name || '').zh;
+      var tw = measureCtx(nm, fs, 600);
+      var cands = [
+        { ax: 'start', x: rr + gap, y: fs * 0.36 },
+        { ax: 'end', x: -(rr + gap), y: fs * 0.36 },
+        { ax: 'start', x: rr + gap, y: -fs * 0.9 },
+        { ax: 'end', x: -(rr + gap), y: -fs * 0.9 },
+        { ax: 'start', x: rr + gap, y: fs * 1.5 },
+        { ax: 'middle', x: 0, y: -(rr + gap + fs * 0.2) },
+        { ax: 'middle', x: 0, y: rr + gap + fs * 0.9 }
+      ];
+      var pick = null;
+      for (var ci = 0; ci < cands.length; ci++) {
+        var c = cands[ci];
+        var x0 = c.ax === 'middle' ? p.x - tw / 2 : (c.ax === 'end' ? p.x + c.x - tw : p.x + c.x);
+        var box = { x0: x0, x1: x0 + tw, y0: p.z + c.y - fs * 0.95, y1: p.z + c.y + fs * 0.28 };
+        var bad = placed.some(function (b) { return hit(box, b); });
+        if (!bad) { pick = { c: c, box: box }; break; }
+      }
+      if (!pick) return;                    // 实在放不下就先不写，预览里也不硬挤
+      placed.push(pick.box);
+      out.push('<text x="' + (num(p.x) + pick.c.x).toFixed(2) + '" y="' + (num(p.z) + pick.c.y).toFixed(2) + '"' +
+        (pick.c.ax !== 'start' ? ' text-anchor="' + pick.c.ax + '"' : '') +
+        ' font-size="' + fs.toFixed(2) + '" font-weight="600" fill="var(--text)" ' +
+        'style="paint-order:stroke;stroke:var(--halo);stroke-width:' + (3.6 * sc).toFixed(2) + '">' + esc(nm) + '</text>');
     });
 
     box.innerHTML = out.join('');
@@ -1800,13 +1859,14 @@ svg#map.panning{cursor:grabbing}
   }
 
   /* ================= 线路面板 ================= */
-  function openRoute(rid) {
+  function openRoute(rid, noPreview) {
     var gk = S.groups && S.groups.has(rid) ? rid : (S.groupOf ? S.groupOf.get(rid) : null);
     var g = gk ? S.groups.get(gk) : null;
     if (g) rid = g.primary;
     var r = S.routes.get(rid);
     if (!r) return;
     S.selRoute = gk || rid;
+    S.selDir = rid;
     S.selStation = null;
     renderSelection(1 / Math.max(S.k, 0.0001));
 
@@ -1819,34 +1879,50 @@ svg#map.panning{cursor:grabbing}
     $('drawer').classList.add('open');
 
     var opts = { showTravel: true, showDwell: false };
+    function dirLabel(rid2) {
+      var rr = S.routes.get(rid2); if (!rr) return rid2;
+      var np = splitName(rr.name);
+      var note = (np.note || '').toLowerCase();
+      var dir = /上|shang|up/.test(note) ? '上行' : /下|xia|down/.test(note) ? '下行' : '';
+      var ss = rr.stations || [];
+      var t1 = ss.length ? stationName(ss[0].id, ss[0].name) : '—';
+      var t2 = ss.length ? stationName(ss[ss.length - 1].id, ss[ss.length - 1].name) : '—';
+      return (dir ? dir + ' · ' : '') + t1 + ' → ' + t2;
+    }
     function paint() {
-      var sts = r.stations || [];
+      var cur = S.routes.get(S.selDir) || r;
+      var sts = cur.stations || [];
       var rows = sts.map(function (st, i) {
         var name = stationName(st.id, st.name);
         var pieces = [];
-        if (opts.showTravel && i > 0) { var tt = fmtDur(travelTo(r, i)); if (tt) pieces.push('行程 ' + tt); }
+        if (opts.showTravel && i > 0) { var tt = fmtDur(travelTo(cur, i)); if (tt) pieces.push('行程 ' + tt); }
         if (opts.showDwell && num(st.dwellTime)) pieces.push('停站 ' + fmtDur(num(st.dwellTime)));
         return '<li data-sid="' + esc(st.id) + '">' +
           '<span class="n">' + (i + 1) + '</span>' +
           '<span class="st">' + esc(name) + '</span>' +
           '<span class="tt">' + esc(pieces.join(' · ')) + '</span></li>';
       }).join('');
-      var depots = (r.depots || []).map(function (d) { return esc(d); }).join('、');
+      var depots = (cur.depots || []).map(function (d) { return esc(d); }).join('、');
       $('dBody').innerHTML =
         '<div class="kv"><span>线路编号</span><b>' + esc(r.number || '—') + '</b></div>' +
         '<div class="kv"><span>线路类型</span><b>' + esc(meta.zh + ' / ' + meta.en) + '</b></div>' +
         '<div class="kv"><span>运营状态</span><b>' + (r.circularState && r.circularState !== 'NONE' ? '环线' : '非环线') + '</b></div>' +
         '<div class="kv"><span>车辆段</span><b>' + (depots || '—') + '</b></div>' +
         '<div class="kv"><span>站点数</span><b>' + sts.length + '</b></div>' +
+        (g && g.ids.length > 1 ? '<div class="dirpick"><span>方向</span><select id="rtDir">' +
+          g.ids.map(function (id2) { return '<option value="' + esc(id2) + '"' + (id2 === S.selDir ? ' selected' : '') + '>' + esc(dirLabel(id2)) + '</option>'; }).join('') +
+          '</select></div>' : '') +
         '<div class="actions"><button id="focusRt">定位到线路</button>' +
           (g ? '<button id="pvLine">预览此线</button>' : '') + '</div>' +
         '<div class="tabs"><span class="sp"></span></div>' +
         '<label class="toggle"><div class="switch' + (opts.showTravel ? ' on' : '') + '" id="travelSw"></div>显示行程时间</label>' +
         '<label class="toggle"><div class="switch' + (opts.showDwell ? ' on' : '') + '" id="dwellSw"></div>显示停站时间</label>' +
-        (r.durations && r.durations.length ? '' : '<div class="tip">本存档未记录该线路的行程时间（durations 为空）。</div>') +
+        (cur.durations && cur.durations.length ? '' : '<div class="tip">本存档未记录该线路的行程时间（durations 为空）。</div>') +
         '<ul class="seq" style="margin-top:6px">' + rows + '</ul>';
       $('travelSw').onclick = function () { opts.showTravel = !opts.showTravel; paint(); };
       $('dwellSw').onclick = function () { opts.showDwell = !opts.showDwell; paint(); };
+      var dirSel = $('rtDir');
+      if (dirSel) dirSel.onchange = function () { S.selDir = dirSel.value; paint(); };
       $('focusRt').onclick = function () { fitRoute(r); };
       var pvBtn = $('pvLine');
       if (pvBtn) pvBtn.onclick = function () { enterPreview(g.key); };
@@ -1856,7 +1932,8 @@ svg#map.panning{cursor:grabbing}
       };
     }
     paint();
-    fitRoute(r);
+    if (!noPreview && typeof enterPreview === 'function' && PREVIEW.key !== (gk || rid)) enterPreview(gk || rid, true);
+    fitRoute(S.routes.get(S.selDir) || r);
   }
 
   function fitRoute(r) {
