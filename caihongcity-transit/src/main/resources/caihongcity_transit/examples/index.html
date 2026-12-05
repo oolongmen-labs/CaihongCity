@@ -913,29 +913,43 @@ svg#map.panning{cursor:grabbing}
   function renderLabels(sc) {
     var active = visibleRouteIds();
     var items = [];
+    var counts = lineCounts();
     S.routesAt.forEach(function (list, id) {
       var p = S.pos.get(id); if (!p) return;
-      var seen = {}, n = 0;
-      list.forEach(function (x) { if (active.has(x.routeId) && !seen[x.routeId]) { seen[x.routeId] = 1; n++; } });
+      var n = counts.get(id) || 0;
       if (!n) return;
       var st = S.stations.get(id);
       var nm = splitName(st ? st.name : (p.name || ''));
-      items.push({ id: id, x: num(p.x), y: num(p.z), zh: nm.zh, en: nm.en, rank: n });
+      items.push({ id: id, x: num(p.x), y: num(p.z), zh: nm.zh, en: nm.en, rank: n, r: stationRadius(n, sc) });
     });
     items.sort(function (a, b) { return b.rank - a.rank || a.zh.length - b.zh.length; });
 
-    var placed = [];
+    var placed = [];   // 已占用矩形（站名）
+    var dots = [];     // 车站圆（避让用，别把字压在站标上）
+    var lineBoxes = [];  // 线路走向（站名尽量别压在线上）
+    items.forEach(function (it) { dots.push({ x: it.x - it.r, y: it.y - it.r, w: it.r * 2, h: it.r * 2 }); });
+    [].forEach.call(document.querySelectorAll('#gLines path'), function (el) {
+      try {
+        var b = el.getBBox();
+        lineBoxes.push({ x: b.x - 2.5 * sc, y: b.y - 2.5 * sc, w: b.width + 5 * sc, h: b.height + 5 * sc });
+      } catch (e) { /* 空路径 */ }
+    });
     var out = [];
     var fs = 11.6 * sc;       // 中文字号（世界单位）
     var fse = 9.2 * sc;
     var showEn = S.k >= 0.28;
+    var off = 5.4 * sc;       // 站标外沿到字的间距（比原来小，贴得更近）
 
-    function hits(x, y, w, h) {
-      for (var i = 0; i < placed.length; i++) {
-        var r = placed[i];
-        if (x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y) return true;
+    function area(x, y, w, h) {
+      var sum = 0;
+      function add(r) {
+        var ix = Math.min(x + w, r.x + r.w) - Math.max(x, r.x);
+        var iy = Math.min(y + h, r.y + r.h) - Math.max(y, r.y);
+        if (ix > 0 && iy > 0) sum += ix * iy;
       }
-      return false;
+      for (var i = 0; i < placed.length; i++) add(placed[i]);
+      for (var j = 0; j < dots.length; j++) add(dots[j]);
+      return sum;
     }
 
     items.forEach(function (it) {
@@ -943,39 +957,58 @@ svg#map.panning{cursor:grabbing}
       var hzh = fs * 1.15;
       var wen = it.en ? measureCtx(it.en, fse, 400) : 0;
       var hAll = hzh + (showEn && it.en ? fse * 1.2 : 0);
-      var off = 8.6 * sc;
-      var cands = [
-        { x: off, y: -hAll / 2 },
-        { x: -off - Math.max(wzh, wen), y: -hAll / 2 },
-        { x: off, y: -off - hAll },
-        { x: -off - Math.max(wzh, wen), y: -off - hAll },
-        { x: off, y: off },
-        { x: -off - Math.max(wzh, wen), y: off },
-        { x: -wzh / 2, y: -off - hAll },
-        { x: -wzh / 2, y: off }
-      ];
-      var put = null;
-      for (var i = 0; i < cands.length; i++) {
-        var bx = it.x + cands[i].x, by = it.y + cands[i].y;
-        var bw = Math.max(wzh, wen);
-        if (!hits(bx - 2 * sc, by - 2 * sc, bw + 4 * sc, hAll + 4 * sc)) { put = { x: bx, y: by }; break; }
-      }
-      // 官方页面会把所有站名都画出来；排不下时向下/向上错行堆叠，最后才允许重叠
-      if (!put) {
-        for (var s2 = 1; s2 <= 4; s2++) {
-          var ty = it.y + cands[0].y + s2 * (hAll + 4 * sc);
-          if (!hits(it.x + cands[0].x - 2 * sc, ty - 2 * sc, Math.max(wzh, wen) + 4 * sc, hAll + 4 * sc)) { put = { x: it.x + cands[0].x, y: ty }; break; }
-        }
-      }
-      if (!put) put = { x: it.x + cands[0].x, y: it.y + cands[0].y };
-      placed.push({ x: put.x - 2 * sc, y: put.y - 2 * sc, w: Math.max(wzh, wen) + 4 * sc, h: hAll + 4 * sc });
+      var bw = Math.max(wzh, wen);
+      var gap = it.r + off;
 
-      out.push('<text x="' + put.x.toFixed(1) + '" y="' + (put.y + hzh * 0.86).toFixed(1) + '" ' +
-        'font-size="' + fs.toFixed(2) + '" font-weight="500" fill="var(--text)" ' +
+      // 只有「右侧 / 左侧 / 下方 / 上方 / 四角」这 8 个就近位置，不再往下/往上堆行（那是站名飘走的根源）
+      var cands = [
+        { x: it.x + gap, y: it.y - hAll / 2, a: 'start', dir: 'r' },
+        { x: it.x - gap - bw, y: it.y - hAll / 2, a: 'start', dir: 'l' },
+        { x: it.x - bw / 2, y: it.y + gap, a: 'start', dir: 'b' },
+        { x: it.x - bw / 2, y: it.y - gap - hAll, a: 'start', dir: 't' },
+        { x: it.x + gap * 0.78, y: it.y - gap * 0.78 - hAll, a: 'start', dir: 'rt' },
+        { x: it.x - gap * 0.78 - bw, y: it.y - gap * 0.78 - hAll, a: 'start', dir: 'lt' },
+        { x: it.x + gap * 0.78, y: it.y + gap * 0.78, a: 'start', dir: 'rb' },
+        { x: it.x - gap * 0.78 - bw, y: it.y + gap * 0.78, a: 'start', dir: 'lb' }
+      ];
+
+      // 压线的代价比压站名的代价高：宁可挪一格，也不要把字直接盖在轨道上
+      function lineArea(x, y, w, h) {
+        var sum = 0;
+        for (var k = 0; k < lineBoxes.length; k++) {
+          var r = lineBoxes[k];
+          var ix = Math.min(x + w, r.x + r.w) - Math.max(x, r.x);
+          var iy = Math.min(y + h, r.y + r.h) - Math.max(y, r.y);
+          if (ix > 0 && iy > 0) sum += ix * iy;
+        }
+        return sum;
+      }
+
+      var best = null, bestCost = Infinity;
+      for (var i = 0; i < cands.length; i++) {
+        var c = cands[i];
+        // 距离 + 压站名 + 压线：宁可靠得近而轻微重叠，也不要飘到远处
+        var d = Math.hypot(c.x + bw / 2 - it.x, c.y + hAll / 2 - it.y);
+        var cost = area(c.x, c.y, bw, hAll) * 2.2 + lineArea(c.x, c.y, bw, hAll) * 1.4 + d * 0.45 * sc + i * 2 * sc;
+        if (cost < bestCost) { bestCost = cost; best = c; }
+      }
+
+      placed.push({ x: best.x - 1.5 * sc, y: best.y - 1.5 * sc, w: bw + 3 * sc, h: hAll + 3 * sc });
+
+      // 字离站标明显远时补一条引线（很短，只是把「悬浮」感收回来）
+      var ex = Math.max(best.x, Math.min(it.x, best.x + bw));
+      var ey = Math.max(best.y, Math.min(it.y, best.y + hAll));
+      if (Math.hypot(ex - it.x, ey - it.y) > it.r + off * 1.9) {
+        out.push('<line x1="' + it.x.toFixed(1) + '" y1="' + it.y.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '" ' +
+          'style="stroke:var(--muted);stroke-width:' + (0.7 * sc).toFixed(2) + ';opacity:.45;pointer-events:none"/>');
+      }
+
+      out.push('<text x="' + best.x.toFixed(1) + '" y="' + (best.y + hzh * 0.86).toFixed(1) + '" ' +
+        'text-anchor="' + best.a + '" font-size="' + fs.toFixed(2) + '" font-weight="500" fill="var(--text)" ' +
         'style="paint-order:stroke;stroke:var(--halo);stroke-width:' + (3.2 * sc).toFixed(2) + ';pointer-events:none">' + esc(it.zh) + '</text>');
       if (showEn && it.en) {
-        out.push('<text x="' + put.x.toFixed(1) + '" y="' + (put.y + hzh + fse * 1.02).toFixed(1) + '" ' +
-          'font-size="' + fse.toFixed(2) + '" font-weight="400" fill="var(--muted)" ' +
+        out.push('<text x="' + best.x.toFixed(1) + '" y="' + (best.y + hzh + fse * 1.02).toFixed(1) + '" ' +
+          'text-anchor="' + best.a + '" font-size="' + fse.toFixed(2) + '" font-weight="400" fill="var(--muted)" ' +
           'style="paint-order:stroke;stroke:var(--halo);stroke-width:' + (2.6 * sc).toFixed(2) + ';pointer-events:none">' + esc(it.en) + '</text>');
       }
     });
