@@ -380,9 +380,17 @@ svg#map.panning{cursor:grabbing}
   }
   function num(v) { var n = typeof v === 'number' ? v : Number(v); return isFinite(n) ? n : 0; }
   function hex(n) { var v = (num(n) >>> 0).toString(16).padStart(6, '0'); return '#' + v.slice(-6); }
+  /* MTR 名称格式：中文名|English Name||备注。
+     存档在英文名为空时会写成「30路||上」——只有三段，备注落在第三段，所以按位取值、保留空段。 */
+  function nameParts(raw) {
+    var p = String(raw == null ? '' : raw).split('|');
+    while (p.length < 4) p.push('');
+    var remark = (p[3] || '').trim() || (p[2] || '').trim();
+    return { zh: (p[0] || '').trim(), en: (p[1] || '').trim(), remark: remark };
+  }
   function splitName(raw) {
-    var parts = String(raw == null ? '' : raw).split('|').map(function (s) { return s.trim(); }).filter(Boolean);
-    return { zh: parts[0] || '(未命名)', en: parts[1] || '' };
+    var n = nameParts(raw);
+    return { zh: n.zh || '(未命名)', en: n.en || '' };
   }
   function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
   function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -633,7 +641,10 @@ svg#map.panning{cursor:grabbing}
       buildMenu();
       fit(true);
       $('veil').classList.add('hide');
-      S.statAuto = S.stations.size + ' 站 · ' + S.routes.size + ' 线 · ' + S.present.length + ' 类';
+      var gCount = S.groups ? S.groups.size : S.routes.size;
+      var rCount = S.routes.size;
+      S.statAuto = S.stations.size + ' 站 · ' + gCount + ' 线' +
+        (rCount > gCount ? '（' + rCount + ' 班次）' : '') + ' · ' + S.present.length + ' 类';
       if (RMP.view !== 'rmp') $('stat').textContent = S.statAuto;
     }).catch(function (e) {
       $('veilTxt').innerHTML = '线路数据读取失败：' + esc(e.message) +
@@ -711,19 +722,22 @@ svg#map.panning{cursor:grabbing}
 
   function computePriority() {
     var cfg = priCfg();
-    var raw = new Map();   // id -> {score, lines, term}
-    S.routesAt.forEach(function (list, id) {
-      var p = S.pos.get(id); if (!p) return;
-      var seen = {}, n = 0, wsum = 0, wmax = 0, termW = 0;
-      list.forEach(function (x) {
-        var r = S.routes.get(x.routeId);
-        var w = weightOf(r ? r.type : '');
-        if (!seen[x.routeId]) { seen[x.routeId] = 1; n++; wsum += w; if (w > wmax) wmax = w; }
-        var len = (r && r.stations) ? r.stations.length : 0;
-        if (len > 1 && (x.idx === 0 || x.idx === len - 1) && w > termW) termW = w;
+    var raw = new Map();   // id -> {score, lines, termW}
+    // 按「线路」而不是「班次记录」统计：同一条线的上下行只算一条，避免换乘数被双向翻倍
+    var perStation = new Map();
+    S.groups.forEach(function (g) {
+      var w = weightOf(g.type);
+      var list = g.stations || [];
+      list.forEach(function (st, i) {
+        var e = perStation.get(st.id) || { groups: {}, wsum: 0, n: 0, termW: 0 };
+        if (!e.groups[g.key]) { e.groups[g.key] = 1; e.n++; e.wsum += w; }
+        if (list.length > 1 && (i === 0 || i === list.length - 1) && w > e.termW) e.termW = w;
+        perStation.set(st.id, e);
       });
-      var score = Math.min(num(cfg.scoreCap) || 2, wsum) + (num(cfg.terminalBonus) || 0) * termW;
-      raw.set(id, { score: score, lines: n, termW: termW });
+    });
+    perStation.forEach(function (e, id) {
+      var score = Math.min(num(cfg.scoreCap) || 2, e.wsum) + (num(cfg.terminalBonus) || 0) * e.termW;
+      raw.set(id, { score: score, lines: e.n, termW: e.termW });
     });
 
     // 档位按「权重排名」切分：权重相同时同档，数据规模变化也不会整片挤在同一档。
@@ -834,8 +848,8 @@ svg#map.panning{cursor:grabbing}
 
     var typeSet = {};
     d.routes.forEach(function (r) {
-      var n = splitName(r.name);
-      r._zh = n.zh; r._en = n.en;
+      var n = nameParts(r.name);
+      r._zh = n.zh || '(未命名)'; r._en = n.en; r._remark = n.remark;
       S.routes.set(r.id, r);
       typeSet[r.type] = true;
       (r.stations || []).forEach(function (st, i) {
@@ -843,6 +857,23 @@ svg#map.panning{cursor:grabbing}
         if (!S.routesAt.has(st.id)) S.routesAt.set(st.id, []);
         S.routesAt.get(st.id).push({ routeId: r.id, idx: i });
       });
+    });
+
+    // 同一线路的上行/下行在存档里是两条独立记录（备注 shang/xia），按 MTR 口径合并：
+    // 「中文名 | 英文名」相同即同一条线（第三个字段是空位，第四个字段是备注，不参与判定）。
+    S.groups = new Map();
+    S.groupOf = new Map();
+    d.routes.forEach(function (r) {
+      var key = (r._zh || '') + '\u0001' + (r._en || '').toLowerCase();
+      var g = S.groups.get(key);
+      if (!g) {
+        g = { key: key, zh: r._zh, en: r._en, type: r.type, color: r.color, ids: [], primary: r.id, stations: r.stations || [] };
+        S.groups.set(key, g);
+      }
+      g.ids.push(r.id);
+      S.groupOf.set(r.id, key);
+      if (weightOf(r.type) > weightOf(g.type)) { g.type = r.type; g.color = r.color; }
+      if ((r.stations || []).length > g.stations.length) { g.primary = r.id; g.stations = r.stations; }
     });
 
     computePriority();
@@ -1070,7 +1101,10 @@ svg#map.panning{cursor:grabbing}
     var counts = new Map();
     S.routesAt.forEach(function (list, id) {
       var n = 0, seen = {};
-      list.forEach(function (x) { if (active.has(x.routeId) && !seen[x.routeId]) { seen[x.routeId] = 1; n++; } });
+      list.forEach(function (x) {
+        var gk = S.groupOf.get(x.routeId);
+        if (active.has(x.routeId) && gk && !seen[gk]) { seen[gk] = 1; n++; }
+      });
       if (n) counts.set(id, n);
     });
     return counts;
@@ -1306,7 +1340,8 @@ svg#map.panning{cursor:grabbing}
         'stroke="var(--accent)" stroke-width="' + (2 * sc).toFixed(2) + '" stroke-dasharray="' + (4 * sc).toFixed(2) + ' ' + (3 * sc).toFixed(2) + '" pointer-events="none"/>');
     }
     if (S.selRoute) {
-      var r = S.routes.get(S.selRoute);
+      var grp = S.groups && S.groups.get(S.selRoute);
+      var r = S.routes.get(grp ? grp.primary : S.selRoute);
       if (r) {
         var pts = routePoints(r);
         if (pts.length > 1) out.push('<path d="' + smoothPath(pts) + '" fill="none" stroke="var(--accent)" ' +
@@ -1417,19 +1452,19 @@ svg#map.panning{cursor:grabbing}
 
     var zones = [num(st.zone1), num(st.zone2), num(st.zone3)].filter(function (z) { return z > 0; });
     var lines = S.routesAt.get(id) || [];
-    var routeIds = {};
-    lines.forEach(function (x) { routeIds[x.routeId] = true; });
-    var tags = Object.keys(routeIds).map(function (rid) {
-      var r = S.routes.get(rid);
-      if (!r) return '';
-      return '<span class="tag"><i style="background:' + hex(r.color) + '"></i>' + esc(r._zh || splitName(r.name).zh) + '</span>';
+    var groupIds = {};
+    lines.forEach(function (x) { var gk = S.groupOf.get(x.routeId); if (gk) groupIds[gk] = true; });
+    var tags = Object.keys(groupIds).map(function (gk) {
+      var g = S.groups.get(gk);
+      if (!g) return '';
+      return '<span class="tag" data-gk="' + esc(gk) + '"><i style="background:' + hex(g.color) + '"></i>' + esc(g.zh) + '</span>';
     }).join('');
 
     $('dBody').innerHTML =
       '<div class="kv"><span>坐标（x, y, z）</span><b class="mono">' + (hasPos ? (num(p.x) + ', ' + num(p.y) + ', ' + num(p.z)) : '—') + '</b></div>' +
       '<div class="kv"><span>站点 ID</span><b class="mono">' + esc(id) + '</b></div>' +
       '<div class="kv"><span>票价区</span><b>' + (zones.length ? zones.join(' / ') : '未设置') + '</b></div>' +
-      '<div class="kv"><span>经过线路</span><b>' + Object.keys(routeIds).length + ' 条</b></div>' +
+      '<div class="kv"><span>经过线路</span><b>' + Object.keys(groupIds).length + ' 条</b></div>' +
       '<div class="tags">' + (tags || '<span class="tip">暂无经过线路</span>') + '</div>' +
       '<div class="actions">' +
         '<button id="copyLoc">复制坐标</button>' +
@@ -1441,6 +1476,11 @@ svg#map.panning{cursor:grabbing}
         '<span class="sp"></span>' +
       '</div>' +
       '<div id="tabBody"></div>';
+
+    Array.prototype.forEach.call($('dBody').querySelectorAll('.tag[data-gk]'), function (t) {
+      t.style.cursor = 'pointer';
+      t.onclick = function () { openRoute(t.dataset.gk); };
+    });
 
     $('copyLoc').onclick = function () {
       var txt = hasPos ? (num(p.x) + ',' + num(p.y) + ',' + num(p.z)) : '';
@@ -1534,9 +1574,10 @@ svg#map.panning{cursor:grabbing}
     var seen = {};
     var blocks = [];
     at.forEach(function (x) {
-      if (seen[x.routeId]) return;
-      seen[x.routeId] = 1;
-      var r = S.routes.get(x.routeId);
+      var gk = S.groupOf.get(x.routeId);
+      if (!gk || seen[gk]) return;
+      seen[gk] = 1;
+      var r = S.routes.get((S.groups.get(gk) || {}).primary || x.routeId);
       if (!r) return;
       var meta = typeMeta(r.type);
       var rows = (r.stations || []).map(function (st, i) {
@@ -1579,9 +1620,12 @@ svg#map.panning{cursor:grabbing}
 
   /* ================= 线路面板 ================= */
   function openRoute(rid) {
+    var gk = S.groups && S.groups.has(rid) ? rid : (S.groupOf ? S.groupOf.get(rid) : null);
+    var g = gk ? S.groups.get(gk) : null;
+    if (g) rid = g.primary;
     var r = S.routes.get(rid);
     if (!r) return;
-    S.selRoute = rid;
+    S.selRoute = gk || rid;
     S.selStation = null;
     renderSelection(1 / Math.max(S.k, 0.0001));
 
@@ -1589,7 +1633,8 @@ svg#map.panning{cursor:grabbing}
     var meta = typeMeta(r.type);
     $('dChip').style.background = hex(r.color);
     $('dTitle').textContent = nm.zh;
-    $('dSub').textContent = (nm.en ? nm.en + ' · ' : '') + meta.zh + (r.number ? ' · ' + r.number : '');
+    $('dSub').textContent = (nm.en ? nm.en + ' · ' : '') + meta.zh + (r.number ? ' · ' + r.number : '') +
+      (g && g.ids.length > 1 ? ' · 双向 ' + g.ids.length + ' 班次' : '');
     $('drawer').classList.add('open');
 
     var opts = { showTravel: true, showDwell: false };
@@ -1948,6 +1993,15 @@ svg#map.panning{cursor:grabbing}
       return out;
     },
     routes: function () { return Array.from(S.routes.values()); },
+    // 逻辑线路（上下行合并后），每项含 { key, zh, en, type, color, ids, primary, stations }
+    lines: function () {
+      var out = [];
+      if (S.groups) S.groups.forEach(function (g, k) {
+        out.push({ key: k, zh: g.zh, en: g.en, type: g.type, color: g.color, ids: g.ids.slice(), primary: g.primary, stations: g.stations });
+      });
+      return out;
+    },
+    lineOf: function (routeId) { var k = S.groupOf && S.groupOf.get(routeId); return k ? (S.groups.get(k) || null) : null; },
     station: function (id) { return S.stations.get(id) || null; },
 
     // —— 优先级 ——
