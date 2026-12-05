@@ -1088,7 +1088,7 @@ svg#map.panning{cursor:grabbing}
         var off = (i - (n - 1) / 2) * sp;
         var gks = [];
         cv.routes.forEach(function (rid) { var kk = S.groupOf.get(rid); if (kk && gks.indexOf(kk) < 0) gks.push(kk); });
-        var gkAttr = ' data-gk="' + esc(gks.join(' ')) + '"';
+        var gkAttr = ' data-gk="' + esc(gks.join('\u0002')) + '"';
         var ax = g.a.x + nx * off, ay = g.a.y + ny * off;
         var bx = g.b.x + nx * off, by = g.b.y + ny * off;
         var oneWay = cv.dirs.size === 1;
@@ -1516,7 +1516,7 @@ svg#map.panning{cursor:grabbing}
     var out = [];
 
     Array.prototype.forEach.call(document.querySelectorAll('#gLines [data-gk]'), function (el) {
-      var ls = (el.getAttribute('data-gk') || '').split(' ');
+      var ls = (el.getAttribute('data-gk') || '').split('\u0002');
       if (ls.indexOf(key) >= 0) out.push(el.outerHTML);
     });
 
