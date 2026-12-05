@@ -938,12 +938,10 @@ svg#map.panning{cursor:grabbing}
           (seq[0] === refSeq[0] && seq[seq.length - 1] === refSeq[refSeq.length - 1]) ||
           (seq[0] === refSeq[refSeq.length - 1] && seq[seq.length - 1] === refSeq[0]));
         var shareAny = seq.some(function (id) { return refSet[id]; });
-        var isTurnback = seq.length > 2 && seq[0] === seq[seq.length - 1] && !(r.circularState && r.circularState !== 'NONE');
         // 站完全一样 / 只是少停几站但两端相同 → 仍是这条线的另一个方向；
         // 少停几站且两端不同 → 区间车；与主线共用区段但走向分叉 → 支线；
-        // 与主线一个站都不共用 → 分段运营；首尾同站 → 回环（灯泡线）
-        var kind = isTurnback ? 'turnback'
-          : (sameSet || (subset && endsMatch)) ? 'main'
+        // 与主线一个站都不共用 → 分段运营。折返（首尾同站）不单独成类，按区间车/方向处理即可。
+        var kind = (sameSet || (subset && endsMatch)) ? 'main'
           : subset ? 'short'
           : shareAny ? 'branch' : 'segment';
         if (!dir && exactMirror && ref) {
@@ -960,8 +958,10 @@ svg#map.panning{cursor:grabbing}
           circular: !!(r.circularState && r.circularState !== 'NONE')
         };
         var tag = kind === 'short' ? '区间车 · ' : kind === 'branch' ? '支线 · '
-          : kind === 'segment' ? '分段 · ' : kind === 'turnback' ? '回环 · ' : '';
-        svc.label = (dir ? dir + ' · ' : '') + tag + svc.from + ' → ' + svc.to;
+          : kind === 'segment' ? '分段 · ' : '';
+        // 折返类记录首尾同站，不重复写两遍站名
+        svc.label = (dir ? dir + ' · ' : '') + tag + svc.from +
+          (svc.to && svc.to !== svc.from ? ' → ' + svc.to : '');
         g.services.push(svc); S.services.push(svc); S.svcOf.set(rid, svc);
       });
       // 站点并集：主记录在前，其余记录补漏。没有支线时它就等于主记录的站表（行为不变），
@@ -1123,7 +1123,6 @@ svg#map.panning{cursor:grabbing}
       var v = vis[r.type] || 'HIDDEN';
       if (v === 'HIDDEN' || r.hidden) return;
       var list = [];
-      var pass = new Map();   // 本记录内同一站对第几次经过（回头线 / 灯泡线要单独成道，不能叠在一起）
       (r.stations || []).forEach(function (st) {
         var pp = stPos(st);
         var p = { id: st.id || ('@' + pp.x + ',' + pp.y), x: pp.x, y: pp.y };
@@ -1137,7 +1136,6 @@ svg#map.panning{cursor:grabbing}
         var A = list[i], B = list[i + 1];
         if (A.id === B.id) continue;
         var key = A.id < B.id ? A.id + '|' + B.id : B.id + '|' + A.id;
-        var pn = (pass.get(key) || 0) + 1; pass.set(key, pn);
         var g = groups.get(key);
         if (!g) {
           // 端点按几何顺序规范化（先比 x 再比 y），保证同一条走廊每段的法向一致，
@@ -1148,9 +1146,9 @@ svg#map.panning{cursor:grabbing}
           groups.set(key, g);
         }
         var color = hex(r.color);
-        var ck = color + '#' + pn;   // 第 2 次经过同一站对 → 独立一条道（同色但仍分开画）
-        var cv = g.colors.get(ck);
-        if (!cv) { cv = { k: ck, color: color, pass: pn, vis: v, routes: [], dirs: new Map() }; g.colors.set(ck, cv); }
+        // 折返 / 回头段不特殊处理：同一站对、同色一律合成一条（线路图上不体现折返走法）
+        var cv = g.colors.get(color);
+        if (!cv) { cv = { k: color, color: color, vis: v, routes: [], dirs: new Map() }; g.colors.set(color, cv); }
         else if ((VIS_RANK[v] || 0) > (VIS_RANK[cv.vis] || 0)) cv.vis = v;
         if (cv.routes.indexOf(r.id) < 0) cv.routes.push(r.id);
         // 记下「谁到谁」：同一对车站同色只有单向走法时，这段就是单向区间，要加箭头
@@ -1169,9 +1167,6 @@ svg#map.panning{cursor:grabbing}
       var len = Math.hypot(dx, dy) || 1;
       var nx = -dy / len, ny = dx / len;
       var n = colors.length;
-      // 同一个站对有多条「第 N 次经过」的通道（灯泡线 / 回头线）：两股是同一段实体轨道，
-      // 不再标方向箭头，免得同一段上出现两个相反箭头。
-      var hasTwin = colors.some(function (c) { return c.pass > 1; });
       var sp = SP;   // 线型已统一宽度，并列间距只需贴着走
       colors.forEach(function (cv, i) {
         var laneOut = [];
@@ -1180,7 +1175,7 @@ svg#map.panning{cursor:grabbing}
         cv.routes.forEach(function (rid) { var kk = S.groupOf.get(rid); if (kk && gks.indexOf(kk) < 0) gks.push(kk); });
         var gkAttr = ' data-gk="' + esc(gks.join('\u0002')) + '"';
         var pkey = g.ends.a < g.ends.b ? g.ends.a + '|' + g.ends.b : g.ends.b + '|' + g.ends.a;
-        var lane = { key: pkey, lane: cv.k, color: cv.color, pass: cv.pass, gks: gks.slice(), routes: cv.routes.slice(), html: laneOut };
+        var lane = { key: pkey, lane: cv.k, color: cv.color, gks: gks.slice(), routes: cv.routes.slice(), html: laneOut };
         var ax = g.a.x + nx * off, ay = g.a.y + ny * off;
         var bx = g.b.x + nx * off, by = g.b.y + ny * off;
         var oneWay = cv.dirs.size === 1;
@@ -1267,7 +1262,7 @@ svg#map.panning{cursor:grabbing}
 
         // 单向区间 / 单向线路的方向箭头：沿线段按间隔重复画（间隔、起始距离、数量上限都可配）
         var as = num(L().arrowScale);
-        if (as > 0 && cv.dirs.size === 1 && !hasTwin) {
+        if (as > 0 && cv.dirs.size === 1) {
           // 注意：不能用 g.a→g.b（那是按几何顺序规范化的，方向可能反），要用真实行进方向
           var line2 = (dirInfo && pathPts && pathPts.length > 1) ? pathPts
             : [{ x: (dirInfo ? dirInfo.fx : ax) + nx * off, y: (dirInfo ? dirInfo.fy : ay) + ny * off },
@@ -1966,7 +1961,6 @@ svg#map.panning{cursor:grabbing}
     if (extra.branch) parts.push(extra.branch + ' 条支线');
     if (extra.short) parts.push(extra.short + ' 个区间车');
     if (extra.segment) parts.push(extra.segment + ' 段分段运营');
-    if (extra.turnback) parts.push(extra.turnback + ' 条回环');
     return parts.join(' · ');
   }
 
