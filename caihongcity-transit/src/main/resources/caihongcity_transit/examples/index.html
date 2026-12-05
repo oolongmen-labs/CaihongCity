@@ -717,7 +717,7 @@ svg#map.panning{cursor:grabbing}
     arrowStart: 26,      // 第一个箭头距区间端点的距离（屏幕 px）
     arrowGap: 88,        // 后续箭头的间隔（屏幕 px；0 = 整段只画一个）
     arrowMax: 24,        // 单个区间最多画几个箭头（防止超长区间刷屏）
-    detourClear: 2.6     // 绕站折线离站心的距离（倍数线宽）
+    detourClear: 2.6     // 绕站折线离站心的额外距离（倍数线宽，世界单位，不随缩放变化）
   };
   function L() {
     if (!S.layout) S.layout = JSON.parse(JSON.stringify(LAYOUT_DEFAULTS));
@@ -1181,25 +1181,31 @@ svg#map.panning{cursor:grabbing}
         var oneWay = cv.dirs.size === 1;
         var pathPts = null;      // 折线绕行时记录实际画出的折点（已含并排偏移），箭头据此定位
 
-        // 单向段：如果直线会压到「这条线自己的、但这个方向不停靠」的车站，就在站旁加转折点绕过去。
-        // 不属于这条线的站不管——单独预览这条线时自然看得出真相。
+        // 绕站：直线压到「本线路的、但这一股（本方向 / 本服务）不停靠」的车站时，在站旁加折点绕过去。
+        // 不区分本股是不是单向——同一条线的不同方向各自成股，谁不停靠谁就让开。
+        // 判定阈值与推距全部用世界坐标的固定量，缩放时折点不会跟着跑。
         var d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
-        var dirInfo = null;
-        if (oneWay) { dirInfo = cv.dirs.values().next().value; }
-        if (dirInfo) {
-          var r0 = S.routes.get(dirInfo.rid);
+        var dirInfo = oneWay ? cv.dirs.values().next().value : null;
+        {
           var stopSet = {};
-          ((r0 && r0.stations) || []).forEach(function (st) { stopSet[st.id] = 1; });
+          cv.routes.forEach(function (rid) {
+            var r0 = S.routes.get(rid);
+            ((r0 && r0.stations) || []).forEach(function (st) { stopSet[st.id] = 1; });
+          });
           var lineSet = {};
-          ((S.groups.get(dirInfo.gk) || {}).stations || []).forEach(function (st) { lineSet[st.id] = 1; });
+          gks.forEach(function (kk) {
+            ((S.groups.get(kk) || {}).stations || []).forEach(function (st) { lineSet[st.id] = 1; });
+          });
 
-          // 行进方向（起点 → 终点），几何端点可能与之相反
-          var sx = dirInfo.fx, sy = dirInfo.fy, ex0 = dirInfo.tx, ey0 = dirInfo.ty;
+          // 行进方向：单向股用真实走向；同一股混了双向时用几何规范化方向（a → b）
+          var sx = dirInfo ? dirInfo.fx : g.a.x, sy = dirInfo ? dirInfo.fy : g.a.y;
+          var ex0 = dirInfo ? dirInfo.tx : g.b.x, ey0 = dirInfo ? dirInfo.ty : g.b.y;
           var L0 = Math.hypot(ex0 - sx, ey0 - sy) || 1;
           var ux = (ex0 - sx) / L0, uy = (ey0 - sy) / L0;
 
-          // 找出挡在路上的、本线但本方向不停的车站，按行进距离排序
+          // 找出挡在路上的、本线但本股不停的车站，按行进距离排序
           var obs = [];
+          var counts = lineCounts();
           S.pos.forEach(function (pp, pid) {
             if (pid === g.ends.a || pid === g.ends.b) return;
             if (stopSet[pid] || !lineSet[pid]) return;
@@ -1208,10 +1214,10 @@ svg#map.panning{cursor:grabbing}
             if (t0 <= 0.05 || t0 >= 0.95) return;
             var px = sx + ux * t0 * L0, py = sy + uy * t0 * L0;
             var dist = Math.hypot(qx - px, qy - py);
-            // 统一换算到屏幕像素判断，避免低缩放下「看着压上去了」却不绕行
-            var rrPx = stationRadius((lineCounts().get(pid) || 1), 1);
-            var distPx = dist / sc;
-            if (distPx < rrPx + L().lineWidth * 1.1) obs.push({ t: t0, x: qx, y: qy, r: rrPx * sc, side: ((qx - px) * -uy + (qy - py) * ux) > 0 ? -1 : 1 });
+            // 站标在世界坐标里的半径（stationR + 档位 × stationStep），不乘缩放比例
+            var lvl0 = Math.max(0, Math.min((counts.get(pid) || 1) - 1, 3));
+            var rw = num(L().stationR) + lvl0 * num(L().stationStep);
+            if (dist < rw + num(L().lineWidth) * 1.1) obs.push({ t: t0, x: qx, y: qy, r: rw, side: ((qx - px) * -uy + (qy - py) * ux) > 0 ? -1 : 1 });
           });
           obs.sort(function (p1, p2) { return p1.t - p2.t; });
 
@@ -1225,9 +1231,9 @@ svg#map.panning{cursor:grabbing}
               var vx0 = dx0 / dl, vy0 = dy0 / dl;
               var proj = (o.x - cur.x) * vx0 + (o.y - cur.y) * vy0;
               if (proj <= 0 || proj >= dl) return;
-              // 转折点就设在「站点旁边」：沿当前行进方向的法向，从站心往外推 (半径 + 2.6 倍线宽)
+              // 转折点设在「站点旁边」：沿当前行进方向的法向，从站心往外推 (站半径 + detourClear 倍线宽)，均为世界单位
               var nx0 = -vy0, ny0 = vx0;
-              var push = (o.r + L().lineWidth * sc * num(L().detourClear)) * o.side;
+              var push = (o.r + num(L().lineWidth) * num(L().detourClear)) * o.side;
               var turn = { x: o.x + nx0 * push, y: o.y + ny0 * push };
               pts.push(turn);
               cur = turn;
