@@ -226,7 +226,7 @@ curl -s 'http://localhost:8888/mtr/api/map/stations-and-routes?dimension=0' | he
 
 | 文件 | 作用 | 能不能改 |
 | --- | --- | --- |
-| `network.json` | 归一化后的线网（站、边、样式、画布） | 只由 `import-rmp` 写，手改会被下次导入覆盖 |
+| `network.json` | 归一化后的线网（`nodes` 全部节点 / `stations` 车站 / `edges` 带路径类型与参数 / 画布） | 只由 `import-rmp` 写，手改会被下次导入覆盖 |
 | `index.json` | 当前用的是哪一份线网、导入时间、站数线数 | 同上 |
 | `bindings.json` | 线路图车站 ↔ 游戏车站的绑定 | 可手改，结构见 [`docs/RMP_IMPORT_DESIGN.md`](../../docs/RMP_IMPORT_DESIGN.md) 第 5 节；`/caihongtransit doctor` 会校验 |
 | `render.js` | 渲染器本体：站标、线路、标签、交互 | **可以整份替换**。首启从 jar 释放，之后不覆盖；改坏了删掉重启即可恢复 |
@@ -262,6 +262,16 @@ window.CaihongRmp = {
   families, pickName, sameName
 };
 ```
+
+### 渲染范围与手势
+
+- 渲染器画的是**整张 RMP**：车站、虚拟节点（只当折线拐点，本身不可见）、文本、线名号牌、填充块、图片、图例。
+- 线段按每条边自己的类型走：`diagonal`（两点直连 + 端点法向偏移）、`perpendicular`（L 形，`startFrom` 决定先横还是先竖，
+  拐角按 `roundCornerFactor` 倒圆角）、`simple` / `move` / `fluid` / `shinkansen`（有 `controlPoints` 就画贝塞尔，否则直连）。
+  因此「两个站之间看着没连线」通常不是渲染器漏了，而是它们本来就不直连、中间隔着虚拟节点。
+- 缩放：`+` / `−` / 适应窗口，滚轮、触控板、**双指捏合**都支持；单指拖拽平移。
+  iOS / iPadOS 上另外拦掉了 Safari 的页面级捏合与双击放大，手势只作用在画布内。
+- 深浅色、选中态、字号、线条粗细全部读页面 CSS 变量，想改配色改变量即可。
 
 样式的两条口子都在页面里，不用改 `render.js`：
 

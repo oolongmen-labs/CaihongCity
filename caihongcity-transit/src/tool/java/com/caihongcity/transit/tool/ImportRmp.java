@@ -75,6 +75,8 @@ public final class ImportRmp {
         final Set<String> stationKeys = new LinkedHashSet<>();
         final Map<String, Integer> unsupportedTypes = new LinkedHashMap<>();
         final Map<String, Integer> skippedNodeTypes = new LinkedHashMap<>();
+        // 全部节点（车站 + 装饰 + 虚拟点 + 文本）：渲染器要照着 RMP 原样画，不能只画车站
+        final List<Object> allNodes = new ArrayList<>();
         int unknownPathTypes = 0;
 
         double minX = Double.MAX_VALUE;
@@ -109,14 +111,29 @@ public final class ImportRmp {
             }
             final Map<String, Object> style = Json.map(attributes, type);
             final List<String> names = style == null ? null : Json.stringList(style, "names");
+            final String key = Json.string(node, "key", null);
+
+            final Map<String, Object> nodeEntry = new LinkedHashMap<>();
+            nodeEntry.put("key", key != null ? key : "auto-" + allNodes.size());
+            nodeEntry.put("x", x);
+            nodeEntry.put("y", y);
+            nodeEntry.put("type", type);
+            nodeEntry.put("visible", Json.bool(attributes, "visible", true));
+            nodeEntry.put("zIndex", Json.number(attributes, "zIndex", 0));
+            nodeEntry.put("style", style == null ? new LinkedHashMap<>() : style);
+            if (names != null && !names.isEmpty()) {
+                nodeEntry.put("names", names);
+            }
+
             if (names == null || names.isEmpty() || isDecorationType(type)) {
-                // 装饰节点（线名标签、附体号牌、文本、图片、填充块）也可能带 names，
-                // 但它们不是车站 —— 只靠 names 判断会把这些算进站点数
+                // 装饰节点（线名号牌、虚拟点、文本、图片、填充块）不是车站，但**必须画出来**：
+                // 图例、线名、方向标注全靠这些，而且虚拟点还可能是折线的拐点（画不出来区间就断了）
                 skippedNodeTypes.merge(type, 1, Integer::sum);
+                nodeEntry.put("station", false);
+                allNodes.add(nodeEntry);
                 continue;
             }
 
-            final String key = Json.string(node, "key", null);
             final String stationKey = key != null ? key : "auto-" + stations.size();
             stationKeys.add(stationKey);
 
@@ -132,6 +149,10 @@ public final class ImportRmp {
             station.put("names", names);
             station.put("style", style);
             stations.add(station);
+
+            nodeEntry.put("key", stationKey);
+            nodeEntry.put("station", true);
+            allNodes.add(nodeEntry);
         }
 
         for (Object raw : edges) {
@@ -174,6 +195,12 @@ public final class ImportRmp {
                 line.put("textColor", lineColor.text());
             }
             line.put("geometry", attributes);
+            line.put("type", pathType);
+            final Map<String, Object> params = Json.map(attributes, pathType);
+            line.put("params", params == null ? new LinkedHashMap<>() : params);
+            line.put("visible", Json.bool(attributes, "visible", true));
+            line.put("zIndex", Json.number(attributes, "zIndex", 0));
+            line.put("parallelIndex", Json.number(attributes, "parallelIndex", -1));
             lines.add(line);
         }
 
@@ -220,6 +247,11 @@ public final class ImportRmp {
                 continue;
             }
             station.put("legend", true);
+            for (Object nodeItem : allNodes) {
+                if (nodeItem instanceof Map<?, ?> nm && stationKey.equals(nm.get("key"))) {
+                    ((Map<String, Object>) nm).put("legend", true);
+                }
+            }
             final List<String> names = Json.stringList(station, "names");
             legendNames.add(names == null || names.isEmpty() ? stationKey : names.get(0));
         }
@@ -285,6 +317,7 @@ public final class ImportRmp {
         sourceInfo.put("bytes", Io.size(filePath));
         network.put("source", sourceInfo);
         network.put("bounds", bounds);
+        network.put("nodes", allNodes);
         network.put("stations", stations);
         network.put("edges", lines);
         final Map<String, Object> stats = new LinkedHashMap<>();

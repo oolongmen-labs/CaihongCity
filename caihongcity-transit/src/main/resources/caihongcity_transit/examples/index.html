@@ -18,7 +18,7 @@
   --halo:#0a0e14;
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
+html,body{overscroll-behavior:none;height:100%;margin:0}
 body{
   background:var(--bg);color:var(--text);
   font:14px/1.5 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
@@ -189,7 +189,8 @@ svg#map.panning{cursor:grabbing}
 /* ---------- 标准线路图（RMP）视图 ---------- */
 #rmpStage{position:absolute;inset:0;display:none;background:var(--stage)}
 #rmpStage.on{display:block}
-#rmpStage svg{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#map,#rmpStage svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#rmpStage svg{width:100%;height:100%;display:block;cursor:grab}
 #rmpStage svg:active{cursor:grabbing}
 .rmp-legend{position:absolute;left:14px;bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
   font-size:11.5px;color:var(--muted);z-index:10;pointer-events:none}
@@ -1335,7 +1336,7 @@ svg#map.panning{cursor:grabbing}
     var svg = $('map');
     var pointers = new Map();
     var dragging = false, moved = false, lastX = 0, lastY = 0;
-    var pinchStart = 0, pinchK = 1;
+    var pinchStart = 0, pinchK = 1, pinchMid = null, pinched = false;
 
     svg.addEventListener('pointerdown', function (e) {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1347,6 +1348,10 @@ svg#map.panning{cursor:grabbing}
         var pts = Array.from(pointers.values());
         pinchStart = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         pinchK = S.k;
+        pinched = true;
+        dragging = false;               // 双指时不再算拖动，避免松手误触发点击
+        var r0 = svg.getBoundingClientRect();
+        pinchMid = { x: (pts[0].x + pts[1].x) / 2 - r0.left, y: (pts[0].y + pts[1].y) / 2 - r0.top };
       }
       try { svg.setPointerCapture(e.pointerId); } catch (err) {}
     });
@@ -1361,8 +1366,12 @@ svg#map.panning{cursor:grabbing}
         var mx = (pts[0].x + pts[1].x) / 2 - rect.left;
         var my = (pts[0].y + pts[1].y) / 2 - rect.top;
         var nk = Math.max(0.02, Math.min(8, pinchK * dist / pinchStart));
-        S.tx = mx - (mx - S.tx) * (nk / S.k);
-        S.ty = my - (my - S.ty) * (nk / S.k);
+        var ratio = nk / S.k;
+        S.tx = mx - (mx - S.tx) * ratio;
+        S.ty = my - (my - S.ty) * ratio;
+        // 两指整体移动 → 跟着平移（iPad 上常见「一边捏一边挪」）
+        if (pinchMid) { S.tx += mx - pinchMid.x; S.ty += my - pinchMid.y; }
+        pinchMid = { x: mx, y: my };
         S.k = nk;
         apply(true);
         return;
@@ -1377,8 +1386,12 @@ svg#map.panning{cursor:grabbing}
       pointers.delete(e.pointerId);
       if (pointers.size === 0) {
         svg.classList.remove('panning');
-        if (dragging && !moved) pick(e.clientX, e.clientY);
-        dragging = false; pinchStart = 0;
+        if (dragging && !moved && !pinched) pick(e.clientX, e.clientY);
+        dragging = false; pinchStart = 0; pinchMid = null; pinched = false;
+      } else if (pointers.size === 1) {
+        // 从双指回到单指：重新校准拖动基准，避免跳一下
+        var rest = Array.from(pointers.values())[0];
+        lastX = rest.x; lastY = rest.y; dragging = true; moved = true;
       }
     }
     svg.addEventListener('pointerup', endPointer);
@@ -1395,6 +1408,10 @@ svg#map.panning{cursor:grabbing}
       S.k = nk; apply(true);
     }, { passive: false });
 
+    svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+      svg.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+    });
     svg.addEventListener('dblclick', function (e) {
       var rect = svg.getBoundingClientRect();
       var mx = e.clientX - rect.left, my = e.clientY - rect.top;

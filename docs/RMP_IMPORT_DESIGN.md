@@ -385,9 +385,11 @@ java -jar tools/caihongcity-transit-tool-<ver>.jar --game-dir /srv/mc import-rmp
 
 ### 11.2 关于「7 种路径」
 
-真实作品（彩虹市 20261127）里 140 条边全部是 `diagonal` / `perpendicular`，且 108 条站间边**全部轴对齐**
-（纯水平 51、纯垂直 53，站距中位 75）。因此当前实现按「两端点 LaTeX 直连」绘制，对这种图是像素级正确；
-`simple` / `move` / `shinkansen` / `fluid` 等曲线段要等出现真实样本再补贝塞尔，不影响已导入作品。
+真实作品（彩虹市 20261127）里 140 条边只有 `diagonal`（136）与 `perpendicular`（4）两种。
+早期实现把边一律拉成两端直连，这在**两端都是车站**时像素级正确，但只要中间隔了虚拟节点就会出错
+（见 §11.6）。现在按类型绘制：`diagonal` 直连并应用 `offsetFrom/offsetTo` 法向偏移；
+`perpendicular` 走 L 形并可倒圆角；`simple` / `move` / `fluid` / `shinkansen` 有 `controlPoints` 时补贝塞尔，
+否则退化为直线。真实数据里暂未出现曲线段，代码路径已就绪。
 
 ### 11.3 真实作品实测（2026-12-04）
 
@@ -401,7 +403,7 @@ java -jar tools/caihongcity-transit-tool-<ver>.jar --game-dir /srv/mc import-rmp
 
 - T3a 绑定工作台 UI（现在只有 `doctor` 校验与手改 `bindings.json`）
 - 自动线网图视图里对已绑定站的「线路图站名」小字（当前只有标准视图反查游戏名）
-- 曲线路径、`rotate` 标签、双列站名（真实数据暂未出现）
+- 双列站名（真实数据暂未出现）
 
 
 ### 11.5 图例元素（2026-12-04 追加）
@@ -420,3 +422,35 @@ RMP 作品常在画布角落画图例（样例站标 + 文字），这些节点�
 - 不进入 `stats.stations` / `unbound` / `bound`，单独计数 `stats.legend`，左下图例显示「N 图例」；
 - 不参与绑定：`binding(key)` 对图例恒返回 `null`，即使 `bindings.json` 里误留了记录也被忽略（`doctor` 会警告）；
 - **参与画布计算**：图例是作品的一部分，bounds 含图例，避免被裁到可视区外。
+
+### 11.6 全元素渲染与「星辰—南星区间消失」（2026-12-05）
+
+**现象**：标准线路图上星辰（`stn_0G-Sm00KvW`，-50,835）与南星（`stn_0uNWgWcWhz`，0,925）之间没有线。
+
+**根因**：两者之间**没有直连边**。真实路径是 `星辰 → misc_node_LQOVjH44MR（虚拟节点，-25,880）→ 南星`，
+两条 `single-color #c8f030` 的 `diagonal` 边。旧渲染器 `paint()` 里有一句
+`if (!byKey[e.from] || !byKey[e.to]) return;`，`byKey` 只装了车站，于是所有端点带虚拟节点的边被整段丢弃，
+折线的两半都消失 —— 看起来就像「区间没了」。同类问题会命中全部 30 个虚拟节点附近的边。
+
+**改法**（两处）：
+
+1. `ImportRmp` 不再只导出车站：`network.json` 新增 `nodes`（全部 174 个节点，字段 `key/x/y/type/visible/zIndex/style[/names/station/legend]`），
+   `edges` 增加 `type`（`diagonal` / `perpendicular` / …）、`params`（该类型的几何参数）、`visible`、`zIndex`、`parallelIndex`；
+   `stations` 保持原样（车站语义不变，绑定与站数统计仍只看它）。图例标记同时写进 `nodes`。
+2. `render.js` 重写 `paint()`：先画线（端点查 `nodes`，按类型生成 `d`），再画装饰节点
+   （`text` → `<text>` 含 `fontSize/textAnchor/dominantBaseline/rotate/bold`；`*-badge` → 胶囊号牌；
+   `fill` / `image` 按宽高画），最后画车站与标签。虚拟节点只当几何拐点，不画图形。
+
+**顺带修的两个坐标问题**：
+
+- 缩放锚点：`translate(tx,ty) scale(k)` 下屏幕坐标 `s = tx + k·c`，锚点必须换回内容坐标再求 `tx/ty`，
+  旧代码把 viewBox 坐标当内容坐标用，缩放会漂移；`focusKey` 同理（现在 `tx = 中心 - k·x`）。
+- 图例去重：图例样例的站名文字由 RMP 自己的 `text` 节点提供，渲染器不再补一遍，避免与「34号线（丽湾快线）」重叠。
+
+**手势**：两种视图都用 Pointer Events 做单指平移 + 双指捏合（锚点取两指中点，同时支持捏合时平移），
+滚轮/触控板按锚点缩放；`touch-action:none` 覆盖到 `#map` 与 `#rmpStage svg`，并拦掉 Safari 的
+`gesturestart/gesturechange/gestureend` 与双击放大。捏合结束后不会误触发站点面板（`pinched` 标记）。
+
+**实测**（2026-12-05）：`nodes 174 / stations 116 / edges 140`，140 条边全部进 DOM，
+星辰—南星经虚拟节点的两段都在（`M-50,835L-25,880` 与 `M-25,880L0,925`）；104 站 / 140 线 / 69 已绑定 / 35 未绑定 /
+1 降级 / 12 图例；`focusKey` 居中正确；双指捏合 1.6×、滚轮缩放、单指拖拽均正常，捏合后不弹抽屉。
