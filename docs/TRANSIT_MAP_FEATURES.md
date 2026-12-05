@@ -132,7 +132,7 @@
 | 数据装载 | 读 `{code,currentTime,text,version,data}` 信封，校验 `code`；坐标只取 `routes[].stations[].x/z` | `curl -s 'localhost:8888/mtr/api/map/stations-and-routes?dimension=0' \| head -c 160` |
 | 维度切换 | 下拉来自 `data.dimensions`，切换即带 `?dimension=N` 重拉；空维度显示空态文案 | `curl -s 'localhost:8888/mtr/api/map/stations-and-routes?dimension=1'` |
 | 线条渲染 | SVG 分层 `fare → lines(type) → interchange → station → label → selection`；Catmull-Rom 平滑；线宽/字号按 `1/k` 补偿 | 页面识图 |
-| 种类开关 + 线型 | 每类一行：开关（显示/隐藏）+ 5 种线型下拉；`visibility_<type>` 仍与官方一致，扩展样式另存 `linestyle_<type>`；另有「保留已隐藏种类的车站」 | 关掉某一类看线是否消失、车站是否淡显，刷新后保持 |
+| 种类开关 + 线型 | 每类一行：开关（显示/隐藏）+ 5 种线型下拉；`visibility_<type>` 仍与官方一致，扩展样式另存 `linestyle_<type>` | 关掉某一类看线是否消失、只属于它的车站是否也不再画，刷新后保持 |
 | 换乘样式 | `interchange_style`；换乘站=该站被 ≥2 条**可见**线路经过；`DOTTED` 虚线环 / `HOLLOW` 空心环 | 切到空心看环 |
 | 深浅色 | `dark_theme`，`<html data-theme>` + CSS 变量，SVG 用 `var(--text/--stage/--halo)` | 切换后刷新仍保持 |
 | 票价区 | `zone1/2/3` 半透明圆盘叠加；本存档全 0 时提示"未设置票价区" | 需有 zone 数据的存档才能看到 |
@@ -143,6 +143,7 @@
 | 经过线路页签 | 每条线路逐站序列 + 当前站高亮 + 行程/停站时间（`durations` 为空时给出说明） | `stations-and-routes` 里的 `durations/dwellTime` |
 | 线路面板 | 编号/类型/环线/车辆段/站数、`定位到线路`、`显示行程时间`、`显示停站时间`、逐站表（点站名跳站点面板） | 搜索"3号线"→点结果 |
 | 命中优化 | 站点可见圆 4.9px，另加 12px 透明热区；命中用 `elementFromPoint`（避开 pointer capture 导致 `e.target` 变 svg 的坑） | 任意缩放级别点站 |
+| 车站绑定 | 标准线路图节点 ⇄ 游戏车站双射；站点抽屉可改绑/解绑，按站名重建，导出 bindings.json；工具侧 `bind set/unset/dedupe` | `caihong-transit bind list`；页面里选中一站看「绑定车站」是否唯一 |
 | 玩家层 | 3 s 轮询 `clients`，紫色圆点 + 名字块（圆点下方），在乘时按 `routeStationId1/2` 描半透明加粗区段；点圆点开详情，可定位 / 跟随 / 复制坐标；菜单有「显示玩家」与「玩家列表（N）」，搜索可搜玩家名 | `curl -s "localhost:8888/mtr/api/map/clients?dimension=0"`，进服一个号看页面上是否出现圆点并随走动更新 |
 
 ### 尚未实现（下一批）

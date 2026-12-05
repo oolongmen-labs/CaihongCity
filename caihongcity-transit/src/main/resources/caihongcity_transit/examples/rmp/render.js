@@ -853,6 +853,14 @@
       },
       scheme: scheme,
       stats: function () { return state.stats; },
+      // 覆盖绑定表并重画（页面内的绑定编辑器用；下载的 bindings.json 与这里的结构一致）
+      setBindings: function (map) {
+        state.bindings = map || {};
+        indexBindings();
+        if (state.network) build();
+        return state.stats;
+      },
+      stations: function () { return ((state.network && state.network.stations) || []); },
       binding: function (key) {
         if (state.legendKeys[key]) return null;
         return state.boundByKey[key] || null;

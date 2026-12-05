@@ -376,8 +376,30 @@ M.keepStationsOfHidden(true);         // 隐藏某类后，只被它经过的车
   实际样式另存 `linestyle_<type>`；所以官方线路图打开同一个存档不会因为不认识的键而把线路隐藏。
 - `priority.json` 可以预置：`"typeStyles": { "train_normal": "DOTTED", "airplane_normal": "DOUBLE" }`（优先级高于 `linestyle_<type>`）。
 - 同一条走廊上同色的多股线合并时，按「样式权重」取最显眼的一条（实线 / 双线 > 空心 > 虚线 / 点线）。
-- 「保留已隐藏种类的车站」默认关闭：关掉时，某类一旦隐藏，只被它经过的车站也不再画（旧行为）；
-  打开后这些站会以淡显空心圈保留在图上，但不参与命中、也不出站名。
+- 车站只随可见线路出现：某站的线路全部不可见（种类被隐藏，或班次在铁路仪表板里设为「在线路图中隐藏」）时，该站整个不画。
+
+### 车站绑定：标准线路图 ⇄ 游戏线网（一对一）
+
+`map/rmp/bindings.json` 是唯一权威：`stations` 里每条是「线路图节点 key → 游戏车站 id」。
+绑定是**双射**：一个节点只能绑一个车站，一个车站也只能被一个节点绑。
+
+```js
+M.bindings();                 // { stn_xxx: { mtr, name, source } }
+M.bindingOfMtr(mtrId);        // → { rmpKey, name } | null
+M.bindingOfRmp(rmpKey);       // → { mtr, name } | null
+M.bindStation(mtrId, rmpKey, name);   // 绑定；自动解除两侧旧绑定
+M.unbindStation(mtrIdOrRmpKey);
+M.bindingConflicts();         // 文件里多对一时被丢弃的条目（按 key 序保留第一个）
+M.autoBindByName(true);       // 按站名重建（同名多站跳过；一条都对不上时不动现有绑定）
+M.resetBindings();            // 丢掉本地改动，回到文件内容
+M.exportBindings();           // 可直接覆盖 map/rmp/bindings.json 的对象
+```
+
+- 页面上的改动存在 `localStorage.rmp_station_bindings_v1`（`{ stations, removed }`），
+  和文件合并时 `removed` 当作墓碑，避免「删掉的绑定被文件盖回来」。
+- 导出后让服务器所有者把内容写回 `map/rmp/bindings.json` 即可长期生效；也可以直接用工具：
+  `caihong-transit bind set <rmpKey> <mtrId> [名字]` / `bind unset <rmpKey|mtrId>` / `bind dedupe`。
+- 站点抽屉里两边站名对不上时会标「名称不一致」——绑错节点基本一眼就能看出来。
 
 ### 在线玩家（`clients`）
 

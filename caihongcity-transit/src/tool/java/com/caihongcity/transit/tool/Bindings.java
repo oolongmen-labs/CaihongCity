@@ -27,6 +27,9 @@ public final class Bindings {
 
     private final Map<String, Entry> entries = new TreeMap<>();
 
+    /** 反向索引：游戏车站 id → 线路图节点 key。绑定是双射，两边各自唯一。 */
+    private final Map<String, String> byMtrId = new TreeMap<>();
+
     public static Bindings empty() {
         return new Bindings();
     }
@@ -47,7 +50,7 @@ public final class Bindings {
             }
             @SuppressWarnings("unchecked")
             final Map<String, Object> value = (Map<String, Object>) raw;
-            bindings.put(new Entry(
+            bindings.putRaw(new Entry(
                     item.getKey(),
                     Json.string(value, "mtr", ""),
                     Json.string(value, "name", ""),
@@ -55,11 +58,52 @@ public final class Bindings {
                     Json.bool(value, "locked", false),
                     Json.string(value, "updatedAt", "")));
         }
+        bindings.reindex();
         return bindings;
     }
 
-    public void put(Entry entry) {
+    /**
+     * 写一条绑定。绑定是<b>一对一</b>的：同一个游戏车站已经被别的节点绑走时，
+     * 先把旧的解掉（同一个节点改绑也走这里）。
+     */
+    /** 读盘时原样放入（不去重），多对一的老数据留给 {@link #validate} 报错、{@link #dedupeByMtr()} 修。 */
+    private void putRaw(Entry entry) {
         entries.put(entry.rmpKey(), entry);
+    }
+
+    public void put(Entry entry) {
+        final String previous = byMtrId.get(entry.mtrId());
+        if (previous != null && !previous.equals(entry.rmpKey())) {
+            entries.remove(previous);
+        }
+        final Entry old = entries.get(entry.rmpKey());
+        if (old != null && old.mtrId() != null && !old.mtrId().equals(entry.mtrId())) {
+            byMtrId.remove(old.mtrId());
+        }
+        entries.put(entry.rmpKey(), entry);
+        if (entry.mtrId() != null && !entry.mtrId().isBlank()) {
+            byMtrId.put(entry.mtrId(), entry.rmpKey());
+        }
+    }
+
+    /** 解绑一个线路图节点。 */
+    public Entry remove(String rmpKey) {
+        final Entry old = entries.remove(rmpKey);
+        if (old != null && old.mtrId() != null) {
+            byMtrId.remove(old.mtrId());
+        }
+        return old;
+    }
+
+    /** 反向查：这个游戏车站绑到了哪个线路图节点。 */
+    public String rmpOf(String mtrId) {
+        return mtrId == null ? null : byMtrId.get(mtrId);
+    }
+
+    /** 按游戏车站解绑。 */
+    public Entry removeByMtr(String mtrId) {
+        final String key = rmpOf(mtrId);
+        return key == null ? null : remove(key);
     }
 
     public Entry get(String rmpKey) {
@@ -76,6 +120,44 @@ public final class Bindings {
 
     public boolean isEmpty() {
         return entries.isEmpty();
+    }
+
+    /** 重建反向索引（文件里可能有多对一的老数据，按 key 顺序保留第一个）。 */
+    private void reindex() {
+        byMtrId.clear();
+        for (Map.Entry<String, Entry> item : entries.entrySet()) {
+            final Entry entry = item.getValue();
+            if (entry.mtrId() == null || entry.mtrId().isBlank()) {
+                continue;
+            }
+            final String kept = byMtrId.get(entry.mtrId());
+            if (kept != null) {
+                continue;
+            }
+            byMtrId.put(entry.mtrId(), entry.rmpKey());
+        }
+    }
+
+    /** 修掉多对一：同一游戏车站只保留 key 序最前的一条，返回被解绑的节点。 */
+    public List<String> dedupeByMtr() {
+        final Map<String, String> seen = new TreeMap<>();
+        final List<String> dropped = new ArrayList<>();
+        final List<String> keys = new ArrayList<>(entries.keySet());
+        for (String key : keys) {
+            final Entry entry = entries.get(key);
+            if (entry == null || entry.mtrId() == null || entry.mtrId().isBlank()) {
+                continue;
+            }
+            final String kept = seen.get(entry.mtrId());
+            if (kept != null) {
+                entries.remove(key);
+                dropped.add(key);
+                continue;
+            }
+            seen.put(entry.mtrId(), key);
+        }
+        reindex();
+        return dropped;
     }
 
     public void save(Path file) {
@@ -120,7 +202,7 @@ public final class Bindings {
         }
         for (Map.Entry<String, List<String>> item : byMtrId.entrySet()) {
             if (item.getValue().size() > 1) {
-                issues.add(new Issue("warn", "many-to-one",
+                issues.add(new Issue("error", "many-to-one",
                         "多对一：车站 " + item.getKey() + " 同时被 " + item.getValue().size()
                                 + " 个线路图节点绑定（" + String.join(", ", item.getValue()) + "）"));
             }

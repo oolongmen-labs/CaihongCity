@@ -81,6 +81,10 @@ public final class ToolCli {
             case "import-rmp" -> {
                 return new ImportRmp(paths).run(positional.size() > 1 ? positional.get(1) : null, id, force, out);
             }
+            case "bind" -> {
+                final String[] rest = positional.subList(1, positional.size()).toArray(new String[0]);
+                return new BindCli(paths).run(rest, out);
+            }
             case "legend" -> {
                 final String[] rest = positional.subList(1, positional.size()).toArray(new String[0]);
                 return new Legend(paths).run(rest, out);
@@ -137,6 +141,8 @@ public final class ToolCli {
         out.println("  import-page <html> [--force]   安装自定义首页（覆盖前自动备份）");
         out.println("  import-rmp <json> [--id 名字] [--force]");
         out.println("                                 导入 RMP 存档为 map/rmp/network.json");
+        out.println("  bind list | set <rmpKey> <mtrId> [名字] | unset <rmpKey|mtrId> | dedupe [--dry]");
+        out.println("                                 维护线路图车站 ⇄ 游戏车站的一对一绑定");
         out.println("  legend list | add <id…> | remove <id…> | clear");
         out.println("                                 管理图例元素（不绑定、不可点）");
         out.println("  legend rect <x1> <y1> <x2> <y2> 按矩形批量框选为图例（RMP 画布坐标）");
