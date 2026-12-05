@@ -57,7 +57,11 @@
     "labelFont": 11.6,
     "labelGap": 5.4,
     "leaderMin": 1.9,
-    "arrowScale": 1
+    "arrowScale": 1,
+    "arrowStart": 26,
+    "arrowGap": 88,
+    "arrowMax": 24,
+    "detourClear": 2.6
   },
   "labelOverlap": 0.06
 }

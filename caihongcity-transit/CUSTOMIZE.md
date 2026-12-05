@@ -271,14 +271,22 @@ window.CaihongRmp = {
   下行那一段会**单独画一条不经过 C 的线段**；如果这条直线刚好会压到 C 的站标上，
   所有线路几何都会先**吸附到站心**（`stations` 列表坐标）——存档里同一站不同方向可能存了各自站台坐标，不吸附的话反向线段会跟站标错开。
 
-  程序会把这一段用**折线绕过去**：转折点就设在那个站的旁边（站心沿当前行进方向的法向、外推 `半径 + 1.8×线宽`），
+  程序会把这一段用**折线绕过去**：转折点就设在那个站的旁边（站心沿当前行进方向的法向、外推 `半径 + detourClear×线宽`，`detourClear` 默认 2.6），
   从行进方向一端开始扫，每遇到一个「本线不停靠」的站就加一个转折点，直到画完这个区间。
   判定按屏幕像素做，所以缩得很小时会绕、放大到看得清的时候自动恢复直线。不属于这条线的站不参与判定（压到也不管）。
 - 某段只有单向走法（单向区间），或整条线只有一个方向的记录（单向线路），这一段就会带**方向箭头**。
 - 箭头是「挖空」的 V 形（chevron）：用画布底色在线上抠出箭头，**横向宽度 = 线宽**（不会盖到并排邻居），长度 1.7 倍线宽；
-  位置按**实际折线**累计长度取 32%（绕行后也贴着线走），方向取该处的真实行进方向；
-  所以并排区间不会被箭头压到；位置在出站后约 32% 处，避开站标和两向共线的并拢段。
-- 大小可调：`layout.arrowScale`（默认 1，0 = 不画），`CaihongMap.layout.set({ arrowScale: 1.4 })`。
+  方向取该处的真实行进方向，位置按**实际折线**累计长度算（绕行后也贴着线走）。
+- **一个区间会按固定间隔重复画箭头**，四个参数都在 `priority.json` 的 `layout` 里：
+  | 键 | 默认 | 含义 |
+  | --- | --- | --- |
+  | `arrowScale` | 1 | 箭头大小（0 = 完全不画） |
+  | `arrowStart` | 26 | 第一个箭头距区间端点的距离（屏幕 px） |
+  | `arrowGap` | 88 | 相邻箭头的间隔（屏幕 px）；设 0 就退回「整段只画一个」 |
+  | `arrowMax` | 24 | 单个区间最多几个箭头，防止超长区间刷屏 |
+  | `detourClear` | 2.6 | 绕站折线离站心的距离（倍数线宽） |
+
+  改法：`CaihongMap.layout.set({ arrowGap: 120, arrowMax: 8 })`，或直接写 `priority.json`。
 
 ### 线路预览模式
 
@@ -292,6 +300,10 @@ window.CaihongRmp = {
 - 退出：`Esc`、点提示条上的 ✕、关闭右侧抽屉、或直接点任意车站。
 - 脚本接口：`CaihongMap.preview(groupKey)`、`CaihongMap.exitPreview()`、`CaihongMap.isPreview()`；
   `groupKey` 就是 `CaihongMap.lines()` 里每项的 `key`（同一线路两个方向共用一个 key）。
+- 方向相关接口（自定义面板 / 下拉用）：
+  - `CaihongMap.directions(key)` → `[{ id, dir, from, to, stations }]`，`dir` 是 `上行` / `下行` / `''`；
+  - `CaihongMap.setDirection(routeId)` → 切换站表方向，地图上的整线高亮保持不变；
+  - `CaihongMap.openRoute(id, dirId)` → 打开线路面板并按指定方向列站。
 
 ### 同一条线的上下行怎么算（重要）
 
@@ -377,7 +389,8 @@ MTR 里一条双向线路在 `stations-and-routes` 接口里是**两条记录**�
   "layout": {                    // 版式（线宽 / 站径 / 字号 …）
     "lineWidth": 5.4, "hollowCore": 0.55, "parallelGap": 1.06,
     "stationR": 4.9, "stationStep": 1.55,
-    "labelFont": 11.6, "labelGap": 5.4, "leaderMin": 1.9, "arrowScale": 1
+    "labelFont": 11.6, "labelGap": 5.4, "leaderMin": 1.9,
+    "arrowScale": 1, "arrowStart": 26, "arrowGap": 88, "arrowMax": 24, "detourClear": 2.6
   }
 }
 ```

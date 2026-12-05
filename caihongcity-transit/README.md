@@ -168,6 +168,14 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-05（第十轮）：**单向区间箭头按间隔重复 + 相关能力全部开放为接口**：
+  - 箭头不再每个区间只画一个：沿折线按 `arrowStart` 起点、`arrowGap` 间隔依次布置，`arrowMax` 封顶，位置仍按折线弧长与真实行进方向算。
+  - `layout` 新增 `arrowStart / arrowGap / arrowMax / detourClear` 四个键（`priority.json` 与 `CaihongMap.layout.set` 都能改）；
+    绕站折线的外推距离改由 `detourClear`（默认 2.6 倍线宽）控制。
+  - 新增接口：`CaihongMap.directions(key)`（方向列表：`{id, dir, from, to, stations}`）、
+    `CaihongMap.setDirection(routeId)`（切站表方向，地图仍整线高亮）、`openRoute(id, dirId)` 支持指定方向；
+    方向名改为读线路名的备注段（`上行` / `下行`）。
+  - 修掉一处语法性隐患：箭头块的折点函数与配置读取重写，`layout` 缺键时自动落回默认值（老 `priority.json` 不会画不出箭头）。
 - 2026-12-05（第九轮）：**反向线段吸附站心 + 箭头指向/位置修正 + 线路预览改成整线高亮**：
   - 反向线段接不到站标：MTR 里同一条线两个方向存的是**各自站台的坐标**（30路 下行把银山公园西记在 `-1135,1731`，上行记在 `-1133,1743`），
     现在所有线路几何统一吸附到 `stations` 列表里的**站心**（新增 `stPos()`），画出来的每一段都落在站标上。
