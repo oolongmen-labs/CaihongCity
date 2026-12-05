@@ -1266,7 +1266,9 @@ svg#map.panning{cursor:grabbing}
         best = order[0].c;
       }
 
-      placed.push({ x: best.x - 1.5 * sc, y: best.y - 1.5 * sc, w: bw + 3 * sc, h: hAll + 3 * sc });
+      // 占位框比字自身略大一圈：避免两条站名「贴在一起」看着像一串字
+      var padX = 1.5 * sc + fs * 0.22, padY = 1.5 * sc + hAll * 0.14;
+      placed.push({ x: best.x - padX, y: best.y - padY, w: bw + padX * 2, h: hAll + padY * 2 });
 
       // 字离站标明显远时补一条引线（很短，只是把「悬浮」感收回来）
       var ex = Math.max(best.x, Math.min(it.x, best.x + bw));
