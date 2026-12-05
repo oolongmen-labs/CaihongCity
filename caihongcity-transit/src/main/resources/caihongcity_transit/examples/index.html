@@ -694,7 +694,8 @@ svg#map.panning{cursor:grabbing}
     stationStep: 1.55,   // 每多一条线增加的半径（最多 4 档）
     labelFont: 11.6,     // 站名字号
     labelGap: 5.4,       // 站标到站名的间距
-    leaderMin: 1.9       // 超过「站半径 + 该倍数 × 间距」才画引线
+    leaderMin: 1.9,      // 超过「站半径 + 该倍数 × 间距」才画引线
+    arrowScale: 1        // 单向区间/单向线路的方向箭头大小（0 = 不画）
   };
   function L() {
     if (!S.layout) S.layout = JSON.parse(JSON.stringify(LAYOUT_DEFAULTS));
@@ -1030,14 +1031,17 @@ svg#map.panning{cursor:grabbing}
           // 否则并排线在拐角处会左右翻面，出现「错位条纹」
           var flip = (A.x > B.x) || (A.x === B.x && A.y > B.y);
           var P = flip ? B : A, Q = flip ? A : B;
-          g = { a: { x: P.x, y: P.y }, b: { x: Q.x, y: Q.y }, colors: new Map() };
+          g = { a: { x: P.x, y: P.y }, b: { x: Q.x, y: Q.y }, ends: { a: P.id, b: Q.id }, colors: new Map() };
           groups.set(key, g);
         }
         var color = hex(r.color);
         var cv = g.colors.get(color);
-        if (!cv) { cv = { color: color, vis: v, routes: [] }; g.colors.set(color, cv); }
+        if (!cv) { cv = { color: color, vis: v, routes: [], dirs: new Map() }; g.colors.set(color, cv); }
         else if ((VIS_RANK[v] || 0) > (VIS_RANK[cv.vis] || 0)) cv.vis = v;
         if (cv.routes.indexOf(r.id) < 0) cv.routes.push(r.id);
+        // 记下「谁到谁」：同一对车站同色只有单向走法时，这段就是单向区间，要加箭头
+        var dk = A.id + '>' + B.id;
+        if (!cv.dirs.has(dk)) cv.dirs.set(dk, { fx: A.x, fy: A.y, tx: B.x, ty: B.y });
       }
     });
 
@@ -1056,7 +1060,38 @@ svg#map.panning{cursor:grabbing}
         var off = (i - (n - 1) / 2) * sp;
         var ax = g.a.x + nx * off, ay = g.a.y + ny * off;
         var bx = g.b.x + nx * off, by = g.b.y + ny * off;
-        var d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
+        var oneWay = cv.dirs.size === 1;
+
+        // 单向段如果直线正好穿过一座「它并不停靠」的车站，就把这一段微微拱开，
+        // 让「另一方向不经过该站」在图上真的看得出来，而不是压着站标穿过去。
+        var bulge = 0;
+        if (oneWay) {
+          var halfW = Math.max(stationRadius(1, sc), w * 0.6);
+          var bestD = Infinity, bestSide = 0;
+          S.pos.forEach(function (pp, pid) {
+            if (pid === g.ends.a || pid === g.ends.b) return;
+            var qx = num(pp.x), qy = num(pp.z);
+            var vx0 = g.b.x - g.a.x, vy0 = g.b.y - g.a.y;
+            var t0 = ((qx - g.a.x) * vx0 + (qy - g.a.y) * vy0) / (vx0 * vx0 + vy0 * vy0);
+            if (t0 <= 0.06 || t0 >= 0.94) return;
+            var projx = g.a.x + vx0 * t0, projy = g.a.y + vy0 * t0;
+            var dist = Math.hypot(qx - projx, qy - projy);
+            if (dist < halfW * 1.9 && dist < bestD) {
+              bestD = dist;
+              bestSide = ((qx - projx) * nx + (qy - projy) * ny) > 0 ? -1 : 1;
+            }
+          });
+          if (bestSide) bulge = bestSide * (halfW * 1.9 + w);
+        }
+        var d;
+        if (bulge) {
+          var cxp = (g.a.x + g.b.x) / 2 + nx * (off + bulge * 2);
+          var cyp = (g.a.y + g.b.y) / 2 + ny * (off + bulge * 2);
+          d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'Q' + cxp.toFixed(2) + ',' + cyp.toFixed(2) +
+            ' ' + bx.toFixed(2) + ',' + by.toFixed(2);
+        } else {
+          d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
+        }
         var rid = esc(cv.routes.join(','));
         var cls = 'line' + (n > 1 ? ' line-parallel' : '');
         if (cv.vis === 'HOLLOW') {
@@ -1072,6 +1107,31 @@ svg#map.panning{cursor:grabbing}
         } else {
           out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
             'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
+        }
+
+        // 单向区间 / 单向线路的方向箭头：三角箭头，横向宽度不超过线宽，不会盖到并排的邻居
+        var as = num(L().arrowScale);
+        if (as > 0 && cv.dirs.size === 1) {
+          var d0 = cv.dirs.values().next().value;
+          var vx = d0.tx - d0.fx, vy = d0.ty - d0.fy;
+          var vl = Math.hypot(vx, vy) || 1;
+          vx /= vl; vy /= vl;
+          var half = w * 0.46 * as;      // 箭头半宽（总宽 ≤ 线宽，不会盖到并排邻居）
+          var back = w * 1.35 * as;      // 尾长
+          var tipD = w * 1.95 * as;      // 尖端伸出（沿行进方向，不增加横向宽度）
+          // 放在出站后 32% 处：刚离开站标的干净位置，也避开两向共线的并拢段
+          var t = 0.32;
+          var axisX = g.b.x - g.a.x, axisY = g.b.y - g.a.y;
+          var along = (vx * axisX + vy * axisY) >= 0 ? t : 1 - t;   // 行进方向在 a→b 轴上是否同向
+          var mx = g.a.x + axisX * along + nx * off;
+          var my = g.a.y + axisY * along + ny * off;
+          var p1x = mx + vx * tipD, p1y = my + vy * tipD;
+          var p2x = mx - vx * back - vy * half, p2y = my - vy * back + vx * half;
+          var p3x = mx - vx * back + vy * half, p3y = my - vy * back - vx * half;
+          // 同色实心箭头压在线上等于看不见：改为「挖空」的箭头（填画布底色），横向宽度仍不超过线宽
+          out.push('<polygon class="arrow" data-route="' + rid + '" points="' +
+            p1x.toFixed(2) + ',' + p1y.toFixed(2) + ' ' + p2x.toFixed(2) + ',' + p2y.toFixed(2) + ' ' +
+            p3x.toFixed(2) + ',' + p3y.toFixed(2) + '" style="fill:var(--stage);pointer-events:none"/>');
         }
       });
     });

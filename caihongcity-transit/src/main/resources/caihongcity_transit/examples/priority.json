@@ -56,7 +56,8 @@
     "stationStep": 1.55,
     "labelFont": 11.6,
     "labelGap": 5.4,
-    "leaderMin": 1.9
+    "leaderMin": 1.9,
+    "arrowScale": 1
   },
   "labelOverlap": 0.06
 }
