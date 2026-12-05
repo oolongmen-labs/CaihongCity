@@ -171,6 +171,20 @@ svg#map.panning{cursor:grabbing}
   padding:8px 14px;border-radius:10px;font-size:12.5px;z-index:80;transition:.2s;pointer-events:none;
 }
 .toast.show{opacity:1;transform:translate(-50%,0)}
+  /* 密集处「此处 N 站」小弹层 */
+  .clusterpop{
+    position:fixed;z-index:60;display:none;min-width:132px;max-width:240px;
+    padding:6px;border-radius:12px;background:var(--panel,#fff);
+    border:1px solid var(--line,#e3e8ef);box-shadow:0 10px 28px rgba(16,24,40,.18);
+    transform:translate(8px,8px);
+  }
+  .clusterpop.open{display:block}
+  .clusterpop .cp-title{font-size:11px;color:var(--muted,#667085);padding:2px 6px 5px}
+  .clusterpop .cp-item{display:flex;align-items:center;gap:6px;padding:6px;border-radius:8px;cursor:pointer;font-size:13px}
+  .clusterpop .cp-item:hover{background:rgba(127,127,127,.12)}
+  .clusterpop .cp-lv{font-size:10px;padding:1px 5px;border-radius:6px;background:rgba(127,127,127,.16);color:var(--muted,#667085)}
+  .clusterpop .cp-lv[data-lv="5"]{background:rgba(232,69,44,.16);color:#c03a22}
+  .clusterpop .cp-lv[data-lv="4"]{background:rgba(255,161,0,.18);color:#a56a00}
 .veil{position:absolute;inset:0;display:grid;place-items:center;background:var(--stage);z-index:40;color:var(--muted);font-size:13px}
 .veil.hide{display:none}
 .spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .9s linear infinite;margin:0 auto 12px}
@@ -298,6 +312,7 @@ svg#map.panning{cursor:grabbing}
 
     <div class="veil" id="veil"><div><div class="spin"></div><div id="veilTxt">正在读取线路数据…</div></div></div>
     <div class="toast" id="toast"></div>
+    <div class="clusterpop" id="clusterPop"></div>
   </div>
 </main>
 
@@ -573,7 +588,7 @@ svg#map.panning{cursor:grabbing}
     var qdim = qs.get('dimension');
     if (qdim != null && isFinite(Number(qdim))) S.dim = Math.max(0, Number(qdim));
     bindUI();
-    loadData();
+    loadPriorityCfg().then(loadData);
   }
 
   function syncSwitches() {
@@ -588,6 +603,21 @@ svg#map.panning{cursor:grabbing}
   }
 
   /* ================= 数据 ================= */
+  function loadPriorityCfg() {
+    return fetch('/caihong/priority.json', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) return null;
+      return r.json();
+    }).then(function (j) {
+      if (!j) return;
+      var c = priCfg();
+      if (j.weights) Object.keys(j.weights).forEach(function (k) { c.weights[k] = num(j.weights[k]); });
+      ['defaultWeight', 'terminalBonus', 'scoreCap', 'labelCoverage', 'clusterGap', 'bands', 'stationLevels', 'hitPadding']
+        .forEach(function (k) { if (j[k] != null) c[k] = j[k]; });
+      if (j.layout) Object.keys(j.layout).forEach(function (k) { L()[k] = num(j.layout[k]); });
+      if (j.stationLevels) Object.keys(j.stationLevels).forEach(function (k) { c.stationLevels[k] = num(j.stationLevels[k]); });
+    }).catch(function () { /* 没有这个文件就用内置默认 */ });
+  }
+
   function loadData() {
     $('veil').classList.remove('hide');
     $('veilTxt').textContent = '正在读取线路数据…';
@@ -612,73 +642,178 @@ svg#map.panning{cursor:grabbing}
     });
   }
 
-  /* 车站优先级：换乘条数为主、孤立程度为辅、线路端点加成。
-     结果是 tier 2 / 1 / 0 三档；缩得越小只保留越高档，站名与点击都跟着收。
-     站点数据里若自带 priority（0~2），直接以它为准，方便服主覆盖。 */
+  /* ================= 车站优先级 =================
+     权重 = 线路类型权重之和（铁路 > 地铁 > 轻铁 > 巴士 > 船 > 缆车），首末站再加成；
+     归一化到 0~5 六档。缩得越小只留越高档；档内再做「站标/站名碰撞」淘汰，只保留高权重。
+     全部参数都能被 map/priority.json 覆盖，也在 window.CaihongMap 上暴露读写接口。 */
+  var PRI_DEFAULTS = {
+    weights: {
+      train_high_speed: 1.00, train_normal: 0.86, train_light_rail: 0.70,
+      airplane_normal: 0.45,
+      bus_normal: 0.40, bus_light_rail: 0.40, bus_high_speed: 0.42,
+      boat_normal: 0.30, boat_light_rail: 0.30, boat_high_speed: 0.32,
+      cable_car_normal: 0.22
+    },
+    defaultWeight: 0.30,
+    terminalBonus: 0.12,
+    scoreCap: 2.00,
+    // [zr 上限, 允许的最低档位]：zr 小于该值时只留 >= 该档
+    bands: [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],
+    labelCoverage: 0.35,   // 站名被遮挡超过这个比例就放弃（旧字段，保留兼容）
+    labelOverlap: 0.06,    // 站名之间允许的最大重叠比例：超过就换位置，全都不行就不画
+    clusterGap: 1.05,      // 站标间距 < (r1+r2)*该值 视为同一簇
+    hitPadding: { 5: 16, 4: 13, 3: 11 },   // 命中区额外像素（按档位）
+    stationLevels: {}      // { 车站 id 或站名: 0~5 }，手动钉档
+  };
+
+  function priCfg() {
+    if (!S.priCfg) S.priCfg = JSON.parse(JSON.stringify(PRI_DEFAULTS));
+    return S.priCfg;
+  }
+
+  /* 版式参数：自定义页面可整体覆盖，改完调用 CaihongMap.rerender() */
+  var LAYOUT_DEFAULTS = {
+    lineWidth: 5.4,      // 实线/虚线/空心线统一的线宽基数（×sc）
+    hollowCore: 0.55,    // 空心线内芯占比
+    parallelGap: 1.06,   // 并排区间间距（×线宽）
+    stationR: 4.9,       // 1 条线的站半径
+    stationStep: 1.55,   // 每多一条线增加的半径（最多 4 档）
+    labelFont: 11.6,     // 站名字号
+    labelGap: 5.4,       // 站标到站名的间距
+    leaderMin: 1.9       // 超过「站半径 + 该倍数 × 间距」才画引线
+  };
+  function L() {
+    if (!S.layout) S.layout = JSON.parse(JSON.stringify(LAYOUT_DEFAULTS));
+    return S.layout;
+  }
+
+  /* 事件总线：'render' / 'priority' */
+  var listeners = {};
+  function on(name, fn) {
+    if (typeof fn !== 'function') return function () {};
+    (listeners[name] = listeners[name] || []).push(fn);
+    return function () {
+      listeners[name] = (listeners[name] || []).filter(function (f) { return f !== fn; });
+    };
+  }
+  function emit(name, payload) {
+    (listeners[name] || []).forEach(function (f) { try { f(payload); } catch (e) {} });
+  }
+
+  function weightOf(type) {
+    var c = priCfg();
+    var w = c.weights && c.weights[type];
+    return typeof w === 'number' ? w : num(c.defaultWeight || 0.3);
+  }
+
   function computePriority() {
-    var info = new Map();   // id -> {lines, term, x, z}
+    var cfg = priCfg();
+    var raw = new Map();   // id -> {score, lines, term}
     S.routesAt.forEach(function (list, id) {
       var p = S.pos.get(id); if (!p) return;
-      var seen = {}, n = 0, term = 0;
+      var seen = {}, n = 0, wsum = 0, wmax = 0, termW = 0;
       list.forEach(function (x) {
-        if (!seen[x.routeId]) { seen[x.routeId] = 1; n++; }
         var r = S.routes.get(x.routeId);
+        var w = weightOf(r ? r.type : '');
+        if (!seen[x.routeId]) { seen[x.routeId] = 1; n++; wsum += w; if (w > wmax) wmax = w; }
         var len = (r && r.stations) ? r.stations.length : 0;
-        if (len > 1 && (x.idx === 0 || x.idx === len - 1)) term = 1;
+        if (len > 1 && (x.idx === 0 || x.idx === len - 1) && w > termW) termW = w;
       });
-      info.set(id, { lines: n, term: term, x: num(p.x), z: num(p.z) });
+      var score = Math.min(num(cfg.scoreCap) || 2, wsum) + (num(cfg.terminalBonus) || 0) * termW;
+      raw.set(id, { score: score, lines: n });
     });
 
-    // 最近邻距离（越孤立越值得标）
-    var ids = Array.from(info.keys());
-    var dmin = new Map(), maxD = 1;
-    ids.forEach(function (id) {
-      var a = info.get(id), best = Infinity;
-      ids.forEach(function (o) {
-        if (o === id) return;
-        var b = info.get(o);
-        var d = Math.hypot(a.x - b.x, a.z - b.z);
-        if (d < best) best = d;
-      });
-      if (best !== Infinity) { dmin.set(id, best); if (best > maxD) maxD = best; }
-    });
+    // 档位按「权重排名」切分：权重相同时同档，数据规模变化也不会整片挤在同一档。
+    // 5 档≈前 8%（换乘枢纽 / 干线端点）、4 档≤25%、3 档≤50%、2 档≤75%、其余 1 档。
+    var total = raw.size || 1;
+    var cacheRank = new Map();
+    function rankLevel(score) {
+      if (cacheRank.has(score)) return cacheRank.get(score);
+      var higher = 0;
+      raw.forEach(function (v) { if (v.score > score + 1e-9) higher++; });
+      var f = higher / total;
+      var lv = f < 0.08 ? 5 : f < 0.25 ? 4 : f < 0.50 ? 3 : f < 0.75 ? 2 : 1;
+      cacheRank.set(score, lv);
+      return lv;
+    }
 
-    var maxN = 1;
-    info.forEach(function (v) { if (v.lines > maxN) maxN = v.lines; });
-
-    var scored = [];
-    info.forEach(function (v, id) {
-      // 换乘条数占大头：枢纽必须留名；孤立程度只做微调
-      var score = 0.70 * (Math.min(v.lines, 4) - 1) / Math.max(1, Math.min(maxN, 4) - 1) +
-                  0.20 * Math.min((dmin.get(id) || 0) / maxD, 1) +
-                  0.10 * v.term;
-      scored.push({ id: id, score: score, lines: v.lines });
-    });
-    scored.sort(function (a, b) { return b.score - a.score || b.lines - a.lines; });
-
-    var n = scored.length;
     S.pri = new Map();
-    scored.forEach(function (it, i) {
-      var st = S.stations.get(it.id);
-      var manual = st && typeof st.priority === 'number' ? st.priority : null;
-      var tier;
-      if (manual !== null) tier = Math.max(0, Math.min(2, Math.round(manual)));
-      else tier = i < Math.round(n * 0.20) ? 2 : (i < Math.round(n * 0.55) ? 1 : 0);
-      S.pri.set(it.id, { score: it.score, tier: tier, lines: it.lines });
+    raw.forEach(function (v, id) {
+      var manual = null;
+      if (cfg.stationLevels) {
+        var m = cfg.stationLevels[id];
+        if (typeof m === 'number') manual = m;
+        else {
+          var st0 = S.stations.get(id);
+          if (st0 && typeof cfg.stationLevels[st0.name] === 'number') manual = cfg.stationLevels[st0.name];
+        }
+      }
+      if (manual === null) {
+        var st = S.stations.get(id);
+        if (st && typeof st.priority === 'number') manual = st.priority;
+      }
+      var lv = manual !== null ? Math.max(0, Math.min(5, Math.round(manual))) : rankLevel(v.score);
+      S.pri.set(id, { score: v.score, level: lv, lines: v.lines });
     });
+    if (typeof emit === 'function') emit('priority', null);
   }
 
-  /* 当前缩放允许显示到哪一档：默认适应窗口（zr=1）只画 2/1 档，放大 1.45 倍以上才全给 */
-  function minTier() {
-    var zr = S.k / (S.fitK || S.k || 1);
-    if (zr < 1.2) return 2;      // 全览：只留最高优先级（换乘枢纽 / 稀疏端点）
-    if (zr < 1.8) return 1;      // 放大一档：加上次级车站
-    return 0;                    // 再放大：全部车站
+  function zoomRatio() { return S.k / (S.fitK || S.k || 1); }
+
+  function minLevel() {
+    var zr = zoomRatio(), bands = priCfg().bands || [];
+    for (var i = 0; i < bands.length; i++) if (zr < bands[i][0]) return bands[i][1];
+    return 0;
   }
 
-  function tierOf(id) {
+  function levelOf(id) {
     var p = S.pri && S.pri.get(id);
-    return p ? p.tier : 2;
+    return p ? p.level : 5;
+  }
+
+  /* 当前缩放下，每个站是「可认可点」还是「被压淡」：
+     1) 档位外的直接淘汰；2) 档位内按档位降序摆，站标与已保留的站标重叠 → 归入该簇、淘汰。 */
+  function computeVisibility(sc) {
+    var mt = minLevel();
+    var list = [];
+    S.routesAt.forEach(function (l, id) {
+      var p = S.pos.get(id); if (!p) return;
+      var n = 0, seen = {};
+      l.forEach(function (x) { if (!seen[x.routeId]) { seen[x.routeId] = 1; n++; } });
+      if (!n) return;
+      list.push({ id: id, x: num(p.x), z: num(p.z), r: stationRadius(n, sc), level: levelOf(id), lines: n });
+    });
+    list.sort(function (a, b) {
+      return b.level - a.level || b.lines - a.lines || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
+
+    // 先做「地理同簇」归并（不看档位），再决定簇里谁出战：
+    //   簇内最高档的站若达到当前档位 → 该站出战、其余站让位并入弹层；
+    //   整簇都不够档 → 整簇都不出战，点击时给「此处 N 个车站」列表，避免手抖点歪。
+    var kept = [], out = new Map(), suppressed = new Set(), clusters = new Map();
+    if (mt === 0) {   // 放到最大：全部显示，不做任何归并
+      list.forEach(function (it) { out.set(it.id, { hot: true, level: it.level, r: it.r }); kept.push(it); });
+      return { minLevel: 0, stations: out, kept: kept, suppressed: suppressed, clusters: clusters };
+    }
+    var gapK = num(priCfg().clusterGap) || 1.05;
+    list.forEach(function (it) {
+      var host = null;
+      for (var i = 0; i < kept.length; i++) {
+        var k = kept[i];
+        if (Math.hypot(k.x - it.x, k.z - it.z) < (k.r + it.r) * gapK + 1.5 * sc) { host = k; break; }
+      }
+      if (!host) {
+        kept.push(it);
+        clusters.set(it.id, [it.id]);
+        out.set(it.id, { hot: it.level >= mt, level: it.level, r: it.r });
+        return;
+      }
+      var g = clusters.get(host.id);
+      g.push(it.id);
+      out.set(it.id, { hot: false, level: it.level, r: it.r, cluster: host.id });
+      suppressed.add(it.id);
+    });
+    return { minLevel: mt, stations: out, kept: kept, suppressed: suppressed, clusters: clusters };
   }
 
   function ingest(d) {
@@ -779,6 +914,7 @@ svg#map.panning{cursor:grabbing}
   function renderAll() {
     if (!S.data) return;
     var sc = 1 / Math.max(S.k, 0.0001); // 屏幕像素 → 世界单位
+    S._vis = computeVisibility(sc);
     renderFare(sc);
     renderLines(sc);
     renderInterchanges(sc);
@@ -830,8 +966,8 @@ svg#map.panning{cursor:grabbing}
 
   function renderLines(sc) {
     var vis = S.vis;
-    var w = 5.4 * sc;
-    var SP = w * 1.06;
+    var w = L().lineWidth * sc;
+    var SP = w * L().parallelGap;
     var groups = new Map();
 
     S.routes.forEach(function (r) {
@@ -935,7 +1071,7 @@ svg#map.panning{cursor:grabbing}
 
   function stationRadius(n, sc) {
     var lvl = Math.max(0, Math.min(n - 1, 3));
-    return (4.9 + lvl * 1.55) * sc;      // 4.9 / 6.45 / 8.0 / 9.55
+    return (L().stationR + lvl * L().stationStep) * sc;   // 默认 4.9 / 6.45 / 8.0 / 9.55
   }
 
   function renderInterchanges(sc) {
@@ -960,28 +1096,29 @@ svg#map.panning{cursor:grabbing}
   function renderStations(sc) {
     var out = [];
     var counts = lineCounts();
-    var mt = minTier();
+    var vis = S._vis || computeVisibility(sc);
+    var pad = priCfg().hitPadding || {};
     var hotCount = 0;
     counts.forEach(function (n, id) {
       var p = S.pos.get(id); if (!p) return;
       var st = S.stations.get(id);
       var c = st ? hex(st.color) : '#8b949e';
       var r = stationRadius(n, sc);
-      var tier = tierOf(id);
-      var hot = tier >= mt;               // 当前缩放下「可认、可点」的车站
+      var v = vis.stations.get(id) || { hot: false, level: levelOf(id) };
+      var hot = !!v.hot;                  // 当前缩放下「可认、可点」的车站
       if (hot) hotCount++;
       var sw = ((1.9 + Math.max(0, Math.min(n - 1, 3)) * 0.3) * sc).toFixed(2);
       if (!hot) {
-        // 缩小时把次要车站压淡，只留形状做背景；不给命中区，避免点歪
+        // 被档位筛掉或被同簇淘汰：压淡、只留形状，不给命中区（避免点歪）
         out.push('<circle class="st st-dim" data-id="' + esc(id) + '" cx="' + num(p.x) + '" cy="' + num(p.z) + '" r="' + r.toFixed(2) + '" ' +
-          'fill="#ffffff" stroke="' + c + '" stroke-width="' + sw + '" opacity=".55" style="pointer-events:none"/>');
+          'fill="#ffffff" stroke="' + c + '" stroke-width="' + sw + '" opacity=".5" style="pointer-events:none"/>');
         return;
       }
       out.push('<circle class="st" data-id="' + esc(id) + '" cx="' + num(p.x) + '" cy="' + num(p.z) + '" r="' + r.toFixed(2) + '" ' +
         'fill="#ffffff" stroke="' + c + '" stroke-width="' + sw + '" style="cursor:pointer"/>');
-      // 重要车站的命中区更大，手抖也不容易点到隔壁/空处
-      var hitR = r + (tier >= 2 ? 14 : 10) * sc;
-      out.push('<circle class="st-hit" data-id="' + esc(id) + '" cx="' + num(p.x) + '" cy="' + num(p.z) + '" r="' + hitR.toFixed(2) + '" fill="transparent" style="cursor:pointer"/>');
+      // 档位越高命中区越大，手抖也不容易点到隔壁/空处
+      var extra = pad[v.level] != null ? pad[v.level] : (pad[3] || 9);
+      out.push('<circle class="st-hit" data-id="' + esc(id) + '" cx="' + num(p.x) + '" cy="' + num(p.z) + '" r="' + (r + extra * sc).toFixed(2) + '" fill="transparent" style="cursor:pointer"/>');
     });
     $('gStations').innerHTML = out.join('');
     S.hotCount = hotCount;
@@ -1003,24 +1140,25 @@ svg#map.panning{cursor:grabbing}
     var active = visibleRouteIds();
     var items = [];
     var counts = lineCounts();
-    var mtLbl = minTier();
+    var vis = S._vis || computeVisibility(sc);
     S.routesAt.forEach(function (list, id) {
       var p = S.pos.get(id); if (!p) return;
       var n = counts.get(id) || 0;
       if (!n) return;
-      if (tierOf(id) < mtLbl) return;
+      var v = vis.stations.get(id);
+      if (!v || !v.hot) return;          // 档位外 / 被同簇淘汰的站不出名
       var st = S.stations.get(id);
       var nm = splitName(st ? st.name : (p.name || ''));
-      items.push({ id: id, x: num(p.x), y: num(p.z), zh: nm.zh, en: nm.en, rank: n, r: stationRadius(n, sc) });
+      items.push({ id: id, x: num(p.x), y: num(p.z), zh: nm.zh, en: nm.en, rank: n, level: levelOf(id), r: stationRadius(n, sc) });
     });
-    items.sort(function (a, b) { return b.rank - a.rank || a.zh.length - b.zh.length; });
+    items.sort(function (a, b) { return b.level - a.level || b.rank - a.rank || a.zh.length - b.zh.length; });
 
     // 同名且几乎同位置的「重复站」（同一座站在不同线路/站台上各有一个 id）只画一次
     var kept = [];
     items.forEach(function (it) {
       for (var i = 0; i < kept.length; i++) {
         var k = kept[i];
-        if (k.zh === it.zh && Math.hypot(k.x - it.x, k.y - it.y) < (k.r + it.r) * 1.6) return;
+        if (k.zh === it.zh && Math.hypot(k.x - it.x, k.y - it.y) < (k.r + it.r) * 2.4) return;
       }
       kept.push(it);
     });
@@ -1037,10 +1175,21 @@ svg#map.panning{cursor:grabbing}
       } catch (e) { /* 空路径 */ }
     });
     var out = [];
-    var fs = 11.6 * sc;       // 中文字号（世界单位）
+    var fs = L().labelFont * sc;   // 中文字号（世界单位）
     var fse = 9.2 * sc;
     var showEn = S.k >= 0.28;
-    var off = 5.4 * sc;       // 站标外沿到字的间距（比原来小，贴得更近）
+    var off = L().labelGap * sc;   // 站标外沿到字的间距
+
+    function overlapPlaced(x, y, w, h) {
+      var sum = 0;
+      for (var i = 0; i < placed.length; i++) {
+        var r = placed[i];
+        var ix = Math.min(x + w, r.x + r.w) - Math.max(x, r.x);
+        var iy = Math.min(y + h, r.y + r.h) - Math.max(y, r.y);
+        if (ix > 0 && iy > 0) sum += ix * iy;
+      }
+      return sum;
+    }
 
     function area(x, y, w, h) {
       var sum = 0;
@@ -1094,13 +1243,27 @@ svg#map.panning{cursor:grabbing}
         return sum;
       }
 
-      var best = null, bestCost = Infinity;
+      // 硬性不叠字：按代价从低到高试位置，选第一个「与已放站名几乎不重叠」的；
+      // 全都不行就干脆不画这个站名（放到最大档时例外，允许轻微重叠）。
+      var order = [];
       for (var i = 0; i < cands.length; i++) {
         var c = cands[i];
-        // 距离 + 压站名 + 压线：宁可靠得近而轻微重叠，也不要飘到远处
         var d = Math.hypot(c.x + bw / 2 - it.x, c.y + hAll / 2 - it.y);
-        var cost = area(c.x, c.y, bw, hAll) * 2.2 + lineArea(c.x, c.y, bw, hAll) * 1.4 + d * 0.45 * sc + i * 2 * sc;
-        if (cost < bestCost) { bestCost = cost; best = c; }
+        order.push({ c: c, i: i, cost: lineArea(c.x, c.y, bw, hAll) * 1.4 + d * 0.45 * sc + i * 2 * sc });
+      }
+      order.sort(function (a, b) { return a.cost - b.cost; });
+
+      var cfgNow = priCfg();
+      var tol = typeof cfgNow.labelOverlap === 'number' ? cfgNow.labelOverlap
+        : num(cfgNow.labelCoverage || 0.35) * 0.2;
+      var best = null;
+      for (var q = 0; q < order.length; q++) {
+        var cc = order[q].c;
+        if (overlapPlaced(cc.x, cc.y, bw, hAll) / Math.max(1, bw * hAll) <= tol) { best = cc; break; }
+      }
+      if (!best) {
+        if (vis.minLevel > 0) return;      // 密集处主动让位给高权重站
+        best = order[0].c;
       }
 
       placed.push({ x: best.x - 1.5 * sc, y: best.y - 1.5 * sc, w: bw + 3 * sc, h: hAll + 3 * sc });
@@ -1123,6 +1286,7 @@ svg#map.panning{cursor:grabbing}
       }
     });
     $('gLabels').innerHTML = out.join('');
+    emit('render', { minLevel: vis.minLevel, hot: S.hotCount });
   }
 
   function renderSelection(sc) {
@@ -1535,6 +1699,28 @@ svg#map.panning{cursor:grabbing}
     });
   }
 
+  /* 密集处的「此处 N 站」小弹层：被同簇淘汰的站点只能从这里进 */
+  function showClusterPop(cx, cy, ids) {
+    var box = $('clusterPop');
+    if (!box) return;
+    var html = '<div class="cp-title">此处 ' + ids.length + ' 站</div>';
+    ids.forEach(function (id) {
+      var st = S.stations.get(id);
+      var nm = splitName(st ? st.name : (S.pos.get(id) || {}).name || '');
+      var lv = levelOf(id);
+      html += '<div class="cp-item" data-id="' + esc(id) + '">' +
+        '<span class="cp-lv" data-lv="' + lv + '">L' + lv + '</span>' +
+        '<span class="cp-nm">' + esc(nm.zh) + '</span></div>';
+    });
+    box.innerHTML = html;
+    box.style.left = cx + 'px';
+    box.style.top = cy + 'px';
+    box.classList.add('open');
+    box.querySelectorAll('.cp-item').forEach(function (el) {
+      el.onclick = function () { box.classList.remove('open'); openStation(el.dataset.id); };
+    });
+  }
+
   /* ================= 交互 ================= */
   function bindUI() {
     // 拉到 svg 的交互
@@ -1642,18 +1828,26 @@ svg#map.panning{cursor:grabbing}
       var el = document.elementFromPoint(cx, cy);
       if (!el) return;
       if (el.classList && (el.classList.contains('st') || el.classList.contains('st-hit'))) { openStation(el.dataset.id); return; }
-      if (el.classList && el.classList.contains('line')) {
-        // 低缩放时，若点在了「被压淡的次要车站」上，就别顺手开线路面板（那正是手抖的来源）
-        var rect = $('map').getBoundingClientRect();
-        var wx = (cx - rect.left - S.tx) / S.k, wy = (cy - rect.top - S.ty) / S.k;
-        var guard = 16 / Math.max(S.k, 0.0001);
-        var near = null, nd = Infinity;
-        S.pos.forEach(function (p, id) {
-          var d = Math.hypot(num(p.x) - wx, num(p.z) - wy);
-          if (d < nd) { nd = d; near = id; }
-        });
-        if (near && nd < guard && tierOf(near) < minTier()) return;
+      // 落点附近有车站时优先按车站处理：可点的直接开；被淘汰的车站按簇弹列表，绝不开错面板
+      var rect = $('map').getBoundingClientRect();
+      var wx = (cx - rect.left - S.tx) / S.k, wy = (cy - rect.top - S.ty) / S.k;
+      var guard = 16 / Math.max(S.k, 0.0001);
+      var vis = S._vis || computeVisibility(1 / Math.max(S.k, 0.0001));
+      var near = null, nd = Infinity;
+      S.pos.forEach(function (p, id) {
+        var d = Math.hypot(num(p.x) - wx, num(p.z) - wy);
+        if (d < nd) { nd = d; near = id; }
+      });
+      if (near && nd < guard) {
+        var v = vis.stations.get(near);
+        if (v && v.hot) { openStation(near); return; }
+        var host = v && v.cluster;
+        var ids = host && vis.clusters.get(host);
+        if (ids && ids.length > 1) { showClusterPop(cx, cy, ids); return; }
+        if (v && !v.cluster) return;   // 单纯没到档位：忽略，别开线路
+      }
 
+      if (el.classList && el.classList.contains('line')) {
         openRoute(String(el.dataset.route || '').split(',')[0]);
         return;
       }
@@ -1717,6 +1911,141 @@ svg#map.panning{cursor:grabbing}
 
     window.addEventListener('resize', function () { renderAll(); });
   }
+
+  /* ================= 对外接口（自定义页面用） =================
+     近期所有能力都在这里：线型宽度、站点分档、站名排布、优先级、簇淘汰、命中区、数据读取。
+     用法：
+       CaihongMap.setWeights({bus_normal: 0.5});      // 加权重（比如你以后自己加的公交线）
+       CaihongMap.setStationLevel('某站id', 5);        // 手动钉一个站为最高档
+       CaihongMap.layout.set({labelFont: 12.5});      // 改版式后自动重绘
+       CaihongMap.on('render', s => console.log(s.hot));
+  */
+  window.CaihongMap = {
+    version: '2',
+    // —— 数据 ——
+    data: function () { return S.data; },
+    stations: function () {
+      var out = [];
+      S.routesAt.forEach(function (list, id) {
+        var p = S.pos.get(id); if (!p) return;
+        var st = S.stations.get(id);
+        out.push({
+          id: id, name: st ? st.name : (p.name || ''), x: num(p.x), z: num(p.z),
+          lines: ((S.pri && S.pri.get(id)) || {}).lines || 0,
+          level: levelOf(id), score: ((S.pri && S.pri.get(id)) || {}).score || 0,
+          visible: !!(S._vis && S._vis.stations.get(id) && S._vis.stations.get(id).hot)
+        });
+      });
+      return out;
+    },
+    routes: function () { return Array.from(S.routes.values()); },
+    station: function (id) { return S.stations.get(id) || null; },
+
+    // —— 优先级 ——
+    priorities: function () {
+      var out = {};
+      if (S.pri) S.pri.forEach(function (v, id) { out[id] = { level: v.level, score: v.score, lines: v.lines }; });
+      return out;
+    },
+    priority: function (id) { return S.pri ? (S.pri.get(id) || null) : null; },
+    weights: function () { return JSON.parse(JSON.stringify(priCfg().weights)); },
+    setWeights: function (obj) {
+      if (!obj) return this;
+      var c = priCfg();
+      Object.keys(obj).forEach(function (k) { c.weights[k] = num(obj[k]); });
+      computePriority(); renderAll();
+      return this;
+    },
+    setDefaultWeight: function (v) { priCfg().defaultWeight = num(v); computePriority(); renderAll(); return this; },
+    setBands: function (arr) { if (Array.isArray(arr)) priCfg().bands = arr; renderAll(); return this; },
+    bands: function () { return JSON.parse(JSON.stringify(priCfg().bands)); },
+    setStationLevel: function (id, level) {
+      priCfg().stationLevels[id] = Math.max(0, Math.min(5, Math.round(num(level))));
+      computePriority(); renderAll(); return this;
+    },
+    clearStationLevels: function () { priCfg().stationLevels = {}; computePriority(); renderAll(); return this; },
+    setLabelCoverage: function (v) { priCfg().labelOverlap = num(v); renderAll(); return this; },
+    setLabelOverlap: function (v) { priCfg().labelOverlap = num(v); renderAll(); return this; },
+    setClusterGap: function (v) { priCfg().clusterGap = num(v); renderAll(); return this; },
+    setTerminalBonus: function (v) { priCfg().terminalBonus = num(v); computePriority(); renderAll(); return this; },
+    setScoreCap: function (v) { priCfg().scoreCap = num(v); computePriority(); renderAll(); return this; },
+    setHitPadding: function (obj) {
+      if (!obj) return this;
+      var c = priCfg(); c.hitPadding = c.hitPadding || {};
+      Object.keys(obj).forEach(function (k) { c.hitPadding[k] = num(obj[k]); });
+      renderAll(); return this;
+    },
+    // 整份优先级配置的读写（等价于 map/priority.json 除 layout 外的全部内容）
+    config: function () { return JSON.parse(JSON.stringify(priCfg())); },
+    setConfig: function (obj) {
+      if (!obj) return this;
+      var c = priCfg();
+      ['weights', 'defaultWeight', 'terminalBonus', 'scoreCap', 'bands', 'labelCoverage',
+       'labelOverlap', 'clusterGap', 'hitPadding', 'stationLevels'].forEach(function (k) {
+        if (obj[k] !== undefined && obj[k] !== null) {
+          c[k] = (k === 'weights' || k === 'hitPadding' || k === 'stationLevels')
+            ? Object.assign({}, c[k] || {}, obj[k]) : obj[k];
+        }
+      });
+      computePriority(); renderAll(); return this;
+    },
+    // 直接跳到某个缩放档位（相对「全览 = 1」），中心点可传世界坐标
+    zoomTo: function (zr, wx, wy) {
+      var k = Math.max(0.02, Math.min(8, num(S.fitK || 1) * num(zr || 1)));
+      var cx = typeof wx === 'number' ? wx : (S.bounds ? (S.bounds.x0 + S.bounds.x1) / 2 : 0);
+      var cy = typeof wy === 'number' ? wy : (S.bounds ? (S.bounds.y0 + S.bounds.y1) / 2 : 0);
+      var sz = stageSize();
+      S.k = k;
+      S.tx = (sz.w - (typeof drawerPad === 'function' ? drawerPad() : 0)) / 2 - cx * k;
+      S.ty = sz.h / 2 - cy * k;
+      apply(true);
+      return this;
+    },
+
+    // —— 可见性 ——
+    zoomRatio: function () { return zoomRatio(); },
+    minLevel: function () { return minLevel(); },
+    visibleStations: function () {
+      var out = [];
+      if (S._vis) S._vis.stations.forEach(function (v, id) { if (v.hot) out.push(id); });
+      return out;
+    },
+    suppressedStations: function () { return S._vis ? Array.from(S._vis.suppressed) : []; },
+    clusters: function () {
+      var out = {};
+      if (S._vis) S._vis.clusters.forEach(function (ids, host) { if (ids.length > 1) out[host] = ids.slice(); });
+      return out;
+    },
+
+    // —— 版式（线宽 / 站点尺寸 / 站名字号与间距 …） ——
+    layout: {
+      get: function () { return JSON.parse(JSON.stringify(L())); },
+      defaults: function () { return JSON.parse(JSON.stringify(LAYOUT_DEFAULTS)); },
+      set: function (obj) {
+        if (!obj) return this;
+        Object.keys(obj).forEach(function (k) { if (k in LAYOUT_DEFAULTS && typeof obj[k] === 'number') L()[k] = obj[k]; });
+        renderAll();
+        return this;
+      },
+      reset: function () { S.layout = JSON.parse(JSON.stringify(LAYOUT_DEFAULTS)); renderAll(); return this; }
+    },
+
+    // —— 交互 / 渲染 ——
+    hitTest: function (clientX, clientY) {
+      var rect = $('map').getBoundingClientRect();
+      var wx = (clientX - rect.left - S.tx) / S.k, wy = (clientY - rect.top - S.ty) / S.k;
+      var best = null, bd = Infinity;
+      S.pos.forEach(function (p, id) {
+        var d = Math.hypot(num(p.x) - wx, num(p.z) - wy);
+        if (d < bd) { bd = d; best = id; }
+      });
+      return best ? { id: best, level: levelOf(best), visible: !!(S._vis && S._vis.stations.get(best) && S._vis.stations.get(best).hot), distance: bd } : null;
+    },
+    openStation: function (id) { openStation(id); return this; },
+    openRoute: function (id) { openRoute(id); return this; },
+    rerender: function () { renderAll(); return this; },
+    on: function (name, fn) { return on(name, fn); }
+  };
 
   /* ================= 启动 ================= */
   boot();

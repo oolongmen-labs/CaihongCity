@@ -51,7 +51,7 @@ public final class ThemeAssetServlet extends HttpServlet {
                 || relative.startsWith("rmp/") || relative.startsWith("theme/")) {
             return true;
         }
-        return "theme.css".equals(relative) || "theme.js".equals(relative);
+        return "theme.css".equals(relative) || "theme.js".equals(relative) || "priority.json".equals(relative);
     }
 
     private static void notFound(HttpServletResponse response) {

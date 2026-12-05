@@ -61,6 +61,8 @@ public final class ThemeFiles {
             copyIfAbsent(dir.resolve("README.md"), "README.md", created, null);
             copyIfAbsent(dir.resolve("CUSTOMIZE.md"), "CUSTOMIZE.md", created, COPY_NOTICE);
             copyIfAbsent(dir.resolve("examples").resolve("index.html"), "index.html", created, null);
+            // 优先级 / 版式参数：用户可改，删掉则页面用内置默认
+            copyIfAbsent(dir.resolve("priority.json"), "priority.json", created, null);
             // 标准线路图渲染器：放在 map/rmp/ 下，用户改这一份就会覆盖内置实现。
             // 未改动过 → 随模组升级（旧版备份）；改动过 → 保留用户版本并提示。
             syncManaged(dir.resolve("rmp").resolve("render.js"), "rmp/render.js", created);

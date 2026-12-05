@@ -265,24 +265,114 @@ window.CaihongRmp = {
 
 ### 车站优先级（缩放分级）
 
-页面会自动给每个车站排优先级，缩得越小只留越重要的：
+页面会自动给每个车站算一个权重，再按权重排名分 6 档（0~5，5 最高）。**权重按线路类型累加**，
+每条经过该站的线路贡献自己类型的权重，另加「首末站加成」：
 
-| 判定 | 权重 |
+| 线路类型（MTR `type`） | 默认权重 |
 | --- | --- |
-| 换乘线路条数（1~4 封顶） | 0.70 |
-| 与最近邻车站的距离（越孤立越高） | 0.20 |
-| 是否为某条线路的首末站 | 0.10 |
+| `train_high_speed` 高铁 / 铁路 | 1.00 |
+| `train_normal` 普速铁路、地铁 | 0.86 |
+| `train_light_rail` 轻铁 | 0.70 |
+| `airplane_normal` 机场 | 0.45 |
+| `bus_high_speed` / `bus_normal` / `bus_light_rail` 巴士 | 0.42 / 0.40 / 0.40 |
+| `boat_high_speed` / `boat_normal` / `boat_light_rail` 船 | 0.32 / 0.30 / 0.30 |
+| `cable_car_normal` 缆车 | 0.22 |
+| 其它 / 未知 | `defaultWeight`（默认 0.30） |
 
-按总分排序：前 20% 为 2 档、接着 35% 为 1 档、其余 0 档。可见规则看缩放比 `zr = 当前缩放 / 适应窗口缩放`：
+`score = min(scoreCap, Σ 权重) + terminalBonus × 该站端点线路里最大的那个权重`，默认 `scoreCap = 2.0`、
+`terminalBonus = 0.12`。也就是说：铁路枢纽 > 地铁换乘 > 单线地铁 > 轻铁/巴士 > 船/缆车，线路越多越靠前；
+两条线都是铁路的站基本一定压过三条线都是巴士的站。
 
-| `zr` | 显示与可点的档位 |
+档位不按绝对分数切，而是按**权重排名**切（同分同档，数据规模变化不会整片挤在一档）：
+前 8% 为 5 档、≤25% 为 4 档、≤50% 为 3 档、≤75% 为 2 档、其余 1 档。
+
+缩放分档看 `zr = 当前缩放 / 适应窗口缩放`，`bands` 里每项是 `[zr 上限, 允许的最低档位]`：
+
+| 默认 `bands` | 效果 |
 | --- | --- |
-| `< 1.2`（全览） | 只要 2 档，其余站变淡且不可点 |
-| `1.2 ~ 1.8` | 2 / 1 档 |
-| `≥ 1.8` | 全部 |
+| `[1.05, 5]` | 全览：只留 5 档（大型枢纽 / 干线端点） |
+| `[1.30, 4]` | 4 档以上 |
+| `[1.60, 3]` | 3 档以上 |
+| `[2.10, 2]` | 2 档以上 |
+| `[2.90, 1]` | 全部 |
+| 再往上 | 不归并、不放弃站名，允许轻微重叠 |
 
-低档站不画站名、不给命中区；点在线路上但落点离低档站很近时也不会开线路面板（防手抖）。
-想让某站强制置顶，在自己的页面数据里给该站加 `priority: 2`（0~2），渲染器会优先采用。
+超过最后一档后不再做任何压缩，所有站与站名都画。
+
+**同簇归并**：相距小于 `(r1 + r2) × clusterGap + 1.5 × sc` 的车站算「一簇」（`clusterGap` 默认 1.05）。
+簇里档位最高的站出战，其余站让位；点在这些让位站附近会弹「此处 N 站」小列表，点列表项才开面板 ——
+避免缩放小的时候手抖点歪。整簇都不够当前档位时，点它什么也不开（不会误开线路面板）。
+
+**站名不叠字**：每个站名在站标四周 16 个候选位里按代价挑位置，选第一个与已放站名重叠比例
+≤ `labelOverlap`（默认 0.06）的位置；所有候选都叠就干脆不画这个站名（留站标），
+保证「有一片区域站很多时不至于糊成一团」。加到最大档（`minLevel = 0`）时不再放弃。
+
+**手动钉档**：`priority.json` 的 `stationLevels` 写 `{ "车站 id 或站名": 0~5 }` 即可覆盖自动结果；
+页面数据里给车站加 `priority: 0~5` 也会被采用（`stationLevels` 优先）。
+
+`priority.json`（首启从 jar 释放到 `config/caihongcity-transit/map/priority.json`，改完刷新即生效，
+删掉则用页面内置默认）支持这些键：
+
+```jsonc
+{
+  "weights": { "train_high_speed": 1.0, "train_normal": 0.86 /* … */ },
+  "defaultWeight": 0.30,
+  "terminalBonus": 0.12,
+  "scoreCap": 2.0,
+  "bands": [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],
+  "labelOverlap": 0.06,          // 站名之间允许的最大重叠比例
+  "clusterGap": 1.05,            // 同簇判定系数
+  "hitPadding": { "5": 16, "4": 13, "3": 11 },   // 高档站的命中半径额外像素
+  "stationLevels": { "蛋市北站": 5 },             // 手动钉档
+  "layout": {                    // 版式（线宽 / 站径 / 字号 …）
+    "lineWidth": 5.4, "hollowCore": 0.55, "parallelGap": 1.06,
+    "stationR": 4.9, "stationStep": 1.55,
+    "labelFont": 11.6, "labelGap": 5.4, "leaderMin": 1.9
+  }
+}
+```
+
+### 在自定义页面里接管这些行为（`window.CaihongMap`）
+
+页面把最近加的所有能力都暴露在 `window.CaihongMap` 上，自建页面可以直接调用（`version` 为 `'2'`）：
+
+```js
+const M = window.CaihongMap;
+
+// 数据
+M.data(); M.stations(); M.routes(); M.station(id);
+//  → stations() 每项含 { id, name, x, z, lines, level, score, visible }
+
+// 优先级：读 / 改
+M.priorities(); M.priority(id);
+M.weights(); M.setWeights({ train_normal: 0.9, bus_normal: 0.5 });
+M.setDefaultWeight(0.3); M.setTerminalBonus(0.12); M.setScoreCap(2);
+M.bands(); M.setBands([[1.0, 5], [1.3, 4], [1.6, 3], [2.1, 2], [2.9, 1]]);
+M.setStationLevel('7B3669B188334EC6', 5); M.clearStationLevels();
+M.config(); M.setConfig({ /* 与 priority.json 同构 */ });
+
+// 可见性（当前缩放下的结果）
+M.zoomRatio(); M.minLevel(); M.visibleStations(); M.suppressedStations(); M.clusters();
+//  → clusters() 形如 { 出战站id: [该簇所有站id] }
+
+// 版式（线宽、站径、字号、并排间距、引线阈值…）
+M.layout.get(); M.layout.defaults(); M.layout.set({ lineWidth: 6 }); M.layout.reset();
+
+// 站名与命中区
+M.setLabelOverlap(0.06); M.setClusterGap(1.05); M.setHitPadding({ 5: 18, 4: 14 });
+
+// 交互 / 渲染
+M.hitTest(clientX, clientY);      // → { id, level, visible, distance } | null
+M.openStation(id); M.openRoute(id);
+M.zoomTo(2.4, x, z);              // 以世界坐标 (x,z) 为中心放大到 2.4 倍
+M.rerender();
+
+// 事件：'render'（每次重绘，带 { minLevel, hot }）、'priority'（优先级重算后）
+const off = M.on('render', p => console.log(p.minLevel, p.hot));
+```
+
+想彻底换一套调度逻辑也行：`M.on('render', …)` 里自己决定给哪些站加类名，
+或者直接用 `M.config().stationLevels` + `M.setBands()` 做纯配置化的方案。
 
 ### 渲染范围与手势
 

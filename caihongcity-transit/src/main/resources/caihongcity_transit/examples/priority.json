@@ -1,0 +1,60 @@
+{
+  "_说明": "车站优先级与版式参数。改完刷新页面即可生效；删掉本文件则用页面内置默认值。 labelOverlap：站名之间的最大允许重叠比例（超过就换位置，全都不行就不画）。",
+  "weights": {
+    "train_high_speed": 1.0,
+    "train_normal": 0.86,
+    "train_light_rail": 0.7,
+    "airplane_normal": 0.45,
+    "bus_normal": 0.4,
+    "bus_light_rail": 0.4,
+    "bus_high_speed": 0.42,
+    "boat_normal": 0.3,
+    "boat_light_rail": 0.3,
+    "boat_high_speed": 0.32,
+    "cable_car_normal": 0.22
+  },
+  "defaultWeight": 0.3,
+  "terminalBonus": 0.12,
+  "scoreCap": 2.0,
+  "bands": [
+    [
+      1.05,
+      5
+    ],
+    [
+      1.3,
+      4
+    ],
+    [
+      1.6,
+      3
+    ],
+    [
+      2.1,
+      2
+    ],
+    [
+      2.9,
+      1
+    ]
+  ],
+  "labelCoverage": 0.22,
+  "clusterGap": 1.05,
+  "hitPadding": {
+    "5": 16,
+    "4": 13,
+    "3": 11
+  },
+  "stationLevels": {},
+  "layout": {
+    "lineWidth": 5.4,
+    "hollowCore": 0.55,
+    "parallelGap": 1.06,
+    "stationR": 4.9,
+    "stationStep": 1.55,
+    "labelFont": 11.6,
+    "labelGap": 5.4,
+    "leaderMin": 1.9
+  },
+  "labelOverlap": 0.06
+}
