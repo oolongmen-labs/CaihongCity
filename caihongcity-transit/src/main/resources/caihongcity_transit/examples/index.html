@@ -656,6 +656,9 @@ svg#map.panning{cursor:grabbing}
     },
     defaultWeight: 0.30,
     terminalBonus: 0.12,
+    // 首末站保底档位：强模式（权重 >= terminalFloorWeight）线路的端点站，档位不低于 terminalFloor
+    terminalFloor: 5,
+    terminalFloorWeight: 0.70,
     scoreCap: 2.00,
     // [zr 上限, 允许的最低档位]：zr 小于该值时只留 >= 该档
     bands: [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],
@@ -720,7 +723,7 @@ svg#map.panning{cursor:grabbing}
         if (len > 1 && (x.idx === 0 || x.idx === len - 1) && w > termW) termW = w;
       });
       var score = Math.min(num(cfg.scoreCap) || 2, wsum) + (num(cfg.terminalBonus) || 0) * termW;
-      raw.set(id, { score: score, lines: n });
+      raw.set(id, { score: score, lines: n, termW: termW });
     });
 
     // 档位按「权重排名」切分：权重相同时同档，数据规模变化也不会整片挤在同一档。
@@ -753,6 +756,10 @@ svg#map.panning{cursor:grabbing}
         if (st && typeof st.priority === 'number') manual = st.priority;
       }
       var lv = manual !== null ? Math.max(0, Math.min(5, Math.round(manual))) : rankLevel(v.score);
+      // 线路首末站保底：「大型枢纽或线路首末站」都要在全览露名，铁路/地铁/轻铁的端点不进 5 档就会整条线没头没尾
+      if (manual === null && num(cfg.terminalFloor) > 0 && v.termW >= num(cfg.terminalFloorWeight)) {
+        lv = Math.max(lv, Math.min(5, Math.round(num(cfg.terminalFloor))));
+      }
       S.pri.set(id, { score: v.score, level: lv, lines: v.lines });
     });
     if (typeof emit === 'function') emit('priority', null);
@@ -1970,6 +1977,11 @@ svg#map.panning{cursor:grabbing}
     setLabelOverlap: function (v) { priCfg().labelOverlap = num(v); renderAll(); return this; },
     setClusterGap: function (v) { priCfg().clusterGap = num(v); renderAll(); return this; },
     setTerminalBonus: function (v) { priCfg().terminalBonus = num(v); computePriority(); renderAll(); return this; },
+    setTerminalFloor: function (lv, minWeight) {
+      if (lv !== undefined) priCfg().terminalFloor = Math.max(0, Math.min(5, Math.round(num(lv))));
+      if (minWeight !== undefined) priCfg().terminalFloorWeight = num(minWeight);
+      computePriority(); renderAll(); return this;
+    },
     setScoreCap: function (v) { priCfg().scoreCap = num(v); computePriority(); renderAll(); return this; },
     setHitPadding: function (obj) {
       if (!obj) return this;
@@ -1982,7 +1994,7 @@ svg#map.panning{cursor:grabbing}
     setConfig: function (obj) {
       if (!obj) return this;
       var c = priCfg();
-      ['weights', 'defaultWeight', 'terminalBonus', 'scoreCap', 'bands', 'labelCoverage',
+      ['weights', 'defaultWeight', 'terminalBonus', 'terminalFloor', 'terminalFloorWeight', 'scoreCap', 'bands', 'labelCoverage',
        'labelOverlap', 'clusterGap', 'hitPadding', 'stationLevels'].forEach(function (k) {
         if (obj[k] !== undefined && obj[k] !== null) {
           c[k] = (k === 'weights' || k === 'hitPadding' || k === 'stationLevels')

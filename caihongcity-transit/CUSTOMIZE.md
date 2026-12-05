@@ -280,7 +280,12 @@ window.CaihongRmp = {
 | 其它 / 未知 | `defaultWeight`（默认 0.30） |
 
 `score = min(scoreCap, Σ 权重) + terminalBonus × 该站端点线路里最大的那个权重`，默认 `scoreCap = 2.0`、
-`terminalBonus = 0.12`。也就是说：铁路枢纽 > 地铁换乘 > 单线地铁 > 轻铁/巴士 > 船/缆车，线路越多越靠前；
+`terminalBonus = 0.12`。
+
+另外有**首末站保底**：如果某站是某条强模式线路（类型权重 ≥ `terminalFloorWeight`，默认 0.70，即铁路/高铁/地铁/轻铁）
+的起点或终点，它的档位不低于 `terminalFloor`（默认 5）。原因是纯按排名切档时，首末站往往和一堆两线换乘站同分，
+全览只放开 5 档就会把所有端点都挡在外面，整条线「有腰没头」。不想要这个行为就把 `terminalFloor` 设成 0。
+也就是说：铁路枢纽 > 地铁换乘 > 单线地铁 > 轻铁/巴士 > 船/缆车，线路越多越靠前；
 两条线都是铁路的站基本一定压过三条线都是巴士的站。
 
 档位不按绝对分数切，而是按**权重排名**切（同分同档，数据规模变化不会整片挤在一档）：
@@ -318,6 +323,8 @@ window.CaihongRmp = {
   "weights": { "train_high_speed": 1.0, "train_normal": 0.86 /* … */ },
   "defaultWeight": 0.30,
   "terminalBonus": 0.12,
+  "terminalFloor": 5,            // 首末站保底档位（0 = 关闭）
+  "terminalFloorWeight": 0.70,   // 只有权重 >= 该值的线路端点才享受保底
   "scoreCap": 2.0,
   "bands": [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],
   "labelOverlap": 0.06,          // 站名之间允许的最大重叠比例
@@ -347,6 +354,7 @@ M.data(); M.stations(); M.routes(); M.station(id);
 M.priorities(); M.priority(id);
 M.weights(); M.setWeights({ train_normal: 0.9, bus_normal: 0.5 });
 M.setDefaultWeight(0.3); M.setTerminalBonus(0.12); M.setScoreCap(2);
+M.setTerminalFloor(5, 0.70);   // 首末站保底档位 / 触发保底的最小线路权重
 M.bands(); M.setBands([[1.0, 5], [1.3, 4], [1.6, 3], [2.1, 2], [2.9, 1]]);
 M.setStationLevel('7B3669B188334EC6', 5); M.clearStationLevels();
 M.config(); M.setConfig({ /* 与 priority.json 同构 */ });

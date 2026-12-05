@@ -15,6 +15,8 @@
   },
   "defaultWeight": 0.3,
   "terminalBonus": 0.12,
+  "terminalFloor": 5,
+  "terminalFloorWeight": 0.7,
   "scoreCap": 2.0,
   "bands": [
     [
