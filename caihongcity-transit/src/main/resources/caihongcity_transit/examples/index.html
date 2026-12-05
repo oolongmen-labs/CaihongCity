@@ -806,8 +806,10 @@ svg#map.panning{cursor:grabbing}
       var len = Math.hypot(dx, dy) || 1;
       var nx = -dy / len, ny = dx / len;
       var n = colors.length;
+      // 空心线（HOLLOW）比实线宽 1.7 倍，同区间并排时要拉开，否则会盖住邻居
+      var sp = colors.some(function (c) { return c.vis === 'HOLLOW'; }) ? w * 1.9 : SP;
       colors.forEach(function (cv, i) {
-        var off = (i - (n - 1) / 2) * SP;
+        var off = (i - (n - 1) / 2) * sp;
         var ax = g.a.x + nx * off, ay = g.a.y + ny * off;
         var bx = g.b.x + nx * off, by = g.b.y + ny * off;
         var d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
