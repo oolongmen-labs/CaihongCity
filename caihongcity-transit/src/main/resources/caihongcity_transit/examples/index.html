@@ -211,6 +211,19 @@ svg#map.panning{cursor:grabbing}
 .rmp-legend b{color:var(--text);font-weight:600}
 #viewSeg{display:none}
 #viewSeg.on{display:flex}
+
+  /* 线路预览：其余图层灰掉，被预览的整条线画在顶层 */
+  #map.preview #gFare, #map.preview #gLines, #map.preview #gInter,
+  #map.preview #gStations, #map.preview #gSel { opacity:.20; filter:grayscale(1); transition:opacity .18s }
+  #map.preview #gLabels { opacity:.10; filter:grayscale(1) }
+  #map.preview #gPreview { pointer-events:none }
+  .pvbar { position:absolute; left:16px; top:14px; z-index:12; display:none; align-items:center; gap:8px;
+    padding:7px 10px 7px 12px; border-radius:10px; background:var(--panel); box-shadow:0 6px 22px rgba(0,0,0,.16);
+    font-size:12.5px; color:var(--text) }
+  .pvbar.on { display:flex }
+  .pvbar i { width:9px; height:9px; border-radius:3px; display:inline-block }
+  .pvbar button { border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:13px; padding:0 2px }
+  .pvbar button:hover { color:var(--text) }
 </style>
 </head>
 <body>
@@ -241,6 +254,7 @@ svg#map.panning{cursor:grabbing}
         <g id="gStations"></g>
         <g id="gLabels"></g>
         <g id="gSel"></g>
+        <g id="gPreview"></g>
       </g>
     </svg>
 
@@ -259,6 +273,8 @@ svg#map.panning{cursor:grabbing}
       <button id="zout" title="缩小">－</button>
       <button id="zfit" title="适应窗口">⤢</button>
     </div>
+
+    <div class="pvbar" id="pvBar"><i id="pvChip"></i><span id="pvName"></span><button id="pvExit" title="退出预览（Esc）">✕</button></div>
 
     <div class="hint"><b>滚轮 / 双指</b>缩放 <b>拖拽</b>平移 <b>点击</b>站点或线路</div>
 
@@ -960,6 +976,7 @@ svg#map.panning{cursor:grabbing}
     renderStations(sc);
     renderLabels(sc);
     renderSelection(sc);
+    renderPreview(sc);
   }
 
   function visibleRouteIds() {
@@ -1041,7 +1058,7 @@ svg#map.panning{cursor:grabbing}
         if (cv.routes.indexOf(r.id) < 0) cv.routes.push(r.id);
         // 记下「谁到谁」：同一对车站同色只有单向走法时，这段就是单向区间，要加箭头
         var dk = A.id + '>' + B.id;
-        if (!cv.dirs.has(dk)) cv.dirs.set(dk, { fx: A.x, fy: A.y, tx: B.x, ty: B.y });
+        if (!cv.dirs.has(dk)) cv.dirs.set(dk, { fx: A.x, fy: A.y, tx: B.x, ty: B.y, rid: r.id, gk: S.groupOf.get(r.id) });
       }
     });
 
@@ -1062,36 +1079,67 @@ svg#map.panning{cursor:grabbing}
         var bx = g.b.x + nx * off, by = g.b.y + ny * off;
         var oneWay = cv.dirs.size === 1;
 
-        // 单向段如果直线正好穿过一座「它并不停靠」的车站，就把这一段微微拱开，
-        // 让「另一方向不经过该站」在图上真的看得出来，而不是压着站标穿过去。
-        var bulge = 0;
-        if (oneWay) {
-          var halfW = Math.max(stationRadius(1, sc), w * 0.6);
-          var bestD = Infinity, bestSide = 0;
+        // 单向段：如果直线会压到「这条线自己的、但这个方向不停靠」的车站，就在站旁加转折点绕过去。
+        // 不属于这条线的站不管——单独预览这条线时自然看得出真相。
+        var d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
+        var dirInfo = null;
+        if (oneWay) { dirInfo = cv.dirs.values().next().value; }
+        if (dirInfo) {
+          var r0 = S.routes.get(dirInfo.rid);
+          var stopSet = {};
+          ((r0 && r0.stations) || []).forEach(function (st) { stopSet[st.id] = 1; });
+          var lineSet = {};
+          ((S.groups.get(dirInfo.gk) || {}).stations || []).forEach(function (st) { lineSet[st.id] = 1; });
+
+          // 行进方向（起点 → 终点），几何端点可能与之相反
+          var sx = dirInfo.fx, sy = dirInfo.fy, ex0 = dirInfo.tx, ey0 = dirInfo.ty;
+          var L0 = Math.hypot(ex0 - sx, ey0 - sy) || 1;
+          var ux = (ex0 - sx) / L0, uy = (ey0 - sy) / L0;
+
+          // 找出挡在路上的、本线但本方向不停的车站，按行进距离排序
+          var obs = [];
           S.pos.forEach(function (pp, pid) {
             if (pid === g.ends.a || pid === g.ends.b) return;
+            if (stopSet[pid] || !lineSet[pid]) return;
             var qx = num(pp.x), qy = num(pp.z);
-            var vx0 = g.b.x - g.a.x, vy0 = g.b.y - g.a.y;
-            var t0 = ((qx - g.a.x) * vx0 + (qy - g.a.y) * vy0) / (vx0 * vx0 + vy0 * vy0);
-            if (t0 <= 0.06 || t0 >= 0.94) return;
-            var projx = g.a.x + vx0 * t0, projy = g.a.y + vy0 * t0;
-            var dist = Math.hypot(qx - projx, qy - projy);
-            if (dist < halfW * 1.9 && dist < bestD) {
-              bestD = dist;
-              bestSide = ((qx - projx) * nx + (qy - projy) * ny) > 0 ? -1 : 1;
-            }
+            var t0 = ((qx - sx) * ux + (qy - sy) * uy) / L0;
+            if (t0 <= 0.05 || t0 >= 0.95) return;
+            var px = sx + ux * t0 * L0, py = sy + uy * t0 * L0;
+            var dist = Math.hypot(qx - px, qy - py);
+            // 统一换算到屏幕像素判断，避免低缩放下「看着压上去了」却不绕行
+            var rrPx = stationRadius((lineCounts().get(pid) || 1), 1);
+            var distPx = dist / sc;
+            if (distPx < rrPx + L().lineWidth * 1.1) obs.push({ t: t0, x: qx, y: qy, r: rrPx * sc, side: ((qx - px) * -uy + (qy - py) * ux) > 0 ? -1 : 1 });
           });
-          if (bestSide) bulge = bestSide * (halfW * 1.9 + w);
+          obs.sort(function (p1, p2) { return p1.t - p2.t; });
+
+          if (obs.length) {
+            // 从一端开始走，每遇到第一个会压到的站就在它旁边插一个转折点，然后继续往前找
+            var pts = [{ x: sx, y: sy }];
+            var cur = { x: sx, y: sy };
+            obs.forEach(function (o) {
+              var dx0 = ex0 - cur.x, dy0 = ey0 - cur.y;
+              var dl = Math.hypot(dx0, dy0) || 1;
+              var vx0 = dx0 / dl, vy0 = dy0 / dl;
+              var proj = (o.x - cur.x) * vx0 + (o.y - cur.y) * vy0;
+              if (proj <= 0 || proj >= dl) return;
+              // 转折点就设在「站点旁边」：沿当前行进方向的法向，从站心往外推 (半径 + 1.8 倍线宽)
+              var nx0 = -vy0, ny0 = vx0;
+              var push = (o.r + L().lineWidth * sc * 1.8) * o.side;
+              var turn = { x: o.x + nx0 * push, y: o.y + ny0 * push };
+              pts.push(turn);
+              cur = turn;
+            });
+            pts.push({ x: ex0, y: ey0 });
+            // 平移并排偏移：整条折线一起沿法向错开
+            var dparts = [];
+            for (var pi = 0; pi < pts.length; pi++) {
+              dparts.push((pi === 0 ? 'M' : 'L') + (pts[pi].x + nx * off).toFixed(2) + ',' + (pts[pi].y + ny * off).toFixed(2));
+            }
+            d = dparts.join(' ');
+          }
         }
-        var d;
-        if (bulge) {
-          var cxp = (g.a.x + g.b.x) / 2 + nx * (off + bulge * 2);
-          var cyp = (g.a.y + g.b.y) / 2 + ny * (off + bulge * 2);
-          d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'Q' + cxp.toFixed(2) + ',' + cyp.toFixed(2) +
-            ' ' + bx.toFixed(2) + ',' + by.toFixed(2);
-        } else {
-          d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
-        }
+
         var rid = esc(cv.routes.join(','));
         var cls = 'line' + (n > 1 ? ' line-parallel' : '');
         if (cv.vis === 'HOLLOW') {
@@ -1392,6 +1440,78 @@ svg#map.panning{cursor:grabbing}
     emit('render', { minLevel: vis.minLevel, hot: S.hotCount });
   }
 
+  /* ================= 线路预览 ================= */
+  var PREVIEW = { on: false, key: null };
+
+  function enterPreview(gk) {
+    var g = S.groups && S.groups.get(gk);
+    if (!g) return;
+    PREVIEW.on = true; PREVIEW.key = gk;
+    $('map').classList.add('preview');
+    var bar = $('pvBar');
+    if (bar) {
+      $('pvChip').style.background = hex(g.color);
+      $('pvName').textContent = '正在预览：' + g.zh + (g.en ? ' / ' + g.en : '');
+      bar.classList.add('on');
+    }
+    openRoute(gk);          // 右侧显示这条线的站点列表
+    if (RMP && RMP.view === 'rmp' && typeof setView === 'function') setView('game');
+    renderAll();
+  }
+
+  function exitPreview() {
+    if (!PREVIEW.on) return;
+    PREVIEW.on = false; PREVIEW.key = null;
+    $('map').classList.remove('preview');
+    var bar = $('pvBar'); if (bar) bar.classList.remove('on');
+    $('gPreview').innerHTML = '';
+    renderAll();
+  }
+
+  // 整条线（两个方向一起）画在顶层：线、站标、站名都自己画，不受「优先级收敛」影响
+  function renderPreview(sc) {
+    var box = $('gPreview');
+    if (!box) return;
+    if (!PREVIEW.on) { if (box.innerHTML) box.innerHTML = ''; return; }
+    var g = S.groups.get(PREVIEW.key);
+    if (!g) { box.innerHTML = ''; return; }
+    var w = L().lineWidth * sc;
+    var color = hex(g.color);
+    var out = [];
+
+    g.ids.forEach(function (rid) {
+      var r = S.routes.get(rid); if (!r) return;
+      var pts = [];
+      (r.stations || []).forEach(function (st) {
+        var p = S.pos.get(st.id);
+        if (p) pts.push(num(p.x).toFixed(2) + ',' + num(p.z).toFixed(2));
+      });
+      if (pts.length < 2) return;
+      out.push('<path d="M' + pts.join('L') + '" fill="none" stroke="' + color +
+        '" stroke-width="' + (w * 1.15).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round" opacity=".95"/>');
+    });
+
+    // 站标：换乘环 + 白芯；站名一律靠右，带 halo
+    var seen = {};
+    var list = g.stations || [];
+    var counts = lineCounts();
+    list.forEach(function (st) {
+      if (seen[st.id]) return; seen[st.id] = 1;
+      var p = S.pos.get(st.id); if (!p) return;
+      var rr = stationRadius(counts.get(st.id) || 1, sc);
+      out.push('<circle cx="' + num(p.x).toFixed(2) + '" cy="' + num(p.z).toFixed(2) + '" r="' + (rr + 1.6 * sc).toFixed(2) +
+        '" fill="' + color + '"/>');
+      out.push('<circle cx="' + num(p.x).toFixed(2) + '" cy="' + num(p.z).toFixed(2) + '" r="' + (rr * 0.62).toFixed(2) +
+        '" fill="var(--stage)"/>');
+      var nm = splitName((S.stations.get(st.id) || {}).name || st.name || '');
+      out.push('<text x="' + (num(p.x) + rr + L().labelGap * sc * 1.1).toFixed(2) + '" y="' + (num(p.z) + L().labelFont * sc * 0.36).toFixed(2) +
+        '" font-size="' + (L().labelFont * sc).toFixed(2) + '" font-weight="600" fill="var(--text)" ' +
+        'style="paint-order:stroke;stroke:var(--halo);stroke-width:' + (3.4 * sc).toFixed(2) + '">' + esc(nm.zh) + '</text>');
+    });
+
+    box.innerHTML = out.join('');
+  }
+
   function renderSelection(sc) {
     var out = [];
     if (S.selStation) {
@@ -1495,6 +1615,7 @@ svg#map.panning{cursor:grabbing}
 
   /* ================= 站点面板 ================= */
   function openStation(id, opts) {
+    if (typeof PREVIEW !== 'undefined' && PREVIEW.on) exitPreview();
     var st = S.stations.get(id);
     if (!st) return;
     var p = S.pos.get(id);
@@ -1539,7 +1660,7 @@ svg#map.panning{cursor:grabbing}
 
     Array.prototype.forEach.call($('dBody').querySelectorAll('.tag[data-gk]'), function (t) {
       t.style.cursor = 'pointer';
-      t.onclick = function () { openRoute(t.dataset.gk); };
+      t.onclick = function () { enterPreview(t.dataset.gk); };
     });
 
     $('copyLoc').onclick = function () {
@@ -1717,7 +1838,8 @@ svg#map.panning{cursor:grabbing}
         '<div class="kv"><span>运营状态</span><b>' + (r.circularState && r.circularState !== 'NONE' ? '环线' : '非环线') + '</b></div>' +
         '<div class="kv"><span>车辆段</span><b>' + (depots || '—') + '</b></div>' +
         '<div class="kv"><span>站点数</span><b>' + sts.length + '</b></div>' +
-        '<div class="actions"><button id="focusRt">定位到线路</button></div>' +
+        '<div class="actions"><button id="focusRt">定位到线路</button>' +
+          (g ? '<button id="pvLine">预览此线</button>' : '') + '</div>' +
         '<div class="tabs"><span class="sp"></span></div>' +
         '<label class="toggle"><div class="switch' + (opts.showTravel ? ' on' : '') + '" id="travelSw"></div>显示行程时间</label>' +
         '<label class="toggle"><div class="switch' + (opts.showDwell ? ' on' : '') + '" id="dwellSw"></div>显示停站时间</label>' +
@@ -1726,6 +1848,8 @@ svg#map.panning{cursor:grabbing}
       $('travelSw').onclick = function () { opts.showTravel = !opts.showTravel; paint(); };
       $('dwellSw').onclick = function () { opts.showDwell = !opts.showDwell; paint(); };
       $('focusRt').onclick = function () { fitRoute(r); };
+      var pvBtn = $('pvLine');
+      if (pvBtn) pvBtn.onclick = function () { enterPreview(g.key); };
       $('dBody').onclick = function (e) {
         var li = e.target.closest('li[data-sid]');
         if (li) openStation(li.dataset.sid);
@@ -1752,6 +1876,7 @@ svg#map.panning{cursor:grabbing}
   }
 
   function closeDrawer() {
+    if (typeof exitPreview === 'function') exitPreview();
     $('drawer').classList.remove('open');
     S.selStation = S.selRoute = null;
     renderSelection(1 / Math.max(S.k, 0.0001));
@@ -1972,6 +2097,8 @@ svg#map.panning{cursor:grabbing}
     $('menuBtn').onclick = function () { $('menuPanel').classList.toggle('open'); };
     $('menuClose').onclick = function () { $('menuPanel').classList.remove('open'); };
     $('dClose').onclick = closeDrawer;
+    var pvExit = $('pvExit');
+    if (pvExit) pvExit.onclick = function () { exitPreview(); $('drawer').classList.remove('open'); };
 
     $('themeSw').onclick = function () {
       var dark = !isDark();
@@ -2020,7 +2147,7 @@ svg#map.panning{cursor:grabbing}
       if (!e.target.closest('#menuPanel') && !e.target.closest('#menuBtn')) $('menuPanel').classList.remove('open');
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { $('drawer').classList.remove('open'); $('menuPanel').classList.remove('open'); }
+      if (e.key === 'Escape') { exitPreview(); $('drawer').classList.remove('open'); $('menuPanel').classList.remove('open'); }
     });
 
     window.addEventListener('resize', function () { renderAll(); });
@@ -2118,6 +2245,9 @@ svg#map.panning{cursor:grabbing}
       computePriority(); renderAll(); return this;
     },
     // 直接跳到某个缩放档位（相对「全览 = 1」），中心点可传世界坐标
+    preview: function (gk) { enterPreview(gk); },
+    exitPreview: function () { exitPreview(); },
+    isPreview: function () { return PREVIEW.on; },
     zoomTo: function (zr, wx, wy) {
       var k = Math.max(0.02, Math.min(8, num(S.fitK || 1) * num(zr || 1)));
       var cx = typeof wx === 'number' ? wx : (S.bounds ? (S.bounds.x0 + S.bounds.x1) / 2 : 0);
