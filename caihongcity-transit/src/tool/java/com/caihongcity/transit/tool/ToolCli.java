@@ -1,5 +1,7 @@
 package com.caihongcity.transit.tool;
 
+import com.caihongcity.transit.tool.web.ToolServer;
+
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,15 +92,18 @@ public final class ToolCli {
                 return new Legend(paths).run(rest, out);
             }
             case "tool", "serve", "workbench" -> {
-                final ToolConfig config = ToolConfig.load(paths.configFile());
-                final int preferred = port != null ? port : config.toolPort();
-                final boolean lan = allowLan != null ? allowLan : config.toolAllowLan();
-                final Workbench.Endpoint endpoint = Workbench.start(paths, preferred, lan, out);
+                if (port != null) {
+                    out.println("提示：--port 已废弃，端口固定读 config/opanel.json 的 webServerPort（与 OPanel 相同）");
+                }
+                if (allowLan != null) {
+                    out.println("提示：--allow-lan / --only-loopback 已废弃，监听地址同样来自 config/opanel.json 的 webServerHost");
+                }
+                final ToolServer.Endpoint endpoint = ToolServer.start(paths, out);
                 return endpoint == null ? 1 : 0;
             }
             case "stop" -> {
-                Workbench.stopCurrent();
-                out.println("工作台已停止");
+                ToolServer.stopCurrent();
+                out.println("线路图工具已停止");
                 return 0;
             }
             default -> {

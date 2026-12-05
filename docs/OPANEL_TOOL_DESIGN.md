@@ -72,12 +72,12 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
 | GET | `/state` | `{mtrPort, previewUrl, pageSource, files[], bindingCount, conflicts[], revision}` |
-| GET | `/files` | 白名单文件的当前内容与修改时间 |
-| PUT | `/files/{name}` | 覆盖写入，body 为 UTF-8 文本，≤ 2 MiB |
-| POST | `/files/{name}/restore` | 回滚到上一版备份 |
+| GET | `/files` | 白名单文件清单；带 `?name=` 时返回该文件内容 |
+| PUT | `/files?name=` | 覆盖写入，body 为 UTF-8 文本，≤ 2 MiB |
+| POST | `/files/restore?name=` | 回滚到上一版备份 |
 | GET | `/bindings` | 绑定表 + 冲突列表 |
 | POST | `/bindings` | `{rmpStationId, mtrStationId}`，双向唯一 |
-| DELETE | `/bindings/{rmpStationId}` | 解绑 |
+| DELETE | `/bindings?rmpKey=` | 解绑 |
 | POST | `/bindings/dedupe` | 清理多对一 |
 | POST | `/bindings/rebuild-by-name` | 按站名重建（歧义跳过） |
 | GET | `/revision` | 修订号（地图页轮询用，允许匿名，只返回整数） |
@@ -146,7 +146,18 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 | M3 | OPanel 扩展 | 装 OPanel 2.2.13 → 侧边栏出现「线路图工具」；未登录 `curl localhost:3000/api/extension/caihongcity-tool/state` → 401 |
 | M4 | 互斥 + 文档 + 双 jar | 同时装两者 → 3000 归 OPanel，日志出现挂载提示；卸掉 OPanel → 3000 由工具接管，密钥不变 |
 
-## 11. 风险
+## 11. 实现状态
+
+| 阶段 | 状态 | 落地内容 |
+| --- | --- | --- |
+| M1 | 完成 | `tool/web/{PageStore,BindingStore,Revision,MtrApi,ToolService,ToolRouter}`；文件白名单、原子写、时间戳备份、`map/.revision` |
+| M2 | 完成 | `ToolServer`（3000 端口、登录页、会话 cookie、限速）、`config/opanel.json` 生成与校验（vended jBCrypt）、两页 UI、预览 iframe、3 秒修订轮询 |
+| M3 | 骨架 | `caihongcity-transit-opanel` 可编译可打包，`ToolHost` 反射门面已在主模组就位；扩展侧只注册了 `state/revision/files/bindings/status`，写接口待补 |
+| M4 | 待做 | 双 jar 发布脚本、README/文档收尾、互斥验收 |
+
+启动方式：服务端 `SERVER_STARTED` 时自动调用 `ToolBootstrap.start()`；检测到 `opanel` 模组就只打印提示，不监听端口。
+
+## 12. 风险
 
 1. **OPanel 版本漂移**：`addHandler` 签名与 `extension.json` 字段在 2.x 内稳定，但 3.x 未知；README 标注「针对 2.2.x」。
 2. **类加载隔离**：扩展通过反射取 `ToolHost`，见 2.1；拿不到时降级为提示而不是白屏。

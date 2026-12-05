@@ -24,6 +24,13 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// 与主模组共用同一份网页源码，避免两套 UI 漂移
+tasks.named('processResources') {
+    from('../caihongcity-transit/src/main/resources/caihongcity_transit/tool') {
+        into 'web'
+    }
+}
+
 jar {
     // OPanel 只扫描 opanel/extensions/*.jar 内的 extension.json 与 web/，不需要额外元数据
     from('LICENSE') {

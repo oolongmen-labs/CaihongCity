@@ -5,6 +5,7 @@ import com.caihongcity.transit.config.TransitConfig;
 import com.caihongcity.transit.web.ThemeFiles;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +26,10 @@ public final class CaihongTransit implements ModInitializer {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 TransitCommand.register(dispatcher));
+
+        // 线路图工具：装了 OPanel 就让位给扩展，否则自己监听 config/opanel.json 的端口
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> ToolBootstrap.start());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> ToolBootstrap.stop());
 
         if (config.printStartupInfo()) {
             printStartupInfo(config, created);

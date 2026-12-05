@@ -37,7 +37,7 @@
 | `default_page` | `builtin` | `builtin` = 内置页面；`official` = MTR 原版页面。取值非法时按 `builtin` 处理并打 WARN |
 | `generate_files` | `true` | 启动时是否补生成 `README.md`、`CUSTOMIZE.md`、`examples/index.html`（已存在的文件不会覆盖） |
 | `print_startup_info` | `true` | 启动时是否在控制台打印地址、当前来源、各文件路径与本次新生成的文件 |
-| `tool.port` | `8899` | 绑定工作台端口；被占用时自动 +1 顺延（最多到 8909） |
+| `tool.port` | `8899` | **已废弃**：网页工具端口改读 `config/opanel.json` 的 `webServerPort`（默认 3000） |
 | `tool.allow_lan` | `false` | 只有显式设为 `true` 才监听 `0.0.0.0`，否则强制只听 `127.0.0.1` |
 | `rmp.default_style` | `auto` | `auto` = 按 RMP 里的样式 id 原样渲染；也可写 `shanghai` / `beijing` / `guangzhou` / `hongkong` / `chongqing` / `jr` / `shenzhen` |
 | `rmp.default_fallback` | `generic-capsule` | 副方案，只能取 `generic-dot` / `generic-capsule` / `generic-ring`（元素需求最少的那几种） |
@@ -101,7 +101,7 @@
 /caihongtransit doctor
 /caihongtransit import-page /path/to/mypage.html
 /caihongtransit import-rmp /path/to/city.json egg-city
-/caihongtransit tool          # 起绑定工作台
+/caihongtransit tool          # 手动起网页工具（通常自动启动，无需操作）
 /caihongtransit stop
 
 # ② 离线（准备好再开服，或另一台机器上处理）
@@ -119,21 +119,39 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
 | `doctor` | 自检配置、首页、线路图、样式、绑定、端口，一条命令列出全部坏项 | 只读，不改任何文件 |
 | `import-page <html>` | 把 HTML 装成首页（等价于手写 `map/index.html`） | 只收 `.html/.htm`、≤ 8 MB；目标已存在要 `--force`；覆盖前自动备份 |
 | `import-rmp <json> [名字]` | 把 RMP 存档归一化成 `map/rmp/network.json` + 注册表 | 判车站只认 `attributes[type].names`；装饰节点（线名号牌、文本、图片）自动排除；覆盖前备份 |
-| `tool` | 起绑定工作台 | 只监听 `127.0.0.1`；一次性 token 打印在控制台，30 分钟过期 |
-| `stop` | 停掉工作台 | — |
+| `tool` | 手动起网页工具（服务端启动时已自动起，一般不用敲） | 端口/密钥与 OPanel 共用，需登录 |
+| `stop` | 停掉网页工具 | — |
 
-### 工作台
+### 网页工具（线路图工具）
 
-启动后控制台会打印形如：
+服务端启动完成后会**自动**在 `config/opanel.json` 的 `webServerPort`（默认 3000）上启动，控制台会打印：
 
 ```
-工作台已启动：http://127.0.0.1:8899/?token=6f61…300a
+[工具] 线路图工具已启动：http://<本机 IP>:3000/
+[工具]   密钥与 OPanel 共用（config/opanel.json）
 ```
 
-- 端口默认 8899，被占用自动顺延；`tool.allow_lan` 为 `true` 才会绑 `0.0.0.0`
-- 没带 token 或 token 过期一律 403，日志里留一条
-- 状态接口：`GET /api/state?token=…`（线路图站点数/线数/画布、已绑定数、当前配置）
-- 当前版本提供的是工作台骨架与状态接口，完整的绑定编辑界面随后续版本补齐
+- **密钥与 OPanel 完全一致**：首次启动生成 16 位随机串，哈希存 `config/opanel.json` 的 `accessKey`
+  （BCrypt(SHA-256→Base64)），明文写 `opanel/INITIAL_ACCESS_KEY.txt`；登录一次后该文件自动删除。
+  忘记密钥时删掉 `accessKey` 重启即可重新生成。
+- 监听地址取 `config/opanel.json` 的 `webServerHost`（默认 `0.0.0.0`）；端口被占用会明确报错，不会顺延。
+- **装了 OPanel 时自动让位**：不再监听端口，改为在 OPanel 侧边栏出现「线路图工具」扩展页
+  （需把 `caihongcity-transit-opanel-<ver>.jar` 放进 `opanel/extensions/`）。
+- 页面能力：
+  - 编辑并保存 `index.html` / `theme.css` / `theme.js` / `rmp/render.js` / `priority.json`，
+    每次保存前自动备份，可一键回滚到上一版；
+  - 车站一对一绑定（选线路图车站 → 选游戏车站）、解绑、清理多对一、按站名重建；
+  - 右侧嵌入式预览是从 MTR 端口（`config/mtr.json` 的 `webserverPort`）加载的成品页面，
+    保存后修订号变化，预览与已打开的地图页会在 3 秒内自动刷新。
+
+```bash
+# 登录（把 <key> 换成 opanel/INITIAL_ACCESS_KEY.txt 里的密钥）
+curl -s -c cj -X POST http://127.0.0.1:3000/api/tool/session -d '{"key":"<key>"}'
+# 状态 / 文件 / 绑定
+curl -s -b cj http://127.0.0.1:3000/api/tool/state
+curl -s -b cj "http://127.0.0.1:3000/api/tool/files?name=index.html"
+curl -s -b cj http://127.0.0.1:3000/api/tool/bindings
+```
 
 ### 已经能用的校验
 
@@ -142,8 +160,8 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
 java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.json --id city
 java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc doctor
 
-# 工作台状态
-curl -s "http://127.0.0.1:8899/api/state?token=<控制台打印的 token>"
+# 网页工具状态（先登录换 cookie，见上一节）
+curl -s -b cj http://127.0.0.1:3000/api/tool/state
 ```
 
 `import-rmp` 的输出会告诉你：认出了多少站、多少线、画布尺寸，以及**哪些车站样式不在支持列表内**

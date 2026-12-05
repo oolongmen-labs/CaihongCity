@@ -67,6 +67,11 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 - **没装 OPanel**：独立监听 `config/opanel.json` 的 `webServerPort`（默认 3000），
   密钥、哈希算法、初始密钥文件位置全部与 OPanel 一致（`opanel/INITIAL_ACCESS_KEY.txt`），
   因此之后安装 OPanel 可以直接沿用同一把密钥。
+- 启动：服务端启动完成后自动监听；控制台也会打印地址与「密钥文件在哪」。
+- 密钥：首次启动生成 16 位随机串，明文写到 `opanel/INITIAL_ACCESS_KEY.txt`，登录一次后自动删除；
+  忘记密钥时删掉 `config/opanel.json` 里的 `accessKey` 重启即可重新生成（与 OPanel 行为一致）。
+- 功能：编辑/回滚 `index.html`、`theme.css`、`theme.js`、`rmp/render.js`、`priority.json`；
+  车站一对一绑定、清理多对一、按站名重建；右侧直接预览 MTR 端口上的成品页面，保存后 3 秒内自动刷新。
 - 设计、接口契约与里程碑见 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)。
 
 ## 许可
@@ -78,6 +83,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 ## 变更记录
 
 - 2026-12-06：新增 `caihongcity-transit-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
+- 2026-12-06：线路图工具 M1/M2 完成：独立端口（`config/opanel.json` 的 `webServerPort`）、OPanel 同款密钥与哈希（内置 jBCrypt）、文件编辑/备份/回滚、车站一对一绑定、成品预览与自动刷新；`tool workbench`（8899）由新工具取代。
 - 2026-12-04：交通新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`，控制台 `/caihongtransit` 与离线 `java -jar` 共用同一份代码；工具随模组 jar 分发并在首启释放到 `config/caihongcity-transit/tools/`；支持导入 RMP 线路图（归一化 + 样式支持清单 + 校验）。设计见 `docs/RMP_IMPORT_DESIGN.md`。
 - 2026-12-04：交通默认使用内置页面（无自定义页时不再回落 MTR 原版页），新增 `config.json` 开关与启动时的指引/源文件自动生成 + 控制台提示。
 - 2026-12-04：三个子项目补齐模组图标（`assets/*/icon.png`，512×512，参考彩虹市市徽），写入 `fabric.mod.json`；交通新增中英双语发布文案 `caihongcity-transit/MODRINTH.md`。

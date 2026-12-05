@@ -118,6 +118,12 @@ public final class Bindings {
         return entries.size();
     }
 
+    /** 清空全部绑定（按站名重建前使用）。 */
+    public void clear() {
+        entries.clear();
+        byMtrId.clear();
+    }
+
     public boolean isEmpty() {
         return entries.isEmpty();
     }

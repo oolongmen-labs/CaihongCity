@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>彩虹市 · 线路图工具</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.6 system-ui, "Noto Sans SC", sans-serif; background: #f5f6f8; color: #1d2129; }
+  header { height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #1f2937; color: #fff; }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: .3px; }
+  header .meta { font-size: 12px; opacity: .72; }
+  header .spacer { flex: 1; }
+  header button { background: transparent; color: #e5e7eb; border: 1px solid #4b5563; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  main { display: grid; grid-template-columns: 300px minmax(320px, 420px) 1fr; gap: 12px; padding: 12px; height: calc(100vh - 48px); }
+  section { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
+  section > h2 { margin: 0; padding: 10px 12px; font-size: 12px; color: #374151; border-bottom: 1px solid #f0f1f3; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  section > h2 .spacer { flex: 1; }
+  .body { padding: 10px 12px; overflow: auto; flex: 1; min-height: 0; }
+  button { font: inherit; }
+  .btn { border: 1px solid #d0d5dd; background: #fff; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  .btn:hover { background: #f9fafb; }
+  .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .btn.danger { color: #b42318; border-color: #f3c4c0; }
+  .file { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
+  .file:hover { background: #f3f4f6; }
+  .file.active { background: #e8f0fe; }
+  .file .name { font-family: ui-monospace, monospace; font-size: 12px; }
+  .file .tag { margin-left: auto; font-size: 11px; color: #6b7280; }
+  .file .tag.missing { color: #b42318; }
+  textarea { width: 100%; height: 100%; min-height: 220px; resize: vertical; font: 12px/1.5 ui-monospace, monospace; border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
+  th { color: #6b7280; font-weight: 500; }
+  .muted { color: #6b7280; }
+  .bad { color: #b42318; }
+  .ok { color: #067647; }
+  .pill { display: inline-block; padding: 0 6px; border-radius: 999px; background: #f3f4f6; font-size: 11px; color: #4b5563; }
+  iframe { width: 100%; height: 100%; border: 0; background: #fff; border-radius: 8px; }
+  .toast { position: fixed; right: 16px; bottom: 16px; background: #111827; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .92; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } section { height: 60vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>彩虹市 · 线路图工具</h1>
+  <span class="meta" id="meta">连接中…</span>
+  <span class="spacer"></span>
+  <button id="logout">退出</button>
+</header>
+<main>
+  <section>
+    <h2>自定义文件<span class="spacer"></span><span class="muted" id="fileHint">选择后编辑</span></h2>
+    <div class="body">
+      <div id="files"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>编辑<span class="spacer"></span><button class="btn" id="restoreBtn">回滚</button><button class="btn primary" id="saveBtn">保存</button></h2>
+    <div class="body" style="display:flex;flex-direction:column;gap:6px;">
+      <div class="muted" id="editorTitle">未选择文件</div>
+      <textarea id="editor" spellcheck="false" placeholder="从左侧选择要编辑的文件"></textarea>
+      <div class="muted" id="editorNote"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>车站绑定<span class="spacer"></span><span class="muted" id="bindHint"></span>
+      <button class="btn" id="dedupeBtn">清理多对一</button>
+      <button class="btn" id="rebuildBtn">按站名重建</button>
+    </h2>
+    <div class="body" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="row" style="margin:0;">
+        <select id="rmpSelect" style="max-width:190px;"></select>
+        <span>→</span>
+        <select id="mtrSelect" style="max-width:190px;"></select>
+        <button class="btn primary" id="bindBtn">绑定</button>
+      </div>
+      <div style="overflow:auto;">
+        <table>
+          <thead><tr><th>线路图车站</th><th>游戏车站</th><th>来源</th><th></th></tr></thead>
+          <tbody id="bindRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section style="grid-column: 1 / -1; min-height: 320px;">
+    <h2>预览<span class="spacer"></span><span class="muted" id="previewHint"></span>
+      <button class="btn" id="reloadBtn">刷新</button>
+      <a class="btn" id="openTab" target="_blank" rel="noopener">新标签打开</a>
+    </h2>
+    <div class="body" style="padding:0;">
+      <iframe id="preview" title="线路图预览"></iframe>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var ext = location.pathname.match(/^\/panel\/ext\/([^/]+)/);
+  var API = ext ? '/api/extension/' + ext[1] : '/api/tool';
+  var STANDALONE = !ext;
+  var state = null;
+  var files = [];
+  var currentFile = null;
+  var lastRevision = -1;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  var toastTimer;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  function api(path, options) {
+    return fetch(API + path, Object.assign({ credentials: 'same-origin' }, options || {}))
+      .then(function (r) {
+        if ((r.status === 401 || r.status === 403) && STANDALONE) { location.href = '/login'; throw new Error('未登录'); }
+        return r.json().then(function (body) {
+          if (!r.ok) { throw new Error(body.error || ('HTTP ' + r.status)); }
+          return body;
+        });
+      });
+  }
+
+  function loadState() {
+    return api('/state').then(function (s) {
+      state = s;
+      $('meta').textContent = 'MTR :' + s.mtrPort + ' · 修订 ' + s.revision + ' · 页面来源 ' + s.pageSource
+        + ' · 绑定 ' + (s.bindings ? s.bindings.count : 0) + '/' + (s.bindings ? s.bindings.networkStations : 0);
+      lastRevision = s.revision;
+      files = s.files || [];
+      renderFiles();
+      loadBindings();
+      var url = location.protocol + '//' + location.hostname + ':' + s.mtrPort + s.previewPath;
+      $('previewHint').textContent = url;
+      $('openTab').href = url;
+      if (!$('preview').src) { $('preview').src = url; }
+    }).catch(function (e) { $('meta').textContent = '连接失败：' + e.message; });
+  }
+
+  function renderFiles() {
+    var box = $('files');
+    box.innerHTML = '';
+    files.forEach(function (f) {
+      var div = document.createElement('div');
+      div.className = 'file' + (currentFile === f.name ? ' active' : '');
+      div.innerHTML = '<span class="name">' + esc(f.name) + '</span>'
+        + '<span class="tag ' + (f.present ? '' : 'missing') + '">' + (f.present ? f.size + ' B' : '未使用') + '</span>';
+      div.onclick = function () { openFile(f.name); };
+      box.appendChild(div);
+    });
+  }
+
+  function openFile(name) {
+    api('/files?name=' + encodeURIComponent(name)).then(function (r) {
+      currentFile = name;
+      $('editor').value = r.content || '';
+      $('editorTitle').textContent = name;
+      $('editorNote').textContent = r.present ? '已加载，编辑后点保存（保存前会自动备份）' : '文件尚不存在，保存后创建';
+      renderFiles();
+    }).catch(function (e) { toast('读取失败：' + e.message); });
+  }
+
+  $('saveBtn').onclick = function () {
+    if (!currentFile) { toast('先选择文件'); return; }
+    api('/files?name=' + encodeURIComponent(currentFile), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: $('editor').value
+    }).then(function (r) {
+      toast('已保存，修订 ' + r.revision);
+      loadState();
+    }).catch(function (e) { toast('保存失败：' + e.message); });
+  };
+
+  $('restoreBtn').onclick = function () {
+    if (!currentFile) { toast('先选择文件'); return; }
+    if (!confirm('回滚 ' + currentFile + ' 到最近一次备份？')) { return; }
+    api('/files/restore?name=' + encodeURIComponent(currentFile), { method: 'POST' })
+      .then(function (r) { toast('已回滚到 ' + r.restoredFrom); openFile(currentFile); loadState(); })
+      .catch(function (e) { toast('回滚失败：' + e.message); });
+  };
+
+  function loadBindings() {
+    api('/bindings').then(function (summary) {
+      renderBindings(summary || { items: [], issues: [] });
+    }).catch(function (e) { toast('读取绑定失败：' + e.message); });
+  }
+
+  function renderBindings(summary) {
+    var rows = $('bindRows');
+    rows.innerHTML = '';
+    var items = summary.items || [];
+    if (!items.length) {
+      rows.innerHTML = '<tr><td colspan="4" class="muted">还没有绑定</td></tr>';
+    }
+    items.forEach(function (it) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(it.rmpName || it.rmpKey) + '<div class="muted">' + esc(it.rmpKey) + '</div></td>'
+        + '<td>' + esc(it.name || '') + '<div class="muted">' + esc(it.mtrId) + '</div></td>'
+        + '<td><span class="pill">' + esc(it.source) + '</span></td>'
+        + '<td><button class="btn danger">解绑</button></td>';
+      tr.querySelector('button').onclick = function () {
+        api('/bindings?rmpKey=' + encodeURIComponent(it.rmpKey), { method: 'DELETE' })
+          .then(function () { toast('已解绑'); loadState(); })
+          .catch(function (e) { toast('解绑失败：' + e.message); });
+      };
+      rows.appendChild(tr);
+    });
+    var issues = summary.issues || [];
+    $('bindHint').textContent = issues.length ? (issues.length + ' 个问题') : '';
+    $('bindHint').className = issues.length ? 'bad' : 'muted';
+  }
+
+  function loadStations() {
+    return api('/bindings/stations').then(function (r) {
+      var rmp = $('rmpSelect'), mtr = $('mtrSelect');
+      rmp.innerHTML = '';
+      mtr.innerHTML = '';
+      (r.rmp || []).forEach(function (s) {
+        var option = document.createElement('option');
+        option.value = s.key;
+        option.textContent = (s.names && s.names[0]) || s.key;
+        rmp.appendChild(option);
+      });
+      (r.game || []).forEach(function (s) {
+        var option = document.createElement('option');
+        option.value = s.id;
+        option.textContent = s.name + ' (' + s.id + ')';
+        option.dataset.name = s.name;
+        mtr.appendChild(option);
+      });
+    }).catch(function (e) { toast('读取车站失败：' + e.message); });
+  }
+
+  $('bindBtn').onclick = function () {
+    var rmp = $('rmpSelect'), mtr = $('mtrSelect');
+    if (!rmp.value || !mtr.value) { toast('先选两侧车站'); return; }
+    var name = mtr.options[mtr.selectedIndex].dataset.name || '';
+    api('/bindings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rmpKey: rmp.value, mtrId: mtr.value, name: name })
+    }).then(function () { toast('已绑定'); loadState(); })
+      .catch(function (e) { toast('绑定失败：' + e.message); });
+  };
+
+  $('dedupeBtn').onclick = function () {
+    if (!confirm('同一游戏车站只保留一个线路图节点，继续？')) { return; }
+    api('/bindings/dedupe', { method: 'POST' })
+      .then(function (r) { toast('已清理 ' + r.dropped + ' 条'); loadState(); })
+      .catch(function (e) { toast('清理失败：' + e.message); });
+  };
+
+  $('rebuildBtn').onclick = function () {
+    if (!confirm('按站名重建会覆盖现有绑定（同名多站跳过），继续？')) { return; }
+    api('/bindings/rebuild-by-name', { method: 'POST' })
+      .then(function (r) { toast('匹配 ' + r.matched + ' 条'); loadState(); })
+      .catch(function (e) { toast('重建失败：' + e.message); });
+  };
+
+  $('reloadBtn').onclick = function () {
+    if (state) { $('preview').src = 'about:blank'; setTimeout(function () { $('preview').src = location.protocol + '//' + location.hostname + ':' + state.mtrPort + state.previewPath + '?t=' + Date.now(); }, 60); }
+  };
+
+  $('logout').onclick = function () {
+    api('/session', { method: 'DELETE' }).finally(function () { location.href = '/login'; });
+  };
+
+  function pollRevision() {
+    fetch(API + '/revision', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (lastRevision >= 0 && r.revision !== lastRevision) {
+          lastRevision = r.revision;
+          toast('检测到改动，刷新预览');
+          $('reloadBtn').click();
+          loadState();
+        }
+      }).catch(function () {});
+  }
+
+  loadState();
+  loadStations();
+  setInterval(pollRevision, 3000);
+})();
+</script>
+</body>
+</html>
