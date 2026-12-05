@@ -50,6 +50,11 @@ public final class CaihongToolExtension {
         api.addHandler("bindings/stations", HandlerType.GET, ctx -> forward("bindings/stations", ctx));
         api.addHandler("bindings/dedupe", HandlerType.POST, ctx -> forward("bindings/dedupe", ctx));
         api.addHandler("bindings/rebuild-by-name", HandlerType.POST, ctx -> forward("bindings/rebuild-by-name", ctx));
+        api.addHandler("bindings/routes", HandlerType.GET, ctx -> forward("bindings/routes", ctx));
+        api.addHandler("bindings/plan", HandlerType.POST, ctx -> forward("bindings/plan", ctx));
+        api.addHandler("bindings/route", HandlerType.POST, ctx -> forward("bindings/route", ctx));
+        api.addHandler("bindings/history", HandlerType.GET, ctx -> forward("bindings/history", ctx));
+        api.addHandler("bindings/undo", HandlerType.POST, ctx -> forward("bindings/undo", ctx));
         api.addHandler("status", HandlerType.GET, ctx -> {
             ctx.status(200);
             ctx.contentType("application/json; charset=utf-8");

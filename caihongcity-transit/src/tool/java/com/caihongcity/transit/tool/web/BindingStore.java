@@ -20,11 +20,17 @@ public final class BindingStore {
     private final ToolPaths paths;
     private final Revision revision;
     private final MtrApi mtr;
+    private final BindHistory history;
 
     public BindingStore(ToolPaths paths, Revision revision, MtrApi mtr) {
         this.paths = paths;
         this.revision = revision;
         this.mtr = mtr;
+        this.history = new BindHistory(paths, revision);
+    }
+
+    public BindHistory history() {
+        return history;
     }
 
     public synchronized Bindings load() {
@@ -67,6 +73,7 @@ public final class BindingStore {
             throw new IllegalArgumentException("rmpKey 与 mtrId 都不能为空");
         }
         final Bindings bindings = load();
+        history.push("绑定车站", rmpKey + " ↔ " + mtrId);
         bindings.put(new Bindings.Entry(rmpKey, mtrId, name == null ? "" : name, "manual", false, Io.now()));
         bindings.save(paths.bindingsFile());
         revision.bump();
@@ -76,6 +83,7 @@ public final class BindingStore {
         final Bindings bindings = load();
         final Bindings.Entry removed = bindings.remove(rmpKey);
         if (removed != null) {
+            history.push("解绑车站", rmpKey + " ↔ " + removed.mtrId());
             bindings.save(paths.bindingsFile());
             revision.bump();
         }
@@ -86,6 +94,7 @@ public final class BindingStore {
         final Bindings bindings = load();
         final List<String> dropped = bindings.dedupeByMtr();
         if (!dropped.isEmpty()) {
+            history.push("清理多对一", "丢弃 " + dropped.size() + " 条");
             bindings.save(paths.bindingsFile());
             revision.bump();
         }
@@ -113,6 +122,7 @@ public final class BindingStore {
         if (matched == 0) {
             return 0;
         }
+        history.push("按站名重建", "匹配 " + matched + " 条");
         bindings.clear();
         for (Bindings.Entry entry : planned) {
             bindings.put(entry);
@@ -147,6 +157,155 @@ public final class BindingStore {
             list.add(item);
         }
         return list;
+    }
+
+    // ---- 整条交路绑定 ----
+
+    /** 交路清单，供弹框选择。 */
+    public synchronized Map<String, Object> routes() {
+        final Map<String, Object> root = new LinkedHashMap<>();
+        root.put("rmp", describe(RouteCatalog.rmpLines(paths)));
+        root.put("mtr", describe(RouteCatalog.mtrLines(mtr.routes())));
+        return root;
+    }
+
+    private static List<Map<String, Object>> describe(List<RouteCatalog.Line> lines) {
+        final List<Map<String, Object>> result = new ArrayList<>();
+        for (RouteCatalog.Line line : lines) {
+            final List<Map<String, Object>> stops = new ArrayList<>();
+            for (RouteCatalog.Stop stop : line.stops()) {
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("key", stop.key());
+                item.put("name", stop.name());
+                stops.add(item);
+            }
+            final Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", line.id());
+            item.put("side", line.side());
+            item.put("label", line.label());
+            item.put("code", line.code());
+            item.put("city", line.city());
+            item.put("color", line.color());
+            item.put("direction", line.direction());
+            item.put("stations", stops);
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** 一条对位。status：new 新绑 / same 已一致 / rebind 该线路图站原绑了别的站 / take 该游戏站被别的站占着。 */
+    public record RoutePair(int index, String rmpKey, String rmpName, String mtrId, String mtrName, String status) {
+    }
+
+    /** 对位结果。 */
+    public record RoutePlan(RouteCatalog.Line rmpLine, RouteCatalog.Line mtrLine, int rmpStart, int mtrStart,
+                            List<RoutePair> pairs, List<String> warnings, boolean directionConflict) {
+        String detail() {
+            return rmpLine.label() + " → " + mtrLine.label() + " · " + pairs.size() + " 站";
+        }
+    }
+
+    /** 只算不写。 */
+    public synchronized RoutePlan planRoute(String rmpRouteId, String rmpStart, String mtrRouteId, String mtrStart) {
+        final RouteCatalog.Line rmpLine = findLine(RouteCatalog.rmpLines(paths), rmpRouteId, "RMP");
+        final RouteCatalog.Line mtrLine = findLine(RouteCatalog.mtrLines(mtr.routes()), mtrRouteId, "MTR");
+        final int rmpIndex = indexOf(rmpLine, rmpStart, "RMP");
+        final int mtrIndex = indexOf(mtrLine, mtrStart, "MTR");
+        final List<RouteCatalog.Stop> rmpTail = rmpLine.stops().subList(rmpIndex, rmpLine.stops().size());
+        final List<RouteCatalog.Stop> mtrTail = mtrLine.stops().subList(mtrIndex, mtrLine.stops().size());
+        final int count = Math.min(rmpTail.size(), mtrTail.size());
+
+        final Bindings bindings = load();
+        final List<RoutePair> pairs = new ArrayList<>();
+        int same = 0;
+        int directHits = 0;
+        int reverseHits = 0;
+        for (int i = 0; i < count; i++) {
+            final RouteCatalog.Stop rmp = rmpTail.get(i);
+            final RouteCatalog.Stop mtrStop = mtrTail.get(i);
+            final Bindings.Entry current = bindings.get(rmp.key());
+            final String owner = bindings.rmpOf(mtrStop.key());
+            String status = "new";
+            if (current != null && mtrStop.key().equals(current.mtrId())) {
+                status = "same";
+                same++;
+            } else if (current != null) {
+                status = "rebind";
+            }
+            if (owner != null && !owner.equals(rmp.key())) {
+                status = "rebind".equals(status) ? "conflict" : "take";
+            }
+            pairs.add(new RoutePair(i + 1, rmp.key(), rmp.name(), mtrStop.key(), mtrStop.name(), status));
+            if (Bindings.sameName(rmp.name(), mtrStop.name())) {
+                directHits++;
+            }
+            // 反向对位：拿这一条 RMP 站去对距离末尾同样位置的 MTR 站
+            final RouteCatalog.Stop mirrored = mtrTail.get(count - 1 - i);
+            if (Bindings.sameName(rmp.name(), mirrored.name())) {
+                reverseHits++;
+            }
+        }
+
+        final List<String> warnings = new ArrayList<>();
+        if (count == 0) {
+            warnings.add("两侧都没站可绑");
+        }
+        if (rmpTail.size() != mtrTail.size()) {
+            warnings.add("站数不等：" + rmpLine.label() + " 剩 " + rmpTail.size()
+                    + " 站，" + mtrLine.label() + " 剩 " + mtrTail.size() + " 站，按 " + count + " 站对位");
+        }
+        final boolean conflict = reverseHits > directHits && reverseHits > 0;
+        if (conflict) {
+            warnings.add("两侧方向相反：按逆序对位才对得上站名，需要正向请切换另一条交路");
+        }
+        if (same == count && count > 0) {
+            warnings.add("这 " + count + " 站已经全部绑好，本次不会有变化");
+        }
+        return new RoutePlan(rmpLine, mtrLine, rmpIndex, mtrIndex, pairs, warnings, conflict);
+    }
+
+    /** 落盘：按下标逐站写绑定，一次操作一条撤回记录。 */
+    public synchronized int applyRoute(String rmpRouteId, String rmpStart, String mtrRouteId, String mtrStart) {
+        final RoutePlan plan = planRoute(rmpRouteId, rmpStart, mtrRouteId, mtrStart);
+        if (plan.pairs().isEmpty()) {
+            throw new IllegalArgumentException("对位结果是空的，没有可绑定的站");
+        }
+        final Bindings bindings = load();
+        history.push("按交路绑定", plan.detail());
+        for (RoutePair pair : plan.pairs()) {
+            bindings.put(new Bindings.Entry(pair.rmpKey(), pair.mtrId(), pair.mtrName(), "route", false, Io.now()));
+        }
+        bindings.save(paths.bindingsFile());
+        revision.bump();
+        return plan.pairs().size();
+    }
+
+    public synchronized Map<String, Object> undo(long seq) {
+        return history.undo(seq);
+    }
+
+    private static RouteCatalog.Line findLine(List<RouteCatalog.Line> lines, String id, String side) {
+        if (id == null || id.isBlank()) {
+            throw new IllegalArgumentException("先选 " + side + " 交路");
+        }
+        for (RouteCatalog.Line line : lines) {
+            if (line.id().equals(id)) {
+                return line;
+            }
+        }
+        throw new IllegalArgumentException("找不到 " + side + " 交路：" + id);
+    }
+
+    private static int indexOf(RouteCatalog.Line line, String startKey, String side) {
+        if (startKey == null || startKey.isBlank()) {
+            return 0;
+        }
+        for (int i = 0; i < line.stops().size(); i++) {
+            if (line.stops().get(i).key().equals(startKey)) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException("起点不在 " + side + " 交路里：" + startKey);
     }
 
     // ---- 以下为数据源读取 ----

@@ -70,6 +70,11 @@ public final class ToolService {
         return bindings;
     }
 
+    /** MTR 交路（供 CLI 与扩展复用）。 */
+    public java.util.List<Map<String, Object>> mtrRoutes() {
+        return mtrApi.routes();
+    }
+
     /** MTR 的网页端口：读 {@code config/mtr.json} 的 webserverPort，缺失回落到 8888。 */
     public int mtrPort() {
         return mtrPort;

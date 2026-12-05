@@ -39,6 +39,22 @@
   .ok { color: #067647; }
   .pill { display: inline-block; padding: 0 6px; border-radius: 999px; background: #f3f4f6; font-size: 11px; color: #4b5563; }
   iframe { width: 100%; height: 100%; border: 0; background: #fff; border-radius: 8px; }
+  .modal { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; z-index: 40; }
+  .modal[hidden] { display: none; }
+  .sheet { background: #fff; border-radius: 10px; width: min(920px, 94vw); max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0,0,0,.25); }
+  .sheet h3 { margin: 0; padding: 12px 16px; font-size: 14px; border-bottom: 1px solid #f0f1f3; }
+  .sheet .content { padding: 12px 16px; overflow: auto; }
+  .sheet .foot { padding: 10px 16px; border-top: 1px solid #f0f1f3; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+  .grid2 { display: grid; grid-template-columns: 1fr 220px; gap: 8px 10px; align-items: center; }
+  .grid2 label { color: #6b7280; font-size: 12px; }
+  .grid2 select { width: 100%; padding: 4px 6px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; }
+  .warn { background: #fffaeb; border: 1px solid #fedf89; color: #93370d; border-radius: 6px; padding: 6px 10px; font-size: 12px; margin: 10px 0 0; }
+  .planWrap { max-height: 42vh; overflow: auto; margin-top: 10px; border: 1px solid #f0f1f3; border-radius: 6px; }
+  .st { font-size: 11px; }
+  .st.new { color: #175cd3; }
+  .st.same { color: #067647; }
+  .st.rebind { color: #b54708; }
+  .st.take, .st.conflict { color: #b42318; }
   .toast { position: fixed; right: 16px; bottom: 16px; background: #111827; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: .92; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } section { height: 60vh; } }
@@ -70,6 +86,8 @@
 
   <section>
     <h2>车站绑定<span class="spacer"></span><span class="muted" id="bindHint"></span>
+      <button class="btn" id="routeBtn">绑定整条交路</button>
+      <button class="btn" id="undoBtn">撤回</button>
       <button class="btn" id="dedupeBtn">清理多对一</button>
       <button class="btn" id="rebuildBtn">按站名重建</button>
     </h2>
@@ -99,6 +117,46 @@
     </div>
   </section>
 </main>
+<div class="modal" id="routeModal" hidden>
+  <div class="sheet">
+    <h3>绑定整条交路</h3>
+    <div class="content">
+      <div class="grid2">
+        <label>RMP 交路</label><label>起点</label>
+        <select id="rmpRouteSel"></select>
+        <select id="rmpStartSel"></select>
+        <label>MTR 交路</label><label>起点</label>
+        <select id="mtrRouteSel"></select>
+        <select id="mtrStartSel"></select>
+      </div>
+      <div id="planWarn"></div>
+      <div class="planWrap">
+        <table>
+          <thead><tr><th style="width:44px;">#</th><th>线路图车站</th><th>游戏车站</th><th style="width:96px;">状态</th></tr></thead>
+          <tbody id="planRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="muted" id="planCount"></span>
+      <span class="spacer" style="flex:1;"></span>
+      <button class="btn" id="planCancel">取消</button>
+      <button class="btn primary" id="planApply">绑定</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="undoModal" hidden>
+  <div class="sheet" style="width:min(720px,94vw);">
+    <h3>撤回绑定操作（保留最近 32 条）</h3>
+    <div class="content">
+      <div class="muted" style="margin-bottom:8px;">撤回某条会恢复到它执行前的状态，并丢弃它之后的记录。</div>
+      <div id="undoList"></div>
+    </div>
+    <div class="foot"><button class="btn" id="undoClose">关闭</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -291,6 +349,138 @@
         }
       }).catch(function () {});
   }
+
+  // ---------- 整条交路绑定 ----------
+  var routeData = { rmp: [], mtr: [] };
+
+  function lineById(side, id) {
+    return (routeData[side] || []).filter(function (l) { return l.id === id; })[0];
+  }
+
+  function fillRouteSelect(sel, lines) {
+    sel.innerHTML = '';
+    (lines || []).forEach(function (line) {
+      var option = document.createElement('option');
+      option.value = line.id;
+      option.textContent = line.label;
+      sel.appendChild(option);
+    });
+  }
+
+  function fillStartSelect(side) {
+    var routeSel = $(side + 'RouteSel'), startSel = $(side + 'StartSel');
+    var line = lineById(side, routeSel.value);
+    startSel.innerHTML = '';
+    if (!line) { return; }
+    line.stations.forEach(function (stop, index) {
+      var option = document.createElement('option');
+      option.value = stop.key;
+      option.textContent = (index + 1) + '. ' + stop.name;
+      startSel.appendChild(option);
+    });
+  }
+
+  function refreshPlan() {
+    var rmpRouteId = $('rmpRouteSel').value, mtrRouteId = $('mtrRouteSel').value;
+    if (!rmpRouteId || !mtrRouteId) { $('planRows').innerHTML = ''; $('planCount').textContent = ''; return; }
+    api('/bindings/plan', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rmpRouteId: rmpRouteId, rmpStart: $('rmpStartSel').value,
+        mtrRouteId: mtrRouteId, mtrStart: $('mtrStartSel').value
+      })
+    }).then(function (plan) {
+      var labels = { new: '将绑定', same: '已一致', rebind: '改绑', take: '改绑·游戏站被占', conflict: '改绑·两侧都被占' };
+      var rows = $('planRows');
+      rows.innerHTML = '';
+      (plan.pairs || []).forEach(function (p) {
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td class="muted">' + p.index + '</td>'
+          + '<td>' + esc(p.rmpName) + '</td>'
+          + '<td>' + esc(p.mtrName) + '<div class="muted">' + esc(p.mtrId) + '</div></td>'
+          + '<td><span class="st ' + esc(p.status) + '">' + (labels[p.status] || p.status) + '</span></td>';
+        rows.appendChild(tr);
+      });
+      if (!(plan.pairs || []).length) {
+        rows.innerHTML = '<tr><td colspan="4" class="muted">两侧没有可对位的站</td></tr>';
+      }
+      var warn = '';
+      (plan.warnings || []).forEach(function (w) { warn += '<div class="warn">' + esc(w) + '</div>'; });
+      $('planWarn').innerHTML = warn;
+      $('planCount').textContent = '对位 ' + plan.count + ' 站（RMP 剩 ' + plan.rmpRemaining + ' / MTR 剩 ' + plan.mtrRemaining + '）';
+      $('planApply').disabled = !plan.count;
+    }).catch(function (e) { $('planWarn').innerHTML = '<div class="warn">' + esc(e.message) + '</div>'; });
+  }
+
+  $('routeBtn').onclick = function () {
+    api('/bindings/routes').then(function (r) {
+      routeData = { rmp: r.rmp || [], mtr: r.mtr || [] };
+      fillRouteSelect($('rmpRouteSel'), routeData.rmp);
+      fillRouteSelect($('mtrRouteSel'), routeData.mtr);
+      $('routeModal').hidden = false;
+      fillStartSelect('rmp');
+      fillStartSelect('mtr');
+      refreshPlan();
+    }).catch(function (e) { toast('读取交路失败：' + e.message); });
+  };
+
+  $('rmpRouteSel').onchange = function () { fillStartSelect('rmp'); refreshPlan(); };
+  $('mtrRouteSel').onchange = function () { fillStartSelect('mtr'); refreshPlan(); };
+  $('rmpStartSel').onchange = refreshPlan;
+  $('mtrStartSel').onchange = refreshPlan;
+  $('planCancel').onclick = function () { $('routeModal').hidden = true; };
+  $('planApply').onclick = function () {
+    var count = $('planCount').textContent;
+    if (!confirm('按预览绑定整条交路？' + count)) { return; }
+    api('/bindings/route', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rmpRouteId: $('rmpRouteSel').value, rmpStart: $('rmpStartSel').value,
+        mtrRouteId: $('mtrRouteSel').value, mtrStart: $('mtrStartSel').value
+      })
+    }).then(function (r) {
+      toast('已绑定 ' + r.bound + ' 站，可在「撤回」里撤销');
+      $('routeModal').hidden = true;
+      loadState();
+    }).catch(function (e) { toast('绑定失败：' + e.message); });
+  };
+
+  // ---------- 撤回 ----------
+  function openUndo() {
+    api('/bindings/history').then(function (r) {
+      var box = $('undoList');
+      box.innerHTML = '';
+      var items = r.items || [];
+      if (!items.length) { box.innerHTML = '<div class="muted">还没有可撤回的操作</div>'; }
+      items.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'row';
+        row.style.margin = '0 0 6px';
+        row.innerHTML = '<span class="pill">#' + it.seq + '</span>'
+          + '<span class="muted">' + esc(it.at) + '</span>'
+          + '<strong>' + esc(it.action) + '</strong>'
+          + '<span class="muted">' + esc(it.detail) + '</span>';
+        var btn = document.createElement('button');
+        btn.className = 'btn danger';
+        btn.textContent = '撤回';
+        btn.style.marginLeft = 'auto';
+        btn.onclick = function () {
+          if (!confirm('撤回「' + it.action + ' ' + it.detail + '」？之后的记录会一并丢弃。')) { return; }
+          api('/bindings/undo', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ seq: it.seq })
+          }).then(function () { toast('已撤回 #' + it.seq); openUndo(); loadState(); })
+            .catch(function (e) { toast('撤回失败：' + e.message); });
+        };
+        row.appendChild(btn);
+        box.appendChild(row);
+      });
+      $('undoModal').hidden = false;
+    }).catch(function (e) { toast('读取历史失败：' + e.message); });
+  }
+
+  $('undoBtn').onclick = openUndo;
+  $('undoClose').onclick = function () { $('undoModal').hidden = true; };
 
   loadState();
   loadStations();

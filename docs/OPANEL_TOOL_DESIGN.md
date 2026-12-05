@@ -152,7 +152,8 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 | --- | --- | --- |
 | M1 | 完成 | `tool/web/{PageStore,BindingStore,Revision,MtrApi,ToolService,ToolRouter}`；文件白名单、原子写、时间戳备份、`map/.revision` |
 | M2 | 完成 | `ToolServer`（3000 端口、登录页、会话 cookie、限速）、`config/opanel.json` 生成与校验（vended jBCrypt）、两页 UI、预览 iframe、3 秒修订轮询 |
-| M3 | 骨架 | `caihongcity-transit-opanel` 可编译可打包，`ToolHost` 反射门面已在主模组就位；扩展侧只注册了 `state/revision/files/bindings/status`，写接口待补 |
+| M3 | 完成（交路批量 + 撤回） | RMP 交路枚举（`RouteCatalog`）、对位预览、写入、`BindHistory`（32 条快照）、扩展路由；OPanel 真机未验 |
+| M3-原 | 骨架 | `caihongcity-transit-opanel` 可编译可打包，`ToolHost` 反射门面已在主模组就位；扩展侧只注册了 `state/revision/files/bindings/status`，写接口待补 |
 | M4 | 待做 | 双 jar 发布脚本、README/文档收尾、互斥验收 |
 
 启动方式：服务端 `SERVER_STARTED` 时自动调用 `ToolBootstrap.start()`；检测到 `opanel` 模组就只打印提示，不监听端口。

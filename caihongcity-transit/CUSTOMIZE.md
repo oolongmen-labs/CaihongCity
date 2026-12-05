@@ -141,6 +141,11 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
   - 编辑并保存 `index.html` / `theme.css` / `theme.js` / `rmp/render.js` / `priority.json`，
     每次保存前自动备份，可一键回滚到上一版；
   - 车站一对一绑定（选线路图车站 → 选游戏车站）、解绑、清理多对一、按站名重建；
+  - **绑定整条交路**：弹框里各选一条交路（RMP 侧按 `lineCode`+`color` 检测出的线链，正/反向各算一条；
+    MTR 侧直接取交路），再各选一个起点，两侧按**下标逐站对位**，绑定前先出完整预览
+    （将绑定 / 已一致 / 改绑，红色标出会被抢的旧绑定），确认后一次写入；
+  - **撤回**：每一次绑定写盘（单站绑定、解绑、清理多对一、按站名重建、按交路绑定）都会先存一份快照，
+    最多保留 **32 条**；「撤回」列表里点某一条就恢复到它执行前的状态，并丢弃它之后的记录（不支持重做）。
   - 右侧嵌入式预览是从 MTR 端口（`config/mtr.json` 的 `webserverPort`）加载的成品页面，
     保存后修订号变化，预览与已打开的地图页会在 3 秒内自动刷新。
 
@@ -151,6 +156,17 @@ curl -s -c cj -X POST http://127.0.0.1:3000/api/tool/session -d '{"key":"<key>"}
 curl -s -b cj http://127.0.0.1:3000/api/tool/state
 curl -s -b cj "http://127.0.0.1:3000/api/tool/files?name=index.html"
 curl -s -b cj http://127.0.0.1:3000/api/tool/bindings
+
+# 交路列表 → 预览对位 → 写入
+curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/routes
+curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/plan -d \
+  '{"rmpRouteId":"rmp:7:f","mtrRouteId":"mtr:CFD58DD1123EB399"}'
+curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/route -d \
+  '{"rmpRouteId":"rmp:7:f","mtrRouteId":"mtr:CFD58DD1123EB399"}'
+
+# 撤回（先看历史，再按序号撤回）
+curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/history
+curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo -d '{"seq":3}'
 ```
 
 ### 已经能用的校验

@@ -2,6 +2,10 @@ package com.caihongcity.transit.tool;
 
 import java.io.PrintStream;
 import java.nio.file.Path;
+import com.caihongcity.transit.tool.web.BindingStore;
+import com.caihongcity.transit.tool.web.RouteCatalog;
+import com.caihongcity.transit.tool.web.ToolService;
+
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +24,9 @@ public final class BindCli {
 
     public int run(String[] args, PrintStream out) {
         final String sub = args.length == 0 ? "list" : args[0];
+        if (sub.equals("routes") || sub.equals("route") || sub.equals("history") || sub.equals("undo")) {
+            return runRoute(sub, args, out);
+        }
         final Path file = paths.bindingsFile();
         if (!Io.exists(file)) {
             out.println("还没有 bindings.json（先 import-rmp 并建立绑定）");
@@ -92,6 +99,85 @@ public final class BindCli {
             }
             default -> {
                 out.println("用法：bind list | set <rmpKey> <mtrId> [名字] | unset <rmpKey|mtrId> | dedupe [--dry]");
+                return 2;
+            }
+        }
+    }
+
+    /** 整条交路绑定 / 撤回。数据源与网页端是同一套（MTR 端口从 config/mtr.json 读）。 */
+    private int runRoute(String sub, String[] args, PrintStream out) {
+        final ToolService service = ToolService.of(paths);
+        final BindingStore store = service.bindings();
+        switch (sub) {
+            case "routes" -> {
+                final var lines = RouteCatalog.rmpLines(paths);
+                out.println("RMP 交路（" + lines.size() + " 条）：");
+                for (RouteCatalog.Line line : lines) {
+                    out.println("  " + line.id());
+                    out.println("      " + line.label() + "  首站 " + line.stops().get(0).name()
+                            + "  末站 " + line.stops().get(line.stops().size() - 1).name());
+                }
+                final var mtrLines = RouteCatalog.mtrLines(service.mtrRoutes());
+                out.println("MTR 交路（" + mtrLines.size() + " 条）：");
+                for (RouteCatalog.Line line : mtrLines) {
+                    out.println("  " + line.id() + "  " + line.label());
+                }
+                return 0;
+            }
+            case "route" -> {
+                if (args.length < 5) {
+                    out.println("用法：bind route <rmpRouteId> <rmpStart|-> <mtrRouteId> <mtrStart|-> [--dry]");
+                    return 2;
+                }
+                final boolean dry = List.of(args).contains("--dry");
+                final String rmpStart = "-".equals(args[2]) ? "" : args[2];
+                final String mtrStart = "-".equals(args[4]) ? "" : args[4];
+                final var plan = store.planRoute(args[1], rmpStart, args[3], mtrStart);
+                out.println(plan.rmpLine().label() + "  →  " + plan.mtrLine().label());
+                for (String warning : plan.warnings()) {
+                    out.println("  ! " + warning);
+                }
+                for (var pair : plan.pairs()) {
+                    out.println("  " + pair.index() + ". " + pair.rmpName() + "  ↔  " + pair.mtrName()
+                            + "  [" + pair.status() + "]");
+                }
+                if (dry) {
+                    out.println("（--dry：没有写盘）");
+                    return 0;
+                }
+                final int bound = store.applyRoute(args[1], rmpStart, args[3], mtrStart);
+                out.println("已绑定 " + bound + " 站，可撤回：bind undo");
+                return 0;
+            }
+            case "history" -> {
+                final var items = store.history().list();
+                out.println("最近 " + items.size() + " 条绑定操作（最多 " + store.history().CAPACITY + " 条）：");
+                for (var item : items) {
+                    out.println("  #" + item.get("seq") + "  " + item.get("at") + "  " + item.get("action")
+                            + "  " + item.get("detail"));
+                }
+                return 0;
+            }
+            case "undo" -> {
+                final long seq = args.length > 1 ? Long.parseLong(args[1]) : 0;
+                if (seq <= 0) {
+                    final var items = store.history().list();
+                    if (items.isEmpty()) {
+                        out.println("没有可撤回的操作");
+                        return 1;
+                    }
+                    final long latest = (long) items.get(0).get("seq");
+                    final var result = store.undo(latest);
+                    out.println("已撤回 #" + latest + "：" + result.get("action"));
+                    return 0;
+                }
+                final var result = store.undo(seq);
+                out.println(Boolean.TRUE.equals(result.get("ok"))
+                        ? "已撤回 #" + seq + "：" + result.get("action")
+                        : String.valueOf(result.get("error")));
+                return 0;
+            }
+            default -> {
                 return 2;
             }
         }

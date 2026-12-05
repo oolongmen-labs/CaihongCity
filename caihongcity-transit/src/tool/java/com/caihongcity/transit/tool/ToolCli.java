@@ -148,6 +148,10 @@ public final class ToolCli {
         out.println("                                 导入 RMP 存档为 map/rmp/network.json");
         out.println("  bind list | set <rmpKey> <mtrId> [名字] | unset <rmpKey|mtrId> | dedupe [--dry]");
         out.println("                                 维护线路图车站 ⇄ 游戏车站的一对一绑定");
+        out.println("  bind routes                    列出 RMP / MTR 两侧的交路");
+        out.println("  bind route <rmp交路> <RMP起点|-> <MTR交路> <MTR起点|-> [--dry]");
+        out.println("                                 按交路整条对位绑定（网页「绑定整条交路」的等效命令）");
+        out.println("  bind history | undo [序号]      查看 / 撤回最近的绑定操作（保留 32 条）");
         out.println("  legend list | add <id…> | remove <id…> | clear");
         out.println("                                 管理图例元素（不绑定、不可点）");
         out.println("  legend rect <x1> <y1> <x2> <y2> 按矩形批量框选为图例（RMP 画布坐标）");

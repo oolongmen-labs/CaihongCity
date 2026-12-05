@@ -35,6 +35,13 @@ public final class ToolRouter {
                 case "DELETE /bindings" -> unbind(request);
                 case "POST /bindings/dedupe" -> dedupe();
                 case "POST /bindings/rebuild-by-name" -> rebuild();
+                case "GET /bindings/routes" -> HttpResponse.json(200, Json.write(service.bindings().routes()));
+                case "POST /bindings/plan" -> routePlan(request);
+                case "POST /bindings/route" -> routeBind(request);
+                case "GET /bindings/history" -> HttpResponse.json(200, Json.write(Map.of(
+                        "capacity", BindHistory.CAPACITY,
+                        "items", service.bindings().history().list())));
+                case "POST /bindings/undo" -> undo(request);
                 default -> HttpResponse.json(404, error("未知接口 " + request.method() + " " + path));
             };
         } catch (IllegalArgumentException e) {
@@ -134,6 +141,61 @@ public final class ToolRouter {
                 "ok", true,
                 "matched", matched,
                 "revision", service.revision().current())));
+    }
+
+    private HttpResponse routePlan(HttpRequest request) {
+        final Map<String, Object> body = Json.parseObject(request.bodyText());
+        final var plan = service.bindings().planRoute(
+                Json.string(body, "rmpRouteId", ""), Json.string(body, "rmpStart", ""),
+                Json.string(body, "mtrRouteId", ""), Json.string(body, "mtrStart", ""));
+        final Map<String, Object> root = new LinkedHashMap<>();
+        root.put("ok", true);
+        root.put("rmpLabel", plan.rmpLine().label());
+        root.put("mtrLabel", plan.mtrLine().label());
+        root.put("rmpStart", plan.rmpStart());
+        root.put("mtrStart", plan.mtrStart());
+        root.put("rmpRemaining", plan.rmpLine().stops().size() - plan.rmpStart());
+        root.put("mtrRemaining", plan.mtrLine().stops().size() - plan.mtrStart());
+        root.put("directionConflict", plan.directionConflict());
+        root.put("warnings", plan.warnings());
+        final var pairs = new java.util.ArrayList<Map<String, Object>>();
+        for (var pair : plan.pairs()) {
+            final Map<String, Object> item = new LinkedHashMap<>();
+            item.put("index", pair.index());
+            item.put("rmpKey", pair.rmpKey());
+            item.put("rmpName", pair.rmpName());
+            item.put("mtrId", pair.mtrId());
+            item.put("mtrName", pair.mtrName());
+            item.put("status", pair.status());
+            item.put("existing", pair.status().equals("same"));
+            pairs.add(item);
+        }
+        root.put("pairs", pairs);
+        root.put("count", pairs.size());
+        return HttpResponse.json(200, Json.write(root));
+    }
+
+    private HttpResponse routeBind(HttpRequest request) {
+        final Map<String, Object> body = Json.parseObject(request.bodyText());
+        final int count = service.bindings().applyRoute(
+                Json.string(body, "rmpRouteId", ""), Json.string(body, "rmpStart", ""),
+                Json.string(body, "mtrRouteId", ""), Json.string(body, "mtrStart", ""));
+        return HttpResponse.json(200, Json.write(Map.of(
+                "ok", true,
+                "bound", count,
+                "revision", service.revision().current())));
+    }
+
+    private HttpResponse undo(HttpRequest request) {
+        final Map<String, Object> body = Json.parseObject(request.bodyText());
+        final long seq = (long) Json.number(body, "seq", 0);
+        final Map<String, Object> result = service.bindings().undo(seq);
+        if (!Boolean.TRUE.equals(result.get("ok"))) {
+            return HttpResponse.json(404, error(String.valueOf(result.get("error"))));
+        }
+        final Map<String, Object> root = new LinkedHashMap<>(result);
+        root.put("revision", service.revision().current());
+        return HttpResponse.json(200, Json.write(root));
     }
 
     private static String normalize(String path) {
