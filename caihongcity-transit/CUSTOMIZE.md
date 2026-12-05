@@ -358,6 +358,29 @@ MTR 里一条双向线路在 `stations-and-routes` 接口里是**两条记录**�
   需要自己画线时用这个，再按需合并；
 - `CaihongMap.directions(key)` 保留（旧字段不变，新增 `kind` 与 `label`）。
 
+### 在线玩家（`clients`）
+
+数据来自官方的 `/mtr/api/map/clients?dimension=N`（与站点同源、无鉴权），页面默认 3 秒轮询一次；
+标签页不可见时跳过，接口报错或返回空数组一律按「当前没有在线玩家」处理，不影响其它图层。
+
+```js
+M.players();        // → [{ id, name, x, y, z, routeId, stationId, line, station, riding }]
+M.playersInfo();    // → { ok, error, at, count, poll, visible, follow }
+M.refreshPlayers(); // 立刻拉一次（不等轮询）
+M.showPlayers(false);      M.showPlayers(true);   // 显示 / 隐藏玩家层
+M.setPlayerPoll(5000);     // 轮询间隔（ms，最小 1000）
+M.focusPlayer(id, 4);      // 定位到玩家（可选缩放倍数）
+M.followPlayer(id);        // 跟随；传 null 解除
+M.following();             // → 正在跟随的玩家 id | null
+M.openPlayer(id);          M.openPlayerList();
+```
+
+- `riding` 为 `null` 或 `{ routeId, line, from, to, groupKey }`，`line` 是线路显示名（如 `30路`），
+  `from` / `to` 是两个端点的站名；在乘时地图上会把该区段加粗描出。
+- 版式四个键：`playerR`（圆点半径，屏幕 px）、`playerHalo`（外圈倍数）、`playerFont`（名字字号）、`playerPoll`（轮询间隔）。
+- 玩家名画在圆点**下方**、站名在圆点**上方**，避免两者互相压字；名字块底色读 `--halo`。
+- 跟随只影响平移：拖动 / 滚轮 / `+−` / `Esc` 都会解除跟随（`S.follow` 置空）。
+
 ### 车站优先级（缩放分级）
 
 页面会自动给每个车站算一个权重，再按权重排名分 6 档（0~5，5 最高）。**权重按线路类型累加**，
@@ -430,7 +453,8 @@ MTR 里一条双向线路在 `stations-and-routes` 接口里是**两条记录**�
     "lineWidth": 5.4, "hollowCore": 0.55, "parallelGap": 1.06,
     "stationR": 4.9, "stationStep": 1.55,
     "labelFont": 11.6, "labelGap": 5.4, "leaderMin": 1.9,
-    "arrowScale": 1, "arrowStart": 26, "arrowGap": 88, "arrowMax": 24, "detourClear": 2.6
+    "arrowScale": 1, "arrowStart": 26, "arrowGap": 88, "arrowMax": 24, "detourClear": 2.6,
+    "playerR": 7.0, "playerHalo": 1.9, "playerFont": 11, "playerPoll": 3000   // 玩家层
   }
 }
 ```

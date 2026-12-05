@@ -9,13 +9,13 @@
   --bg:#f1f4f9; --stage:#eef2f8; --panel:rgba(255,255,255,.92); --panel-solid:#ffffff;
   --text:#1b2434; --muted:#6a7688; --line:#d9e1ec; --chip:#ffffff; --hover:#f3f7fd;
   --grid:rgba(27,36,52,.06); --shadow:0 12px 34px rgba(20,35,60,.14); --accent:#2f6fed;
-  --halo:#eef2f8;
+  --halo:#eef2f8; --player:#7c3aed;
 }
 [data-theme="dark"]{
   --bg:#0b0f16; --stage:#0a0e14; --panel:rgba(21,27,38,.9); --panel-solid:#151b26;
   --text:#e6edf3; --muted:#8b949e; --line:#2a3342; --chip:#0a0e14; --hover:#1b2333;
   --grid:rgba(255,255,255,.05); --shadow:0 12px 34px rgba(0,0,0,.5); --accent:#5b9dff;
-  --halo:#0a0e14;
+  --halo:#0a0e14; --player:#a78bfa;
 }
 *{box-sizing:border-box}
 html,body{overscroll-behavior:none;height:100%;margin:0}
@@ -133,6 +133,17 @@ svg#map.panning{cursor:grabbing}
 .empty{color:var(--muted);font-size:12.5px;line-height:1.9;padding:10px 0}
 .divider{height:1px;background:var(--line);margin:14px 0}
 
+/* ---------- 玩家 ---------- */
+.pl{cursor:pointer}
+.pl-nm{font-weight:500;pointer-events:none;user-select:none}
+.plitem{display:flex;align-items:center;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.plitem:hover{background:var(--hover)}
+.plitem .pd{width:10px;height:10px;border-radius:50%;background:var(--player);flex:none;box-shadow:0 0 0 2px var(--panel-solid)}
+.plitem .t{flex:1;min-width:0}
+.plitem .r1{display:block;font-size:13px;font-weight:600;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plitem .r2{display:block;color:var(--muted);font-size:11.5px;line-height:1.5;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plitem .go{font-size:11.5px;color:var(--accent);flex:none}
+
 /* ---------- 菜单 ---------- */
 .menubtn{
   position:absolute;right:16px;bottom:16px;width:46px;height:46px;border-radius:50%;
@@ -216,6 +227,7 @@ svg#map.panning{cursor:grabbing}
   #map.preview #gFare, #map.preview #gLines, #map.preview #gInter,
   #map.preview #gStations, #map.preview #gSel { opacity:.20; filter:grayscale(1); transition:opacity .18s }
   #map.preview #gLabels { opacity:.10; filter:grayscale(1) }
+  #map.preview #gPlayers { opacity:.22; filter:grayscale(1) }
   #map.preview #gPreview { pointer-events:none }
   .dirpick { display:flex; align-items:center; gap:8px; margin:10px 0 2px; font-size:12px; color:var(--muted) }
   .dirpick select { flex:1; min-width:0; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:12.5px }
@@ -240,7 +252,7 @@ svg#map.panning{cursor:grabbing}
   </div>
   <div class="search">
     <span class="ico">⌕</span>
-    <input id="q" type="search" placeholder="搜索站点、线路…" autocomplete="off" aria-label="搜索站点或线路">
+    <input id="q" type="search" placeholder="搜索站点、线路、玩家…" autocomplete="off" aria-label="搜索站点、线路或玩家">
     <div class="results" id="results"></div>
   </div>
   <div class="status" id="stat">加载中…</div>
@@ -255,6 +267,7 @@ svg#map.panning{cursor:grabbing}
         <g id="gInter"></g>
         <g id="gStations"></g>
         <g id="gLabels"></g>
+        <g id="gPlayers"></g>
         <g id="gSel"></g>
         <g id="gPreview"></g>
       </g>
@@ -317,6 +330,11 @@ svg#map.panning{cursor:grabbing}
         <span>深色模式</span>
         <div class="switch" id="themeSw" role="switch"></div>
       </div>
+      <div class="field">
+        <span>显示玩家</span>
+        <div class="switch" id="playerSw" role="switch"></div>
+      </div>
+      <button class="wide" id="playerList">玩家列表（0）</button>
       <div class="field" id="rmpField" style="display:none">
         <label>车站样式（标准线路图）</label>
         <select id="rmpStyleSel"></select>
@@ -386,7 +404,17 @@ svg#map.panning{cursor:grabbing}
     selRoute: null,
     serverOffset: 0,
     arrTimer: 0,
-    typeFilter: new Set()  // 无
+    typeFilter: new Set(),  // 无
+    // 玩家层
+    players: [],           // [{id,name,x,z,routeId,stationId,routeStationId1,routeStationId2}]
+    playerAt: 0,           // 上次成功取回的时间戳
+    playerOK: null,        // null=还没请求过，true/false=最近一次结果
+    playerErr: '',
+    playerBusy: false,
+    playerTimer: 0,
+    showPlayers: true,
+    follow: null,          // 跟随的玩家 id
+    selPlayer: null
   };
 
   /* ================= 工具 ================= */
@@ -608,6 +636,8 @@ svg#map.panning{cursor:grabbing}
     if (si === 'DOTTED' || si === 'HOLLOW') S.inter = si;
     // 票价区
     S.fare = lsGet(FARE_KEY) === 'true';
+    // 玩家层
+    S.showPlayers = lsGet('show_players') !== 'false';
     syncSwitches();
     // 维度（URL 优先）
     var qs = new URLSearchParams(location.search);
@@ -626,6 +656,11 @@ svg#map.panning{cursor:grabbing}
     Array.prototype.forEach.call(seg.children, function (b) {
       b.classList.toggle('on', b.dataset.v === S.inter);
     });
+    var ps = $('playerSw');
+    if (ps) {
+      ps.classList.toggle('on', S.showPlayers);
+      ps.setAttribute('aria-checked', S.showPlayers ? 'true' : 'false');
+    }
   }
 
   /* ================= 数据 ================= */
@@ -664,6 +699,7 @@ svg#map.panning{cursor:grabbing}
       S.statAuto = S.stations.size + ' 站 · ' + gCount + ' 线' +
         (rCount > gCount ? '（' + rCount + ' 班次）' : '') + ' · ' + S.present.length + ' 类';
       if (RMP.view !== 'rmp') $('stat').textContent = S.statAuto;
+      startPlayerPoll();
     }).catch(function (e) {
       $('veilTxt').innerHTML = '线路数据读取失败：' + esc(e.message) +
         '<br><span style="font-size:12px">接口 ' + esc(API + 'stations-and-routes') + '</span>';
@@ -717,7 +753,11 @@ svg#map.panning{cursor:grabbing}
     arrowStart: 26,      // 第一个箭头距区间端点的距离（屏幕 px）
     arrowGap: 88,        // 后续箭头的间隔（屏幕 px；0 = 整段只画一个）
     arrowMax: 24,        // 单个区间最多画几个箭头（防止超长区间刷屏）
-    detourClear: 2.6     // 绕站折线离站心的额外距离（倍数线宽，世界单位，不随缩放变化）
+    detourClear: 2.6,    // 绕站折线离站心的额外距离（倍数线宽，世界单位，不随缩放变化）
+    playerR: 7.0,        // 玩家圆点半径（屏幕 px）
+    playerHalo: 1.9,     // 光圈半径（× 圆点半径）
+    playerFont: 11,      // 玩家名字号（屏幕 px）
+    playerPoll: 3000     // 玩家位置轮询间隔（毫秒，最小 1000）
   };
   function L() {
     if (!S.layout) S.layout = JSON.parse(JSON.stringify(LAYOUT_DEFAULTS));
@@ -1054,12 +1094,23 @@ svg#map.panning{cursor:grabbing}
   function renderAll() {
     if (!S.data) return;
     var sc = 1 / Math.max(S.k, 0.0001); // 屏幕像素 → 世界单位
+    // 跟随玩家：每帧把视口对到玩家身上（拖动/缩放会取消跟随）
+    if (S.follow) {
+      var fc = playerById(S.follow);
+      if (fc) {
+        var sz = stageSize();
+        S.tx = (sz.w - drawerPad()) / 2 - num(fc.x) * S.k;
+        S.ty = sz.h / 2 - num(fc.z) * S.k;
+        $('vp').setAttribute('transform', 'translate(' + S.tx.toFixed(2) + ',' + S.ty.toFixed(2) + ') scale(' + S.k.toFixed(4) + ')');
+      } else { S.follow = null; }
+    }
     S._vis = computeVisibility(sc);
     renderFare(sc);
     renderLines(sc);
     renderInterchanges(sc);
     renderStations(sc);
     renderLabels(sc);
+    renderPlayers(sc);
     renderSelection(sc);
     renderPreview(sc);
   }
@@ -1417,6 +1468,244 @@ svg#map.panning{cursor:grabbing}
     }
   }
 
+  /* ================= 玩家层 =================
+     数据来自 /mtr/api/map/clients（官方 3 秒一轮），只画「谁在哪」：
+     圆点 + 名字 + 在乘区段。玩家不参与站点优先级，也不改变线路几何。 */
+  function playerById(id) {
+    for (var i = 0; i < S.players.length; i++) if (S.players[i].id === id) return S.players[i];
+    return null;
+  }
+
+  function playerStationName(id) {
+    if (!id) return '';
+    var st = S.stations.get(id);
+    if (st) return splitName(st.name).zh;
+    var p = S.pos.get(id);
+    return p ? splitName(p.name || '').zh : '';
+  }
+  function playerRiding(c) {
+    var rt = c && c.routeId ? S.routes.get(c.routeId) : null;
+    if (!rt) return null;
+    var gk = S.groupOf.get(rt.id);
+    var g = gk ? S.groups.get(gk) : null;
+    var a = playerStationName(c.routeStationId1), b = playerStationName(c.routeStationId2);
+    return {
+      routeId: rt.id, group: g, color: hex(rt.color),
+      name: g ? g.zh : splitName(rt.name).zh,
+      from: a, to: b,
+      text: (g ? g.zh : splitName(rt.name).zh) + (a && b ? ' · ' + a + ' → ' + b : '')
+    };
+  }
+
+  // 在乘区段：两个相邻站之间一段半透明加粗线，颜色取线路色
+  function playerSegPath(c, sc) {
+    var p1 = S.pos.get(c.routeStationId1), p2 = S.pos.get(c.routeStationId2);
+    if (!p1 || !p2) return '';
+    var rt = c.routeId ? S.routes.get(c.routeId) : null;
+    var col = rt ? hex(rt.color) : '#8b949e';
+    var wdt = num(L().lineWidth) * sc * 2.6;
+    return '<path class="pl-seg" d="M' + num(p1.x).toFixed(2) + ',' + num(p1.z).toFixed(2) +
+      'L' + num(p2.x).toFixed(2) + ',' + num(p2.z).toFixed(2) + '" fill="none" stroke="' + col +
+      '" stroke-width="' + wdt.toFixed(2) + '" stroke-opacity=".32" stroke-linecap="round" pointer-events="none"/>';
+  }
+
+  function renderPlayers(sc) {
+    var g = $('gPlayers');
+    if (!g) return;
+    if (!S.showPlayers || !S.players.length) { g.innerHTML = ''; return; }
+    var pr = num(L().playerR) * sc;
+    var fs = num(L().playerFont) * sc;
+    var segs = [], dots = [];
+    S.players.forEach(function (c) {
+      var seg = playerSegPath(c, sc);
+      if (seg) segs.push(seg);
+    });
+    S.players.forEach(function (c) {
+      var x = num(c.x), y = num(c.z);
+      var nm = c.name || '玩家';
+      // 名字放圆点上方，带一块底色，避免和站名叠在一起看不清
+      var tw = measureCtx(nm, num(L().playerFont), 600) * sc;
+      var bh = fs * 1.5;
+      var bx = x - tw / 2 - 5 * sc, by = y + pr * 2.4 + 2 * sc;
+      dots.push('<g class="pl" data-id="' + esc(c.id) + '" style="cursor:pointer">' +
+        '<rect x="' + bx.toFixed(2) + '" y="' + by.toFixed(2) + '" width="' + (tw + 8 * sc).toFixed(2) +
+          '" height="' + bh.toFixed(2) + '" rx="' + (3.4 * sc).toFixed(2) + '" style="fill:var(--halo);stroke:var(--line)" stroke-width="' + (1 * sc).toFixed(2) + '" opacity=".96" pointer-events="none"/>' +
+        '<circle cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" r="' + (pr * num(L().playerHalo)).toFixed(2) +
+          '" style="fill:var(--player)" opacity=".18" pointer-events="none"/>' +
+        '<circle cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" r="' + pr.toFixed(2) +
+          '" style="fill:var(--player);stroke:var(--stage)" stroke-width="' + (2 * sc).toFixed(2) + '"/>' +
+        '<circle cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" r="' + (pr * 2.4).toFixed(2) + '" fill="transparent"/>' +
+        '<text class="pl-nm" x="' + x.toFixed(2) + '" y="' + (by + bh * 0.72).toFixed(2) + '" text-anchor="middle" ' +
+          'style="font-size:' + fs.toFixed(2) + 'px;font-weight:600;fill:var(--text)" pointer-events="none">' + esc(nm) + '</text>' +
+        '</g>');
+    });
+    g.innerHTML = segs.join('') + dots.join('');
+  }
+
+  function fetchPlayers() {
+    if (S.playerBusy) return;
+    S.playerBusy = true;
+    fetch(API + 'clients?dimension=' + S.dim + '&_=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (body) {
+        if (body && body.code && body.code !== 200) throw new Error(body.text || ('code ' + body.code));
+        var d = (body && body.data) ? body.data : body;
+        var list = (d && d.clients) || [];
+        S.players = list.map(function (c) {
+          return {
+            id: c.id, name: c.name || '玩家',
+            x: num(c.x), y: num(c.y), z: num(c.z),
+            routeId: c.routeId || null,
+            stationId: c.stationId || null,
+            routeStationId1: c.routeStationId1 || null,
+            routeStationId2: c.routeStationId2 || null
+          };
+        });
+        S.playerOK = true; S.playerErr = ''; S.playerAt = Date.now();
+      })
+      .catch(function (e) {
+        S.playerOK = false; S.playerErr = (e && e.message) || '请求失败';
+      })
+      .then(function () {
+        S.playerBusy = false;
+        var sc = 1 / Math.max(S.k, 0.0001);
+        renderPlayers(sc);
+        updatePlayerUi();
+      });
+  }
+
+  function startPlayerPoll() {
+    if (S.playerTimer) clearInterval(S.playerTimer);
+    fetchPlayers();
+    var ms = Math.max(1000, num(L().playerPoll) || 3000);
+    S.playerTimer = setInterval(function () {
+      if (document.hidden) return;
+      fetchPlayers();
+    }, ms);
+  }
+
+  function updatePlayerUi() {
+    var btn = $('playerList');
+    if (btn) btn.textContent = '玩家列表（' + S.players.length + '）';
+    if (RMP.view !== 'rmp' && S.statAuto && $('stat')) {
+      var tail = ' · 显示 ' + (S.hotCount || 0) + ' 站';
+      $('stat').textContent = S.statAuto + tail + (S.players.length ? ' · 玩家 ' + S.players.length : '');
+    }
+    if (S.selPlayer && !playerById(S.selPlayer)) { S.selPlayer = null; }
+  }
+
+  function focusPlayer(id, zoom) {
+    var c = playerById(id);
+    if (!c) return false;
+    if (PREVIEW.on) exitPreview();
+    var k = zoom !== undefined && zoom !== null ? num(zoom)
+      : Math.max(S.k, Math.min((S.fitK || 0.2) * 3.2, 1.6));
+    focusOn(c.x, c.z, k);
+    return true;
+  }
+
+  function setFollow(id) {
+    S.follow = id || null;
+    if (S.follow) {
+      var c = playerById(S.follow);
+      if (!c) { S.follow = null; return false; }
+      focusOn(c.x, c.z, Math.max(S.k, Math.min((S.fitK || 0.2) * 3.2, 1.6)));
+      toast('已跟随 ' + (c.name || '玩家') + '（拖动或缩放会取消）');
+      renderAll();
+      return true;
+    }
+    return false;
+  }
+
+  function openPlayer(id) {
+    var c = playerById(id);
+    if (!c) { toast('该玩家已下线'); return; }
+    if (PREVIEW.on) exitPreview();
+    S.selPlayer = id;
+    S.selStation = c.stationId || null;
+    S.selRoute = null;
+    $('dChip').style.background = cssVar('--player') || '#7c3aed';
+    $('dTitle').textContent = c.name || '玩家';
+    $('dSub').textContent = '在线玩家';
+    $('drawer').classList.add('open');
+
+    var riding = playerRiding(c);
+    var stName = playerStationName(c.stationId);
+    var rows = '';
+    rows += '<div class="kv"><span>坐标（x, y, z）</span><b class="mono">' + num(c.x) + ', ' + num(c.y) + ', ' + num(c.z) + '</b></div>';
+    rows += '<div class="kv"><span>所在车站</span><b>' + (stName ? esc(stName) : '—') + '</b></div>';
+    rows += '<div class="kv"><span>在乘线路</span><b>' + (riding ? esc(riding.text) : '未乘坐列车') + '</b></div>';
+    rows += '<div class="kv"><span>数据更新</span><b>' + (S.playerAt ? fmtClock(S.playerAt) : '—') + '</b></div>';
+
+    var tags = '';
+    if (riding && riding.group) {
+      tags = '<div class="tags"><span class="tag" id="plLine" style="cursor:pointer"><i style="background:' + riding.color + '"></i>' +
+        esc(riding.group.zh) + '</span></div>';
+    }
+
+    $('dBody').innerHTML = rows + tags +
+      '<div class="actions">' +
+        '<button id="plFocus">定位到玩家</button>' +
+        '<button id="plFollow">' + (S.follow === id ? '停止跟随' : '跟随') + '</button>' +
+        '<button id="plCopy">复制坐标</button>' +
+      '</div>' +
+      (stName ? '<div class="sect">该站</div><div class="actions"><button id="plStation">打开站点面板</button></div>' : '');
+
+    $('plFocus').onclick = function () { focusPlayer(id); };
+    $('plFollow').onclick = function () {
+      var on = S.follow === id;
+      setFollow(on ? null : id);
+      openPlayer(id);
+    };
+    $('plCopy').onclick = function () {
+      var txt = num(c.x) + ',' + num(c.y) + ',' + num(c.z);
+      copyText(txt).then(function () { toast('已复制坐标 ' + txt); }, function () { toast('复制失败，请手动选择'); });
+    };
+    var lineEl = $('plLine');
+    if (lineEl && riding && riding.group) lineEl.onclick = function () { enterPreview(riding.group.key); };
+    var stBtn = $('plStation');
+    if (stBtn) stBtn.onclick = function () { openStation(c.stationId); };
+    if (S.follow === id) focusPlayer(id);
+  }
+
+  function openPlayerList() {
+    if (PREVIEW.on) exitPreview();
+    S.selPlayer = null;
+    $('dChip').style.background = cssVar('--player') || '#7c3aed';
+    $('dTitle').textContent = '玩家';
+    $('dSub').textContent = (S.playerOK === false ? '接口不可用' : '在线 ' + S.players.length + ' 人') +
+      (S.playerAt ? ' · ' + fmtClock(S.playerAt) : '');
+    $('drawer').classList.add('open');
+    if (S.playerOK === false) {
+      $('dBody').innerHTML = '<div class="empty">读取玩家失败：' + esc(S.playerErr) +
+        '<br>服务器可能没有开启玩家接口，或该维度没有在线玩家。</div>' +
+        '<div class="actions"><button id="plRefresh">重试</button></div>';
+      $('plRefresh').onclick = function () { fetchPlayers(); setTimeout(openPlayerList, 300); };
+      return;
+    }
+    if (!S.players.length) {
+      $('dBody').innerHTML = '<div class="empty">当前没有在线玩家。<br>有玩家进入服务器后会按 ' +
+        Math.round((num(L().playerPoll) || 3000) / 1000) + ' 秒刷新一次位置。</div>' +
+        '<div class="actions"><button id="plRefresh">立即刷新</button></div>';
+      $('plRefresh').onclick = function () { fetchPlayers(); };
+      return;
+    }
+    $('dBody').innerHTML = S.players.map(function (c) {
+      var riding = playerRiding(c);
+      var where = riding ? riding.text : (playerStationName(c.stationId) || '坐标 ' + num(c.x) + ', ' + num(c.z));
+      return '<div class="plitem" data-id="' + esc(c.id) + '">' +
+        '<span class="pd"></span>' +
+        '<span class="t"><span class="r1">' + esc(c.name || '玩家') + '</span>' +
+        '<span class="r2">' + esc(where) + '</span></span>' +
+        '<span class="go">定位 ›</span></div>';
+    }).join('') +
+      '<div class="actions"><button id="plRefresh">立即刷新</button></div>';
+    Array.prototype.forEach.call($('dBody').querySelectorAll('.plitem'), function (el) {
+      el.onclick = function () { openPlayer(el.dataset.id); };
+    });
+    $('plRefresh').onclick = function () { fetchPlayers(); };
+  }
+
   // 标签排布：贪心避让
   var measureCtx = (function () {
     var c = document.createElement('canvas').getContext('2d');
@@ -1755,6 +2044,7 @@ svg#map.panning{cursor:grabbing}
       dimSel.onchange = function () {
         S.dim = Number(dimSel.value);
         S.selStation = S.selRoute = null;
+        S.players = []; S.playerAt = 0; S.playerOK = null; S.follow = null;
         closeDrawer();
         loadData();
       };
@@ -2145,6 +2435,7 @@ svg#map.panning{cursor:grabbing}
     if (typeof exitPreview === 'function') exitPreview();
     $('drawer').classList.remove('open');
     S.selStation = S.selRoute = null;
+    if (S.follow) renderAll();   // 抽屉占位变了，跟随需要重新居中
     renderSelection(1 / Math.max(S.k, 0.0001));
   }
 
@@ -2172,8 +2463,24 @@ svg#map.panning{cursor:grabbing}
     });
     stHits.sort(function (a, b) { return a.score - b.score; });
     rtHits.sort(function (a, b) { return a.score - b.score; });
+    var plHits = [];
+    S.players.forEach(function (c) {
+      var hay = ((c.name || '') + ' ' + c.id).toLowerCase();
+      if (hay.indexOf(ql) >= 0) plHits.push({ id: c.id, name: c.name || '玩家', score: (c.name || '').toLowerCase().indexOf(ql) === 0 ? 0 : 1 });
+    });
+    plHits.sort(function (a, b) { return a.score - b.score; });
 
     var html = '';
+    if (plHits.length) {
+      html += '<div class="res-group">玩家 · ' + plHits.length + '</div>';
+      html += plHits.slice(0, 5).map(function (h) {
+        var c = playerById(h.id);
+        var riding = c ? playerRiding(c) : null;
+        return '<div class="res-item" data-kind="pl" data-id="' + esc(h.id) + '">' +
+          '<span class="chip" style="background:var(--player)"></span>' +
+          '<span class="t">' + esc(h.name) + '<small>' + esc(riding ? riding.text : '在线') + '</small></span></div>';
+      }).join('');
+    }
     if (stHits.length) {
       html += '<div class="res-group">站点 · ' + stHits.length + '</div>';
       html += stHits.slice(0, 8).map(function (h, i) {
@@ -2191,7 +2498,7 @@ svg#map.panning{cursor:grabbing}
           '<span class="t">' + esc(h.zh) + (h.en ? '<small>' + esc(h.en) + '</small>' : '') + ' <small>' + m.zh + (h.number ? ' · ' + esc(h.number) : '') + '</small></span></div>';
       }).join('');
     }
-    if (!html) html = '<div class="res-empty">没有匹配的站点或线路。</div>';
+    if (!html) html = '<div class="res-empty">没有匹配的站点、线路或玩家。</div>';
     box.innerHTML = html;
     box.classList.add('open');
     box.querySelectorAll('.res-item').forEach(function (el) {
@@ -2199,6 +2506,7 @@ svg#map.panning{cursor:grabbing}
         box.classList.remove('open');
         $('q').value = '';
         if (el.dataset.kind === 'st') openStation(el.dataset.id);
+        else if (el.dataset.kind === 'pl') openPlayer(el.dataset.id);
         else openRoute(el.dataset.id);
       };
     });
@@ -2275,6 +2583,7 @@ svg#map.panning{cursor:grabbing}
       if (!dragging) return;
       var dx = e.clientX - lastX, dy = e.clientY - lastY;
       if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      if (moved && S.follow) { S.follow = null; toast('已停止跟随'); }   // 手动拖动即退出跟随
       if (moved) { S.tx += dx; S.ty += dy; lastX = e.clientX; lastY = e.clientY; apply(true); }
     });
 
@@ -2295,6 +2604,7 @@ svg#map.panning{cursor:grabbing}
 
     svg.addEventListener('wheel', function (e) {
       e.preventDefault();
+      if (S.follow) S.follow = null;         // 滚轮缩放即退出跟随
       var rect = svg.getBoundingClientRect();
       var mx = e.clientX - rect.left, my = e.clientY - rect.top;
       var factor = Math.exp(-e.deltaY * 0.0016);
@@ -2322,6 +2632,7 @@ svg#map.panning{cursor:grabbing}
     $('zfit').onclick = function () { fit(true); };
 
     function zoomCenter(f) {
+      if (S.follow) S.follow = null;
       var s = stageSize();
       var nk = Math.max(0.02, Math.min(8, S.k * f));
       S.tx = s.w / 2 - (s.w / 2 - S.tx) * (nk / S.k);
@@ -2333,6 +2644,9 @@ svg#map.panning{cursor:grabbing}
       var el = document.elementFromPoint(cx, cy);
       if (!el) return;
       if (el.classList && (el.classList.contains('st') || el.classList.contains('st-hit'))) { openStation(el.dataset.id); return; }
+      // 玩家圆点优先于其下方的线路/站点
+      var pl = el.closest && el.closest('.pl');
+      if (pl) { openPlayer(pl.getAttribute('data-id')); return; }
       // 落点附近有车站时优先按车站处理：可点的直接开；被淘汰的车站按簇弹列表，绝不开错面板
       var rect = $('map').getBoundingClientRect();
       var wx = (cx - rect.left - S.tx) / S.k, wy = (cy - rect.top - S.ty) / S.k;
@@ -2394,6 +2708,16 @@ svg#map.panning{cursor:grabbing}
       toast('已把全部线路类型设为实线');
     };
 
+    // 玩家层
+    $('playerSw').onclick = function () {
+      S.showPlayers = !S.showPlayers;
+      lsSet('show_players', S.showPlayers ? 'true' : 'false');
+      syncSwitches();
+      renderAll();
+      toast(S.showPlayers ? '已显示玩家位置' : '已隐藏玩家位置');
+    };
+    $('playerList').onclick = function () { $('menuPanel').classList.remove('open'); openPlayerList(); };
+
     // 搜索
     var q = $('q');
     var qTimer = 0;
@@ -2413,7 +2737,7 @@ svg#map.panning{cursor:grabbing}
       if (!e.target.closest('#menuPanel') && !e.target.closest('#menuBtn')) $('menuPanel').classList.remove('open');
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { exitPreview(); $('drawer').classList.remove('open'); $('menuPanel').classList.remove('open'); }
+      if (e.key === 'Escape') { S.follow = null; exitPreview(); $('drawer').classList.remove('open'); $('menuPanel').classList.remove('open'); }
     });
 
     window.addEventListener('resize', function () { renderAll(); });
@@ -2488,6 +2812,42 @@ svg#map.panning{cursor:grabbing}
     },
     lineOf: function (routeId) { var k = S.groupOf && S.groupOf.get(routeId); return k ? (S.groups.get(k) || null) : null; },
     station: function (id) { return S.stations.get(id) || null; },
+
+    // —— 玩家定位 ——
+    // 在线玩家快照：{ id, name, x, y, z, stationId, station, routeId, riding:{line,from,to} }
+    players: function () {
+      return S.players.map(function (c) {
+        var r = playerRiding(c);
+        return {
+          id: c.id, name: c.name, x: c.x, y: c.y, z: c.z,
+          stationId: c.stationId || null, station: playerStationName(c.stationId),
+          routeId: c.routeId || null,
+          riding: r ? { routeId: r.routeId, line: r.name, from: r.from, to: r.to, groupKey: r.group ? r.group.key : null } : null
+        };
+      });
+    },
+    // 玩家层的运行状态：ok=null 还没请求过，false=接口失败
+    playersInfo: function () {
+      return { ok: S.playerOK, error: S.playerErr, at: S.playerAt, count: S.players.length, poll: num(L().playerPoll), visible: S.showPlayers, follow: S.follow };
+    },
+    refreshPlayers: function () { fetchPlayers(); return this; },
+    focusPlayer: function (id, zoom) { return focusPlayer(id, zoom); },
+    followPlayer: function (id) { return id ? setFollow(id) : (setFollow(null), true); },
+    following: function () { return S.follow; },
+    openPlayer: function (id) { openPlayer(id); return this; },
+    openPlayerList: function () { openPlayerList(); return this; },
+    showPlayers: function (on) {
+      S.showPlayers = on === undefined ? !S.showPlayers : !!on;
+      lsSet('show_players', S.showPlayers ? 'true' : 'false');
+      syncSwitches(); renderAll();
+      return this;
+    },
+    // 轮询间隔（毫秒，最小 1000），立即生效
+    setPlayerPoll: function (ms) {
+      L().playerPoll = Math.max(1000, num(ms) || 3000);
+      if (S.data) startPlayerPoll();
+      return this;
+    },
 
     // —— 优先级 ——
     priorities: function () {

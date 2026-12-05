@@ -12,7 +12,9 @@
 
 附带的二维线路图（`examples/index.html`）已经覆盖官方页面的基础能力：
 
-- **地图渲染**：SVG 分层（票价区 / 线路 / 换乘 / 站点 / 站名 / 选中），线路平滑绘制，缩放时线宽与字号按 `1/k` 补偿。
+- **地图渲染**：SVG 分层（票价区 / 线路 / 换乘 / 站点 / 站名 / 玩家 / 选中），线路平滑绘制，缩放时线宽与字号按 `1/k` 补偿。
+- **在线玩家定位**：读 `/mtr/api/map/clients` 每 3 秒刷新，地图上画玩家圆点 + 名字块（在乘时把所占区段加粗半透明描出），
+  支持点击看详情（坐标 / 所在车站 / 在乘线路）、定位到玩家、跟随玩家、复制坐标、在线玩家列表、菜单里一键隐藏玩家层；全部开放为接口。
 - **线路类型四档可见性**：`SOLID / HOLLOW / DASHED / HIDDEN`，只列数据里实际出现的类型；默认"前两类实线+空心、其余隐藏"，与官方一致；状态存 `localStorage.visibility_<type>`。
 - **换乘样式**：`DOTTED / HOLLOW`（`interchange_style`）。
 - **深色 / 浅色主题**：`dark_theme`，刷新保持。
@@ -25,7 +27,7 @@
   全览时只显示高权重站名、放大逐级放开（详见 `CUSTOMIZE.md` 的「服务」「车站优先级」两节）。
 - **不依赖 WebGL**：纯 SVG，浏览器没有 GPU/WebGL 也能正常显示。
 
-尚未实现：玩家层（`clients`）、方向规划（`directions`）、用 `departures` 校准倒计时。详见
+尚未实现：方向规划（`directions`）、用 `departures` 校准倒计时、车型图案（只有 `vehicleId`）、站内换乘（`connections`）连线。详见
 [`docs/TRANSIT_MAP_FEATURES.md`](../../docs/TRANSIT_MAP_FEATURES.md)。
 
 ## 标准线路图（导入 RMP）
@@ -171,6 +173,18 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-05（第十三轮）：**玩家定位：把在线玩家画到线路图上**：
+  - 数据来自 `/mtr/api/map/clients?dimension=N`，默认 3 秒轮询（`document.hidden` 时跳过），
+    接口不可用或空数组都按「当前没有在线玩家」处理，不影响其它图层。
+  - 新增 SVG 层 `#gPlayers`（在 `#gLabels` 之后，玩家名压在站名之上），玩家画成紫色圆点 + 下方带底色的名字块，
+    站名在圆点上方、玩家名在圆点下方，两者不再互相压字；预览态整层淡化（`.22` + 灰度）。
+  - 在乘时把 `routeStationId1 → routeStationId2` 所在区段用半透明加粗线描出来，并在抽屉里显示线路与起终点。
+  - 交互：点圆点开详情（坐标 / 所在车站 / 在乘线路 / 数据更新时间 / 定位 / 跟随 / 复制坐标 / 打开站点面板）；
+    「跟随」把玩家固定在视野中心，拖动 / 滚轮 / 缩放按钮 / `Esc` 自动解除；
+    菜单新增「显示玩家」开关与「玩家列表（N）」，搜索框可搜玩家名。
+  - `layout` 新增 `playerR / playerHalo / playerFont / playerPoll` 四个键（`priority.json` 与 `CaihongMap.layout.set` 都能改）。
+  - 新接口：`CaihongMap.players()`、`playersInfo()`、`refreshPlayers()`、`focusPlayer(id, zoom)`、`followPlayer(id)`、
+    `following()`、`openPlayer(id)`、`openPlayerList()`、`showPlayers(on)`、`setPlayerPoll(ms)`。
 - 2026-12-05（第十二轮）：**绕站避让改成世界坐标固定量 + 不再只对单向股生效**：
   - 折点会随缩放移动：原来「站半径 / 推距」按屏幕像素换算再乘回世界坐标，推距相当于 `(半径 + 2.6×线宽) × (1/缩放)`，
     缩小时折点被推出去几百个世界单位（实测同一折点 y 从 1712 变到 796）。现在判定阈值与推距全部用世界坐标的固定量，

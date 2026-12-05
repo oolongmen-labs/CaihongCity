@@ -106,7 +106,7 @@
 | 期 | 内容 | 预估 | 服务端等效测试 |
 | --- | --- | --- | --- |
 | P0 ✅ | 线路类型 4 态筛选、深/浅主题、搜索 + 聚焦 | 已完成 | `curl -s localhost:8888/mtr/api/map/stations-and-routes \| head -c 120`；页面识图核对配色/筛选 |
-| P1 ◐ | 站点详情（Arrivals + Show Terminating + Routes）已完成；玩家层未做 | 剩余 1 天 | `curl -s -X POST -H 'Content-Type: application/json' -d '{"stationIdsHex":["<id>"],"maxCountPerPlatform":20}' localhost:8888/mtr/api/map/arrivals`；`curl -s localhost:8888/mtr/api/map/clients` |
+| P1 ✅ | 站点详情（Arrivals + Show Terminating + Routes）与玩家层（`clients` 轮询、在乘区段高亮、Player 面板 / 列表 / 跟随）均已完成 | — | `curl -s -X POST -H 'Content-Type: application/json' -d '{"stationIdsHex":["<id>"],"maxCountPerPlatform":20}' localhost:8888/mtr/api/map/arrivals`；`curl -s localhost:8888/mtr/api/map/clients` |
 | P2 | 导航（起终点含玩家/坐标、步行距离、换乘样式）+ 地图高亮 + 分步列表 | 2~3 天 | `curl -s -X POST -H 'Content-Type: application/json' -d '{"startStationId":"<a>","endStationId":"<b>","maxWalkingDistance":250}' localhost:8888/mtr/api/map/directions` |
 | P3 | 中/英切换、票价区着色、线路详情（含 depot 列表） | 可选 | 同上 + 页面识图 |
 
@@ -143,10 +143,10 @@
 | 经过线路页签 | 每条线路逐站序列 + 当前站高亮 + 行程/停站时间（`durations` 为空时给出说明） | `stations-and-routes` 里的 `durations/dwellTime` |
 | 线路面板 | 编号/类型/环线/车辆段/站数、`定位到线路`、`显示行程时间`、`显示停站时间`、逐站表（点站名跳站点面板） | 搜索"3号线"→点结果 |
 | 命中优化 | 站点可见圆 4.9px，另加 12px 透明热区；命中用 `elementFromPoint`（避开 pointer capture 导致 `e.target` 变 svg 的坑） | 任意缩放级别点站 |
+| 玩家层 | 3 s 轮询 `clients`，紫色圆点 + 名字块（圆点下方），在乘时按 `routeStationId1/2` 描半透明加粗区段；点圆点开详情，可定位 / 跟随 / 复制坐标；菜单有「显示玩家」与「玩家列表（N）」，搜索可搜玩家名 | `curl -s "localhost:8888/mtr/api/map/clients?dimension=0"`，进服一个号看页面上是否出现圆点并随走动更新 |
 
 ### 尚未实现（下一批）
 
-- 玩家层（`clients` 轮询、在乘线路高亮、Player 面板）——P2。
 - 方向规划（`directions` 表单 + 分段结果 + 地图高亮）——P3。
 - 到站/发车倒计时用 `departures` 校准（现在用 arrivals 的 `currentTime` 校正一次）。
 - 车型图案：接口只有 `vehicleId`，只能显示车号（见第五节缺口 1）。
