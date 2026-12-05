@@ -89,13 +89,9 @@ public final class ToolPaths {
         return stylesDir().resolve("glyphs");
     }
 
-    public Path toolsDir() {
-        return configDir().resolve("tools");
-    }
-
     /** 建好所有目录（幂等）。 */
     public void ensureDirectories() {
-        for (Path dir : new Path[]{configDir(), mapDir(), assetsDir(), themeDir(), rmpDir(), stylesDir(), glyphsDir(), toolsDir()}) {
+        for (Path dir : new Path[]{configDir(), mapDir(), assetsDir(), themeDir(), rmpDir(), stylesDir(), glyphsDir()}) {
             try {
                 Files.createDirectories(dir);
             } catch (Exception e) {

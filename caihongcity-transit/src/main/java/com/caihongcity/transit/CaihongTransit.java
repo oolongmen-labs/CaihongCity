@@ -3,7 +3,6 @@ package com.caihongcity.transit;
 import com.caihongcity.transit.command.TransitCommand;
 import com.caihongcity.transit.config.TransitConfig;
 import com.caihongcity.transit.web.ThemeFiles;
-import com.caihongcity.transit.web.ToolBundle;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import org.slf4j.Logger;
@@ -23,7 +22,6 @@ public final class CaihongTransit implements ModInitializer {
     public void onInitialize() {
         final TransitConfig config = TransitConfig.load();
         final List<Path> created = new ArrayList<>(ThemeFiles.ensureDirectory());
-        created.addAll(ToolBundle.ensureExtracted());
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 TransitCommand.register(dispatcher));
@@ -61,9 +59,9 @@ public final class CaihongTransit implements ModInitializer {
         LOGGER.info("换成自己的页面：把任意 HTML 放到 {} 即可（支持 /caihong/assets/ 下的静态资源）", dir.resolve("index.html"));
         LOGGER.info("只在原版页面上换肤：放 theme.css / theme.js，并把 default_page 设为 official");
         LOGGER.info("--- 线路图工具（写盘只走这里，网页只读）---");
-        LOGGER.info("工具 jar     {}", ToolBundle.toolJar());
         LOGGER.info("控制台用法   /caihongtransit doctor | import-page <文件> | import-rmp <文件> [名字] | tool | stop");
-        LOGGER.info("离线用法     java -jar {} --game-dir <游戏目录> doctor", ToolBundle.toolJar().getFileName());
+        LOGGER.info("离线用法     java -jar mods/caihongcity-transit-{}.jar --game-dir <游戏目录> doctor（同一个 jar，无内置子程序）", "");
+        LOGGER.info("              静态资源：map/ 下放页面，map/rmp/ 下放 network.json / bindings.json，写盘只走控制台或上面的命令");
         LOGGER.info("标准线路图   {}（{}）", rmpDir.resolve("network.json"), hasNetwork ? "已导入" : "未导入");
         LOGGER.info("绑定文件     {}（{}）", rmpDir.resolve("bindings.json"), hasBindings ? "已有" : "无");
         LOGGER.info("默认样式     {}，副方案 {}，降级提示 {}", config.rmpDefaultStyle(),

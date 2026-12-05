@@ -44,7 +44,7 @@ public final class Doctor {
         checkStyles();
         checkBindings(stationKeys);
         checkTool(config);
-        checkToolsDir();
+        checkOfflineEntry();
 
         out.println();
         out.println("通过 " + okCount + " 项，警告 " + warnings.size() + " 条，错误 " + failures.size() + " 条");
@@ -241,18 +241,9 @@ public final class Doctor {
         }
     }
 
-    private void checkToolsDir() {
-        final Path dir = paths.toolsDir();
-        if (!Files.isDirectory(dir)) {
-            warn("tools/ 目录还没解出（首次启动模组时会自动释放）");
-            return;
-        }
-        final List<Path> jars = Io.listFiles(dir, ".jar");
-        if (jars.isEmpty()) {
-            warn("tools/ 目录里没有工具 jar");
-        } else {
-            ok("工具 " + jars.get(0).getFileName());
-        }
+    private void checkOfflineEntry() {
+        // 现在只有一个 jar：模组 jar 自己带 Main-Class，离线也用它
+        ok("离线入口 " + ToolCli.class.getName() + "（java -jar mods/caihongcity-transit-<版本>.jar ...）");
     }
 
     private void ok(String message) {

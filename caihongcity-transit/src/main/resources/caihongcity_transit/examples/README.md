@@ -41,7 +41,7 @@ config/caihongcity-transit/
 /caihongtransit stop
 ```
 
-工具也随模组释放到 `config/caihongcity-transit/tools/`，可以离线跑：
+工具就在模组 jar 里（不再单独释放），可以离线跑：
 `./caihong-transit.sh --game-dir <游戏目录> doctor`。
 
 ## 配置项

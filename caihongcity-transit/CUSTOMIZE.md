@@ -77,7 +77,7 @@
 <游戏目录>/config/caihongcity-transit/
 ├── config.json
 ├── map/            # 上面这一整棵树
-└── tools/          # 首启自动释放的独立工具（jar + 启动脚本）
+└── tools/          # 已废弃（旧版本释放过子程序，可删）
 ```
 
 - 访问 `/` 时若存在 `index.html`，返回该文件；否则按 `default_page` 返回内置页面（默认）或 MTR 官方页面。
@@ -107,7 +107,7 @@
 # ② 离线（准备好再开服，或另一台机器上处理）
 cd config/caihongcity-transit/tools
 ./caihong-transit.sh --game-dir /srv/mc doctor          # Windows 用 caihong-transit.bat
-java -jar caihongcity-transit-tool.jar --game-dir /srv/mc import-rmp city.json --id egg-city
+java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.json --id egg-city
 ```
 
 游戏目录也可以用环境变量指定：`export CAIHONG_GAME_DIR=/srv/mc`。
@@ -139,8 +139,8 @@ java -jar caihongcity-transit-tool.jar --game-dir /srv/mc import-rmp city.json -
 
 ```bash
 # 导出一份 RMP → 归一化 → 自检
-java -jar caihongcity-transit-tool.jar --game-dir /srv/mc import-rmp city.json --id city
-java -jar caihongcity-transit-tool.jar --game-dir /srv/mc doctor
+java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.json --id city
+java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc doctor
 
 # 工作台状态
 curl -s "http://127.0.0.1:8899/api/state?token=<控制台打印的 token>"

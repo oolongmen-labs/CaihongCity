@@ -78,7 +78,7 @@ T1/T2 落地后的实际行为：
 ```
 config/caihongcity-transit/
 ├── config.json          # default_page / tool / rmp 等
-├── tools/               # 首启自动释放的独立工具（jar + sh/bat），写盘只走这里
+├── tools/               # 已废弃：不再释放子程序，工具就是模组 jar 自己
 └── map/
     ├── README.md        # 自动生成：自定义指引
     ├── CUSTOMIZE.md     # 自动生成：完整说明副本
@@ -119,8 +119,8 @@ config/caihongcity-transit/
 /caihongtransit stop
 ```
 
-离线时用 `config/caihongcity-transit/tools/caihong-transit.sh`（Windows 用 `.bat`），
-或直接 `java -jar caihongcity-transit-tool.jar --game-dir <游戏目录> <命令>`。
+离线时直接用模组自身的 jar（唯一产物，带 `Main-Class`）：
+`java -jar mods/caihongcity-transit-0.1.0.jar --game-dir <游戏目录> <命令>`。
 
 ## 文档
 
@@ -168,6 +168,7 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-05（第三轮）：**线型宽度统一**（空心线不再画 1.7 倍宽，外框与实线同宽，只保留底色内芯；并排间距随之回到统一值）；**车站尺寸按线路条数分档**（1 条 4.9 / 2 条 6.45 / 3 条 8.0 / 4 条以上 9.55，换乘环同步外扩）；**只产出一个 jar**：删除 `toolJar` 任务与 `config/.../tools/` 释放逻辑，模组 jar 自带 `Main-Class`，`java -jar mods/caihongcity-transit-<ver>.jar` 即离线工具。
 - 2026-12-05（第二轮）：折线与图例细节 + 自动线网合流：
   - **135° 折线**：`diagonal` 照 RMP 算法重写 —— 先沿主轴直行、再 45° 斜切（不是两点直连），`startFrom='to'` 时翻转端点并对调偏移；`perpendicular` 同样按法向偏移两段式；拐角用 `roundPathCorners` 等价的三次贝塞尔圆角（半径取边参数 `roundCornerFactor`）。
   - **图例站名**：不再硬编码在右侧，改按站点样式的 `nameOffsetX/nameOffsetY`（`top ≈ -9.6`、`bottom ≈ +13.4`、`left/right ±8.7`）与 RMP 原生字号摆放，支持 `preciseNameOffsets`。

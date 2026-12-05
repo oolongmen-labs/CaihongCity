@@ -20,8 +20,9 @@ dependencies {
     compileOnly files("${rootProject.rootDir}/libs/mtr-4.0.5.jar")
 }
 
-// 工具代码与模组共用一份源码（src/tool/java）：控制台命令直接调，
-// 同时单独打一个可 `java -jar` 的 jar 放进模组，首次启动释放到 config/caihongcity-transit/tools/。
+// 工具代码与模组共用一份源码（src/tool/java），并且只产出一个 jar：
+// 控制台命令直接调同一份代码，离线时 `java -jar caihongcity-transit-<ver>.jar ...` 也走它，
+// 不再单独打「工具 jar」、也不再往 config 里释放子程序。
 sourceSets {
     main {
         java {
@@ -30,20 +31,14 @@ sourceSets {
     }
 }
 
-tasks.register('toolJar', Jar) {
-    group = 'build'
-    description = '打包可独立运行的线路图工具（不依赖 Minecraft，不需要额外依赖）'
-    archiveFileName = "caihongcity-transit-tool-${project.version}.jar"
-    destinationDirectory = layout.buildDirectory.dir('libs')
+// 整包就是唯一的可执行入口
+tasks.withType(Jar).configureEach {
     manifest {
         attributes(
                 'Main-Class': 'com.caihongcity.transit.tool.ToolCli',
-                'Implementation-Title': 'CaihongCity Transit Tool',
+                'Implementation-Title': 'CaihongCity Transit',
                 'Implementation-Version': project.version
         )
-    }
-    from(sourceSets.main.output.classesDirs) {
-        include 'com/caihongcity/transit/tool/**'
     }
 }
 
@@ -52,14 +47,6 @@ processResources {
     // 把自定义说明打进 jar，首次启动时复制到 config/caihongcity-transit/map/CUSTOMIZE.md
     from("CUSTOMIZE.md") {
         into "caihongcity_transit/examples"
-    }
-    // 独立工具 + 启动脚本：首次启动释放到 config/caihongcity-transit/tools/
-    from(tasks.named('toolJar')) {
-        into "caihongcity_transit/tools"
-        rename { "caihongcity-transit-tool.jar" }
-    }
-    from("tools") {
-        into "caihongcity_transit/tools"
     }
     filesMatching("fabric.mod.json") {
         expand "version": project.version

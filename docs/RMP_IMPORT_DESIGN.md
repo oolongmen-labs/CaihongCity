@@ -100,10 +100,7 @@ config/caihongcity-transit/
 │           ├── index.json         # ④ 样式注册表
 │           ├── shmetro-int.json   # ⑤ 单样式
 │           └── glyphs/*.svg       # ⑤ 字形
-└── tools/                         # 首次启动从 jar 解出的独立工具
-    ├── caihongcity-transit-tool-<ver>.jar
-    ├── caihong-transit.sh
-    └── caihong-transit.bat
+└── tools/                         # 已废弃：旧版本释放过子程序，可直接删
 ```
 
 ---
@@ -238,14 +235,15 @@ resolveStationVM(mode, stationKey) → {
 
 ### 6.1 打包形态（**不新建 Gradle 模块**）
 
-代码在 `caihongcity-transit/src/tool/java`，一份源码，两个产物：
+代码在 `caihongcity-transit/src/tool/java`，**只有一个产物**：`caihongcity-transit-<ver>.jar`。
 
-| 产物 | 用途 |
+| 入口 | 说明 |
 | --- | --- |
-| 模组 jar 里的同名类 | 让服务器控制台命令 `/caihongtransit ...` 直接调用 |
-| `caihongcity-transit-tool-<ver>.jar` | 离线独立运行；同时被打进模组 jar 的 `caihongcity_transit/tools/`，首次启动解出到 `config/caihongcity-transit/tools/` |
+| 服务器控制台 `/caihongtransit ...` | 直接调 `ToolCli`，和离线是同一份类 |
+| `java -jar mods/caihongcity-transit-<ver>.jar ...` | jar 的 `Main-Class` 就是 `ToolCli`，离线可用 |
 
-零外部依赖（自带极简 JSON 解析），因此不需要 shade、不需要额外的类加载器。
+不再有 `toolJar` 任务、不再往 `config/.../tools/` 释放子程序（2026-12-05 合并）。
+零外部依赖（自带极简 JSON 解析），所以整包一个类加载器就能跑。
 
 ### 6.2 启动方式
 
@@ -257,9 +255,9 @@ resolveStationVM(mode, stationKey) → {
 /caihongtransit import-rmp <文件> [--id <名字>] [--force]
 /caihongtransit tool            # 起绑定工作台
 
-# 离线
-java -jar tools/caihongcity-transit-tool-<ver>.jar --game-dir /srv/mc doctor
-java -jar tools/caihongcity-transit-tool-<ver>.jar --game-dir /srv/mc import-rmp egg.json --id egg-city
+# 离线（同一个 jar，不需要额外程序）
+java -jar mods/caihongcity-transit-<ver>.jar --game-dir /srv/mc doctor
+java -jar mods/caihongcity-transit-<ver>.jar --game-dir /srv/mc import-rmp egg.json --id egg-city
 ```
 
 ### 6.3 工作台安全
