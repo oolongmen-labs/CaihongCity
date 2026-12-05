@@ -454,3 +454,61 @@ RMP 作品常在画布角落画图例（样例站标 + 文字），这些节点�
 **实测**（2026-12-05）：`nodes 174 / stations 116 / edges 140`，140 条边全部进 DOM，
 星辰—南星经虚拟节点的两段都在（`M-50,835L-25,880` 与 `M-25,880L0,925`）；104 站 / 140 线 / 69 已绑定 / 35 未绑定 /
 1 降级 / 12 图例；`focusKey` 居中正确；双指捏合 1.6×、滚轮缩放、单指拖拽均正常，捏合后不弹抽屉。
+
+### 11.7 折线、图例站名与自动线网的合并/并排（2026-12-05 第二轮）
+
+**1. 135° 折线（`diagonal`）**
+
+用户反馈「135 度折线绘制不当」。真实原因：`diagonal` 不是两点直连，RMP 的语义是
+「**先沿主轴直行、再 45° 斜切到终点**」，即一条 Z 形折线，拐角再做圆角。参考实现
+`src/components/svgs/lines/paths/diagonal.tsx` 的 `generateDiagonalPath`：
+
+- `startFrom === 'to'` → 翻转两端，同时把 `offsetFrom/offsetTo` 对调；
+- `|dx| >= |dy|` 先横走：`xMid = x2b + |y2b - y1b| * (x2b - x1b > 0 ? -1 : 1)`，否则先竖走；
+- `offset1` 沿首段法向平移起点，`offset2` 按 `√2/2` 分解到斜段法向（斜段法向长度归一化后不同）；
+- 最后 `makeSharpTurnPath` 串成 `M…L…L…`，再 `roundPathCorners(radius)`。
+
+`roundPathCorners`（`src/util/pathRounding.js`）的做法：每个拐点取 `min(radius, 前后段长)` 为半径，
+在拐点两侧各退 `r` 得到两个端点，用**两段对称三次贝塞尔**（控制点放在「端点—拐点」弦的中点）近似圆弧。
+`render.js` 里对应 `roundedPath(points, radius)`，`radius` 取边参数 `roundCornerFactor`（本作品 18.33 / 20）。
+
+`perpendicular` 同理不是直角两段，而是「法向偏移 + 两段」：
+`startFrom === 'from'` 时点序为 `(x1, y1+offsetFrom) → (x2+offsetTo, y1+offsetFrom) → (x2, y2)`；
+`'to'` 时为 `(x1+offsetTo, y1) → (x1+offsetTo, y2+offsetFrom) → (x2, y2)`。
+
+**2. 图例站名位置**
+
+上一版把图例样例的站名硬编码在站点右侧 `+18/+5`，与号牌/行名必然打架；再上一版干脆不画。
+正确做法是把 RMP 的站点拿回它自己的坐标体系：`gzmtr-basic` 整组 `scale(0.57915)`，
+`NAME_DY.top = {namesPos:1, polarity:-1}`、`textYConst = 10`、zh 字号 13.13 / en 6.56、`textXConst = 15`。
+换算到画布单位：
+
+| `nameOffsetY` | 基线偏移 | 说明 |
+| --- | --- | --- |
+| `top` | ≈ -9.6 | 站名落在站标正上方，紧贴圆圈 |
+| `bottom` | ≈ +13.4 | 落在正下方 |
+| `middle` | ≈ +3 | 垂直居中，左右时用 |
+
+`left` / `right` 时 `dx = ∓8.7`（`text-anchor: end/start`）。字号按 13.13 × 0.57915 ≈ 7.6 取 9（图例是小字号样例，
+用 15px 会把上一行压住）。若该样式带 `preciseNameOffsets`（`{x,y,anchor}`），直接把站点坐标当锚点加偏移。
+
+**3. 自动线网图的线段合并与并排**
+
+`index.html` 的 `renderLines(sc)` 重写为「无向站对 → 颜色」两层分组：
+
+- 站对键 `min(id)|max(id)`，先按几何顺序（先 x 后 y）把端点规范化，保证同一条走廊每段的法向一致——
+  否则并排线在拐角处会左右翻面，出现「错位条纹」；
+- 组内按颜色 `hex(r.color)` 再分组：**起止车站相同、颜色相同 → 合并成一条**（双向线路不再画两条），
+  颜色不同 → 沿法向 `(-dy, dx)` 并排，第 i 条偏移 `(i - (n-1)/2) × w × 1.06`（`w = 5.4 × sc`，两线相切，MTR 观感）；
+- 颜色数组按色值字符串排序，保证同一条线在所有区间都待在法向同一侧；
+- 描边风格沿用原三档（实线 / 空心双线 / 虚线），`class` 额外带 `line-parallel` 便于自查；
+  `data-route` 是逗号连接的多个线路 id，点击取第一个。
+
+**4. 缩放改为 viewBox**
+
+原先用 `<g transform="translate scale">`，在该浏览器里既不可靠也不可测量（`getScreenCTM()` 与视觉不一致，
+并会污染 `getBoundingClientRect()`）。现改为直接改 `svg.viewBox`：`viewBox = (cx ± view.w/2k, cy ± view.h/2k)`，
+中心与倍率存在 `state.k/cx/cy`，`focusKey` / `zoomBy` / 捏合 / 滚轮全部走 `zoomAtContent()`。
+
+> 验收提醒：这台机器的无头浏览器在**只有 JS 改 DOM**时截图会返回陈旧帧（改 `viewBox`、改 body 背景都算），
+> 必须再触发一次真实输入（`scroll` / 点击）才重绘。排错时别把陈旧帧当成「没生效」。

@@ -752,31 +752,81 @@ svg#map.panning{cursor:grabbing}
     return d;
   }
 
+  /* 线段合并与并排：
+     两个站之间（无向）的区间如果颜色相同 → 只画一条（双向线路不会叠出两条线）；
+     颜色不同（共线区间 / 并行线路）→ 按颜色在该区间的法向上并排铺开。 */
+  var VIS_RANK = { SOLID: 3, HOLLOW: 2, DASHED: 1, HIDDEN: 0 };
+
   function renderLines(sc) {
     var vis = S.vis;
-    var out = [];
     var w = 5.4 * sc;
+    var SP = w * 1.06;
+    var groups = new Map();
+
     S.routes.forEach(function (r) {
       var v = vis[r.type] || 'HIDDEN';
       if (v === 'HIDDEN' || r.hidden) return;
-      var pts = routePoints(r);
-      if (pts.length < 2) return;
-      var d = smoothPath(pts);
-      var color = hex(r.color);
-      var cls = 'line';
-      if (v === 'HOLLOW') {
-        out.push('<path class="' + cls + '" data-route="' + esc(r.id) + '" d="' + d + '" fill="none" ' +
-          'stroke="' + color + '" stroke-width="' + (w * 1.7).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
-        out.push('<path class="' + cls + '" data-route="' + esc(r.id) + '" d="' + d + '" fill="none" ' +
-          'style="stroke:var(--stage)" stroke-width="' + (w * 0.62).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
-      } else if (v === 'DASHED') {
-        out.push('<path class="' + cls + '" data-route="' + esc(r.id) + '" d="' + d + '" fill="none" ' +
-          'stroke="' + color + '" stroke-width="' + w.toFixed(2) + '" stroke-dasharray="' + (9 * sc).toFixed(2) + ' ' + (7 * sc).toFixed(2) + '" ' +
-          'stroke-linejoin="round" stroke-linecap="butt"/>');
-      } else {
-        out.push('<path class="' + cls + '" data-route="' + esc(r.id) + '" d="' + d + '" fill="none" ' +
-          'stroke="' + color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
+      var list = [];
+      (r.stations || []).forEach(function (st) {
+        var p = { id: st.id || ('@' + num(st.x) + ',' + num(st.z)), x: num(st.x), y: num(st.z) };
+        var last = list[list.length - 1];
+        if (last && last.id === p.id && last.x === p.x && last.y === p.y) return;
+        list.push(p);
+      });
+      if (r.circularState && r.circularState !== 'NONE' && list.length > 2) list.push(list[0]);
+      if (list.length < 2) return;
+      for (var i = 0; i < list.length - 1; i++) {
+        var A = list[i], B = list[i + 1];
+        if (A.id === B.id) continue;
+        var key = A.id < B.id ? A.id + '|' + B.id : B.id + '|' + A.id;
+        var g = groups.get(key);
+        if (!g) {
+          // 端点按几何顺序规范化（先比 x 再比 y），保证同一条走廊每段的法向一致，
+          // 否则并排线在拐角处会左右翻面，出现「错位条纹」
+          var flip = (A.x > B.x) || (A.x === B.x && A.y > B.y);
+          var P = flip ? B : A, Q = flip ? A : B;
+          g = { a: { x: P.x, y: P.y }, b: { x: Q.x, y: Q.y }, colors: new Map() };
+          groups.set(key, g);
+        }
+        var color = hex(r.color);
+        var cv = g.colors.get(color);
+        if (!cv) { cv = { color: color, vis: v, routes: [] }; g.colors.set(color, cv); }
+        else if ((VIS_RANK[v] || 0) > (VIS_RANK[cv.vis] || 0)) cv.vis = v;
+        if (cv.routes.indexOf(r.id) < 0) cv.routes.push(r.id);
       }
+    });
+
+    var out = [];
+    groups.forEach(function (g) {
+      // 按颜色稳定排序，保证同一条线在所有区间都待在法向的同一侧，不会来回翻
+      var colors = Array.from(g.colors.values()).sort(function (x, y) {
+        return x.color < y.color ? -1 : x.color > y.color ? 1 : 0;
+      });
+      var dx = g.b.x - g.a.x, dy = g.b.y - g.a.y;
+      var len = Math.hypot(dx, dy) || 1;
+      var nx = -dy / len, ny = dx / len;
+      var n = colors.length;
+      colors.forEach(function (cv, i) {
+        var off = (i - (n - 1) / 2) * SP;
+        var ax = g.a.x + nx * off, ay = g.a.y + ny * off;
+        var bx = g.b.x + nx * off, by = g.b.y + ny * off;
+        var d = 'M' + ax.toFixed(2) + ',' + ay.toFixed(2) + 'L' + bx.toFixed(2) + ',' + by.toFixed(2);
+        var rid = esc(cv.routes.join(','));
+        var cls = 'line' + (n > 1 ? ' line-parallel' : '');
+        if (cv.vis === 'HOLLOW') {
+          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+            'stroke="' + cv.color + '" stroke-width="' + (w * 1.7).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
+          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+            'style="stroke:var(--stage)" stroke-width="' + (w * 0.62).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
+        } else if (cv.vis === 'DASHED') {
+          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+            'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-dasharray="' + (9 * sc).toFixed(2) + ' ' + (7 * sc).toFixed(2) + '" ' +
+            'stroke-linejoin="round" stroke-linecap="butt"/>');
+        } else {
+          out.push('<path class="' + cls + '" data-route="' + rid + '" d="' + d + '" fill="none" ' +
+            'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
+        }
+      });
     });
     $('gLines').innerHTML = out.join('');
   }
@@ -1437,7 +1487,10 @@ svg#map.panning{cursor:grabbing}
       var el = document.elementFromPoint(cx, cy);
       if (!el) return;
       if (el.classList && (el.classList.contains('st') || el.classList.contains('st-hit'))) { openStation(el.dataset.id); return; }
-      if (el.classList && el.classList.contains('line')) { openRoute(el.dataset.route); return; }
+      if (el.classList && el.classList.contains('line')) {
+        openRoute(String(el.dataset.route || '').split(',')[0]);
+        return;
+      }
       closeDrawer();
     }
 

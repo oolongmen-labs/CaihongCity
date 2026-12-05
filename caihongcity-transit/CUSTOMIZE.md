@@ -266,9 +266,13 @@ window.CaihongRmp = {
 ### 渲染范围与手势
 
 - 渲染器画的是**整张 RMP**：车站、虚拟节点（只当折线拐点，本身不可见）、文本、线名号牌、填充块、图片、图例。
-- 线段按每条边自己的类型走：`diagonal`（两点直连 + 端点法向偏移）、`perpendicular`（L 形，`startFrom` 决定先横还是先竖，
-  拐角按 `roundCornerFactor` 倒圆角）、`simple` / `move` / `fluid` / `shinkansen`（有 `controlPoints` 就画贝塞尔，否则直连）。
+- 线段按每条边自己的类型走：`diagonal`（**先沿主轴直行、再 45° 斜切**，也就是 RMP 的「135° 折线」，
+  `startFrom='to'` 会翻转端点并对调偏移）、`perpendicular`（法向偏移 + 两段，`startFrom` 决定先横还是先竖），
+  `simple` / `move` / `fluid` / `shinkansen`（有 `controlPoints` 就画贝塞尔，否则直连）。
+  所有拐角都用 `roundCornerFactor` 做三次贝塞尔圆角。
   因此「两个站之间看着没连线」通常不是渲染器漏了，而是它们本来就不直连、中间隔着虚拟节点。
+- 站名位置读站点样式自己的 `nameOffsetX/nameOffsetY`（`top` / `bottom` / `middle` × `left` / `middle` / `right`），
+  有 `preciseNameOffsets` 时以它为准；图例样例的站名也照同一套度量画，字偏小是 RMP 原生比例（13.13 × 0.57915）。
 - 缩放：`+` / `−` / 适应窗口，滚轮、触控板、**双指捏合**都支持；单指拖拽平移。
   iOS / iPadOS 上另外拦掉了 Safari 的页面级捏合与双击放大，手势只作用在画布内。
 - 深浅色、选中态、字号、线条粗细全部读页面 CSS 变量，想改配色改变量即可。
@@ -291,4 +295,6 @@ window.CaihongRmp = {
 | `assets/` 下的图片 404 | 路径要写成 `/caihong/assets/<相对路径>`；符号链接指向目录外的会被拒绝 |
 | 改了 `examples/index.html` 没变 | 那是 jar 内的默认模板，运行中的服务器读的是 `config/.../map/` 下的副本 |
 | 顶栏没有「线路图」切换 | 还没导入 RMP：`/caihongtransit import-rmp <存档.json>`，然后硬刷新 |
+| 游戏线网里两站之间出现两条平行线 | 同一区间跑了两条颜色不同的线路（共线/并行），并排画是刻意为之；同色会合并成一条 |
+| 游戏线网某区间两侧颜色左右互换 | 旧版按线路顺序排；现在按色值排序，同一区间永远同一侧。仍异常就硬刷新页面 |
 | 线路图底部多出一排孤立小站 | 那是 RMP 画布里的图例样例；新版本导入时会剔除并在控制台列出名字，老 `network.json` 重新导入一次即可 |

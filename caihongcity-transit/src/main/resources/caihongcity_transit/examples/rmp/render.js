@@ -121,7 +121,7 @@
       boundByKey: {},
       legendKeys: {},
       nodesByKey: {},
-      k: 1, tx: 0, ty: 0, fitK: 1,
+      k: 1, cx: 0, cy: 0, fitK: 1,
       view: { x: 0, y: 0, w: 1000, h: 1000 },
       stats: { stations: 0, edges: 0, downgraded: 0, unbound: 0, bound: 0, legend: 0, nodes: 0 },
       selected: null,
@@ -338,59 +338,106 @@
       drawLegend(stations, edges);
     }
 
-    /* ---------- 边几何 ---------- */
+    /* ---------- 边几何 ----------
+     * 严格照 RailMapPainter 的路径生成器来（src/components/svgs/lines/paths/*）：
+     *   diagonal      —— 先沿主轴走，再折 45° 斜切到终点（就是「135° 折线」），拐角可倒圆
+     *   perpendicular —— L 形，startFrom 决定先横还是先竖，offset 沿首段法向偏移
+     *   simple/move/fluid/shinkansen —— 有 controlPoints 走三次贝塞尔，否则直线
+     * 圆角算法对齐 RMP 的 roundPathCorners：圆角半径不超过相邻段长度，
+     * 用两段对称三次贝塞尔近似（控制点取在圆角端点与拐点的中点）。
+     */
+
+    function roundedPath(pts, radius) {
+      if (pts.length < 2) return '';
+      var d = 'M' + r(pts[0].x) + ',' + r(pts[0].y);
+      for (var i = 1; i < pts.length; i++) {
+        if (i < pts.length - 1 && radius > 0) {
+          var P = pts[i], A = pts[i - 1], B = pts[i + 1];
+          var l1 = Math.hypot(P.x - A.x, P.y - A.y) || 1;
+          var l2 = Math.hypot(B.x - P.x, B.y - P.y) || 1;
+          var t1 = Math.min(radius, l1) / l1;
+          var t2 = Math.min(radius, l2) / l2;
+          var s1 = { x: P.x - (P.x - A.x) * t1, y: P.y - (P.y - A.y) * t1 };
+          var e1 = { x: P.x + (B.x - P.x) * t2, y: P.y + (B.y - P.y) * t2 };
+          var c1 = { x: s1.x + (P.x - s1.x) * 0.5, y: s1.y + (P.y - s1.y) * 0.5 };
+          var c2 = { x: e1.x + (P.x - e1.x) * 0.5, y: e1.y + (P.y - e1.y) * 0.5 };
+          d += 'L' + r(s1.x) + ',' + r(s1.y)
+            + 'C' + r(c1.x) + ',' + r(c1.y) + ' ' + r(c2.x) + ',' + r(c2.y) + ' ' + r(e1.x) + ',' + r(e1.y);
+        } else {
+          d += 'L' + r(pts[i].x) + ',' + r(pts[i].y);
+        }
+      }
+      return d;
+    }
+
     function edgePath(e, a, b) {
       var type = e.type || e.path || 'simple';
       var p = e.params || {};
       var from = { x: num(a.x), y: num(a.y) };
       var to = { x: num(b.x), y: num(b.y) };
-      var dx = to.x - from.x, dy = to.y - from.y;
-      var len = Math.hypot(dx, dy) || 1;
-      var nx = -dy / len, ny = dx / len;   // 单位法向，用于平行偏移
-      var of = num(p.offsetFrom, 0), ot = num(p.offsetTo, 0);
       var startFrom = p.startFrom === 'to' ? 'to' : 'from';
+      var radius = num(p.roundCornerFactor, 0);
 
-      var A = { x: from.x + nx * of, y: from.y + ny * of };
-      var B = { x: to.x + nx * ot, y: to.y + ny * ot };
-
-      function linePath() {
-        return 'M' + r(A.x) + ',' + r(A.y) + 'L' + r(B.x) + ',' + r(B.y);
+      if (type === 'diagonal') {
+        // RMP：把起点固定成 p1；横向差 > 纵向差时先横走，否则先竖走
+        var flip = startFrom === 'to';
+        var x1a = flip ? to.x : from.x, y1a = flip ? to.y : from.y;
+        var x2a = flip ? from.x : to.x, y2a = flip ? from.y : to.y;
+        var off1 = flip ? num(p.offsetTo, 0) : num(p.offsetFrom, 0);
+        var off2 = flip ? num(p.offsetFrom, 0) : num(p.offsetTo, 0);
+        var hv = Math.abs(x2a - x1a) < Math.abs(y2a - y1a) ? 'vertical' : 'horizontal';
+        var dx1 = hv === 'horizontal' ? 0 : off1;
+        var dy1 = hv === 'horizontal' ? off1 : 0;
+        var dx2 = off2 * Math.SQRT1_2;
+        var dy2 = off2 * Math.SQRT1_2 * ((x2a - x1a) * (y2a - y1a) < 0 ? 1 : -1);
+        var x1b = x1a + dx1, y1b = y1a + dy1, x2b = x2a + dx2, y2b = y2a + dy2;
+        var mx = hv === 'horizontal'
+          ? x2b + Math.abs(y2b - y1b) * (x2b - x1b > 0 ? -1 : 1)
+          : x1b;
+        var my = hv === 'horizontal'
+          ? y1b
+          : y2b + Math.abs(x2b - x1b) * (y2b - y1b > 0 ? -1 : 1);
+        var s1 = flip ? { x: x2b, y: y2b } : { x: x1b, y: y1b };
+        var s2 = flip ? { x: x1b, y: y1b } : { x: x2b, y: y2b };
+        var mid = hv === 'horizontal' ? { x: mx, y: my } : { x: mx, y: my };
+        return roundedPath([s1, mid, s2], radius);
       }
 
       if (type === 'perpendicular') {
-        // L 形：startFrom 决定先走哪个轴，拐角按 roundCornerFactor 倒圆角
-        var rad = Math.max(0, num(p.roundCornerFactor, 20));
-        var corner = startFrom === 'from' ? { x: B.x, y: A.y } : { x: A.x, y: B.y };
-        var l1 = Math.hypot(corner.x - A.x, corner.y - A.y);
-        var l2 = Math.hypot(B.x - corner.x, B.y - corner.y);
-        var rr = Math.min(rad, l1 / 2, l2 / 2);
-        if (rr < 0.5) {
-          return 'M' + r(A.x) + ',' + r(A.y) + 'L' + r(corner.x) + ',' + r(corner.y) + 'L' + r(B.x) + ',' + r(B.y);
+        var oF = startFrom === 'from' ? num(p.offsetFrom, 0) : num(p.offsetTo, 0);
+        var oT = startFrom === 'from' ? num(p.offsetTo, 0) : num(p.offsetFrom, 0);
+        var pts;
+        if (startFrom === 'from') {
+          pts = [
+            { x: from.x, y: from.y + oF },
+            { x: to.x + oT, y: from.y + oF },
+            { x: to.x + oT, y: to.y }
+          ];
+        } else {
+          pts = [
+            { x: from.x + oF, y: from.y },
+            { x: from.x + oF, y: to.y + oT },
+            { x: to.x, y: to.y + oT }
+          ];
         }
-        var d1 = { x: (corner.x - A.x) / (l1 || 1), y: (corner.y - A.y) / (l1 || 1) };
-        var d2 = { x: (B.x - corner.x) / (l2 || 1), y: (B.y - corner.y) / (l2 || 1) };
-        var p1 = { x: corner.x - d1.x * rr, y: corner.y - d1.y * rr };
-        var p2 = { x: corner.x + d2.x * rr, y: corner.y + d2.y * rr };
-        return 'M' + r(A.x) + ',' + r(A.y) + 'L' + r(p1.x) + ',' + r(p1.y)
-          + 'Q' + r(corner.x) + ',' + r(corner.y) + ' ' + r(p2.x) + ',' + r(p2.y)
-          + 'L' + r(B.x) + ',' + r(B.y);
+        return roundedPath(pts, radius);
       }
 
-      if (type === 'fluid' || type === 'shinkansen' || type === 'move') {
+      if (type === 'move' || type === 'fluid' || type === 'shinkansen') {
         var cps = p.controlPoints;
         if (Array.isArray(cps) && cps.length >= 2) {
           var c1 = cps[0], c2 = cps[1];
-          return 'M' + r(A.x) + ',' + r(A.y)
-            + 'C' + r(num(c1.x)) + ',' + r(num(c1.y)) + ' ' + r(num(c2.x)) + ',' + r(num(c2.y)) + ' ' + r(B.x) + ',' + r(B.y);
+          return 'M' + r(from.x) + ',' + r(from.y)
+            + 'C' + r(num(c1.x)) + ',' + r(num(c1.y)) + ' ' + r(num(c2.x)) + ',' + r(num(c2.y)) + ' ' + r(to.x) + ',' + r(to.y);
         }
         if (cps && typeof cps === 'object') {
-          return 'M' + r(A.x) + ',' + r(A.y)
-            + 'C' + r(num(cps.x1)) + ',' + r(num(cps.y1)) + ' ' + r(num(cps.x2)) + ',' + r(num(cps.y2)) + ' ' + r(B.x) + ',' + r(B.y);
+          return 'M' + r(from.x) + ',' + r(from.y)
+            + 'C' + r(num(cps.x1)) + ',' + r(num(cps.y1)) + ' ' + r(num(cps.x2)) + ',' + r(num(cps.y2)) + ' ' + r(to.x) + ',' + r(to.y);
         }
       }
 
-      // simple / diagonal：直线（RMP 里 diagonal 就是两点直连，圆角只在拐角处）
-      return linePath();
+      // simple / direct
+      return 'M' + r(from.x) + ',' + r(from.y) + 'L' + r(to.x) + ',' + r(to.y);
     }
 
     function r(v) { return Math.round(num(v) * 100) / 100; }
@@ -570,7 +617,29 @@
         var shape = stationShape(s, isInt ? 'generic-capsule' : 'gzmtr-basic', isInt, 1, pickColor(s, edges), edges);
         shape.setAttribute('fill', 'var(--panel-solid, #fff)');
         g.appendChild(shape);
-        // 图例样例的站名文字由 RMP 自己的 text 节点提供，这里不再补字，避免与「34号线（丽湾快线）」重叠
+        // 图例样例的站名按 RMP 原生度量还原（站点内部坐标要乘 0.57915）：
+        //   字号 zh 13.13 × 0.57915 ≈ 7.6；顶部 baseline ≈ -9.6；左右 ±8.7；底部 ≈ +13.4
+        // 不这样摆，15px 的站名会把上一行的样例压住（这正是「图例站名位置不对」的来源）。
+        var st2 = s.style || {};
+        var ox = st2.nameOffsetX || 'middle', oy = st2.nameOffsetY || 'top';
+        var ps = st2.preciseNameOffsets || null;
+        var lx = 0, ly = -10, anchor = 'middle', baseline = 'auto';
+        if (oy === 'top') { ly = -10; baseline = 'auto'; }
+        else if (oy === 'bottom') { ly = 15; baseline = 'auto'; }
+        else { ly = 3; baseline = 'middle'; }
+        if (ox === 'left') { lx = -10; anchor = 'end'; }
+        else if (ox === 'right') { lx = 10; anchor = 'start'; }
+        var label = svgEl('text');
+        set(label, {
+          x: ps ? num(s.x) + num(ps.x) : num(s.x) + lx,
+          y: ps ? num(s.y) + num(ps.y) : num(s.y) + ly,
+          'text-anchor': (ps && ps.anchor) || anchor,
+          'dominant-baseline': baseline,
+          'font-size': 9,
+          fill: 'var(--text, #1b2434)'
+        });
+        label.textContent = pickName(s.names, 'zh');
+        g.appendChild(label);
       });
       state.gLabels.appendChild(g);
     }
@@ -615,49 +684,75 @@
       });
     }
 
-    /* ---------- 变换 / 手势 ---------- */
+    /* ---------- 变换 / 手势 ----------
+     * 用 viewBox 做缩放：浏览器对「带 viewBox 的 svg 里的 <g transform>」表现不一致
+     * （有的版本不重排、getScreenCTM 也对不上），直接改 viewBox 最稳，且和页面另一张图观感一致。
+     * 视图状态：k 倍率 + 内容中心 (cx, cy)；viewBox = (cx ± view.w/2k, cy ± view.h/2k)。
+     */
+    function vb() {
+      var w = state.view.w / state.k, h = state.view.h / state.k;
+      return { x: state.cx - w / 2, y: state.cy - h / 2, w: w, h: h };
+    }
+
     function applyTransform() {
-      if (!state.root) return;
-      state.root.setAttribute('transform',
-        'translate(' + state.tx.toFixed(2) + ',' + state.ty.toFixed(2) + ') scale(' + state.k.toFixed(4) + ')');
+      var b = vb();
+      svg.setAttribute('viewBox', [b.x.toFixed(2), b.y.toFixed(2), b.w.toFixed(2), b.h.toFixed(2)].join(' '));
     }
 
     function fit() {
-      state.k = 1; state.tx = 0; state.ty = 0; state.fitK = 1;
+      state.k = 1;
+      state.cx = state.view.x + state.view.w / 2;
+      state.cy = state.view.y + state.view.h / 2;
+      state.fitK = 1;
       applyTransform();
     }
 
-    /* 坐标约定：root 变换 translate(tx,ty) scale(k)，屏幕（viewBox 单位）s = tx + k * c。
-       缩放锚点 (vx,vy) 是 viewBox 坐标，换回内容坐标后重新求 tx/ty，避免视图坐标与内容坐标混用。 */
-    function zoomAt(vx, vy, factor) {
+    /* 以内容坐标为锚点缩放：锚点下的图形保持不动 */
+    function zoomAtContent(px, py, factor) {
       var k2 = clamp(state.k * factor, 0.25, 12);
-      var cx = (vx - state.tx) / state.k;
-      var cy = (vy - state.ty) / state.k;
-      state.tx = vx - cx * k2;
-      state.ty = vy - cy * k2;
+      var b = vb();
+      var fx = (px - b.x) / b.w;
+      var fy = (py - b.y) / b.h;
+      var w2 = state.view.w / k2, h2 = state.view.h / k2;
+      state.cx = px + (0.5 - fx) * w2;
+      state.cy = py + (0.5 - fy) * h2;
       state.k = k2;
       applyTransform();
     }
 
-    function zoomBy(factor) {
-      zoomAt(state.view.x + state.view.w / 2, state.view.y + state.view.h / 2, factor);
+    function zoomAtView(vx, vy, factor) {
+      // vx/vy 是 viewBox 坐标（视图空间的点），换成内容坐标再缩放
+      var b = vb();
+      var fx = (vx - b.x) / b.w, fy = (vy - b.y) / b.h;
+      zoomAtContent(state.cx - state.view.w / 2 + fx * state.view.w, state.cy - state.view.h / 2 + fy * state.view.h, factor);
     }
 
-    function clientToView(clientX, clientY) {
+    function zoomBy(factor) {
+      zoomAtContent(state.cx, state.cy, factor);
+    }
+
+    function clientToContent(clientX, clientY) {
       var rect = svg.getBoundingClientRect();
+      var b = vb();
       var w = rect.width || 1, h = rect.height || 1;
       return {
-        x: state.view.x + (clientX - rect.left) / w * state.view.w,
-        y: state.view.y + (clientY - rect.top) / h * state.view.h
+        x: b.x + (clientX - rect.left) / w * b.w,
+        y: b.y + (clientY - rect.top) / h * b.h
       };
+    }
+
+    function clientFraction(clientX, clientY) {
+      var rect = svg.getBoundingClientRect();
+      var w = rect.width || 1, h = rect.height || 1;
+      return { fx: (clientX - rect.left) / w, fy: (clientY - rect.top) / h };
     }
 
     function focusKey(key) {
       var s = ((state.network && state.network.stations) || []).filter(function (x) { return x.key === key; })[0];
       if (!s) return;
       state.k = 2.2;
-      state.tx = (state.view.x + state.view.w / 2) - state.k * num(s.x);
-      state.ty = (state.view.y + state.view.h / 2) - state.k * num(s.y);
+      state.cx = num(s.x);
+      state.cy = num(s.y);
       applyTransform();
       select(key);
     }
@@ -681,12 +776,12 @@
       pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
       try { svg.setPointerCapture(ev.pointerId); } catch (e) { }
       if (Object.keys(pointers).length === 1) {
-        drag = { x: ev.clientX, y: ev.clientY, tx: state.tx, ty: state.ty };
+        drag = { x: ev.clientX, y: ev.clientY, cx: state.cx, cy: state.cy };
         pinch = null;
       } else if (Object.keys(pointers).length === 2) {
         drag = null;
         var st = pinchState();
-        pinch = st ? { d: st.d, k: state.k, anchor: clientToView(st.mid.x, st.mid.y), mid: st.mid } : null;
+        pinch = st ? { d: st.d, k: state.k, anchor: clientToContent(st.mid.x, st.mid.y) } : null;
       }
     });
 
@@ -697,32 +792,25 @@
       if (Object.keys(pointers).length >= 2) {
         var st = pinchState();
         if (!st) return;
-        // 双指：按两指间距变化缩放，锚点跟着两指中点（同时支持捏合时平移）
         if (!pinch) {
-          pinch = { d: st.d, k: state.k, anchor: clientToView(st.mid.x, st.mid.y), mid: st.mid };
+          pinch = { d: st.d, k: state.k, anchor: clientToContent(st.mid.x, st.mid.y) };
           return;
         }
-        var factor = st.d / (pinch.d || 1);
-        var k2 = clamp(pinch.k * factor, 0.25, 12);
-        var ratio = k2 / state.k;
-        state.tx = pinch.anchor.x - (pinch.anchor.x - state.tx) * ratio;
-        state.ty = pinch.anchor.y - (pinch.anchor.y - state.ty) * ratio;
-        // 中点移动 → 平移
-        var prev = clientToView(pinch.mid.x, pinch.mid.y);
-        var now = clientToView(st.mid.x, st.mid.y);
-        state.tx += now.x - prev.x;
-        state.ty += now.y - prev.y;
+        var k2 = clamp(pinch.k * (st.d / (pinch.d || 1)), 0.25, 12);
+        var f = clientFraction(st.mid.x, st.mid.y);
+        var w2 = state.view.w / k2, h2 = state.view.h / k2;
+        state.cx = pinch.anchor.x + (0.5 - f.fx) * w2;
+        state.cy = pinch.anchor.y + (0.5 - f.fy) * h2;
         state.k = k2;
-        pinch.mid = st.mid;
-        pinch.anchor = now;
         applyTransform();
         return;
       }
 
       if (!drag) return;
-      var scale = state.view.w / (svg.clientWidth || 1);
-      state.tx = drag.tx + (ev.clientX - drag.x) * scale;
-      state.ty = drag.ty + (ev.clientY - drag.y) * scale;
+      var b = vb();
+      var rect = svg.getBoundingClientRect();
+      state.cx = drag.cx - (ev.clientX - drag.x) / (rect.width || 1) * b.w;
+      state.cy = drag.cy - (ev.clientY - drag.y) / (rect.height || 1) * b.h;
       applyTransform();
     });
 
@@ -732,7 +820,7 @@
       if (Object.keys(pointers).length < 2) pinch = null;
       if (Object.keys(pointers).length === 1) {
         var ps = pointerList();
-        drag = { x: ps[0].x, y: ps[0].y, tx: state.tx, ty: state.ty };
+        drag = { x: ps[0].x, y: ps[0].y, cx: state.cx, cy: state.cy };
       }
       if (Object.keys(pointers).length === 0) drag = null;
     }
@@ -744,8 +832,8 @@
     svg.addEventListener('wheel', function (ev) {
       ev.preventDefault();
       var factor = ev.ctrlKey ? Math.exp(-ev.deltaY * 0.01) : (ev.deltaY < 0 ? 1.12 : 0.89);
-      var p = clientToView(ev.clientX, ev.clientY);
-      zoomAt(p.x, p.y, factor);
+      var c = clientToContent(ev.clientX, ev.clientY);
+      zoomAtContent(c.x, c.y, factor);
     }, { passive: false });
 
     /* iOS / iPadOS Safari 的页面级捏合与双击缩放：拦住，不让整个网页被放大 */
