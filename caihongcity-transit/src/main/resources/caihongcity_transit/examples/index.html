@@ -169,6 +169,11 @@ svg#map.panning{cursor:grabbing}
 .vseg{display:flex;gap:3px;flex:none}
 .vseg button{width:26px;height:22px;padding:0;display:grid;place-items:center;border-radius:6px;font-size:10px;border:1px solid var(--line);color:var(--muted);background:var(--panel-solid)}
 .vseg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.type-row .tsel{flex:none;width:80px;padding:3px 5px;font-size:11.5px;border-radius:7px;
+  border:1px solid var(--line);background:var(--panel-solid);color:var(--text)}
+.type-row .switch{transform:scale(.86);margin-right:-2px}
+.type-row.off .lb{color:var(--muted)}
+.type-row.off .tsel{opacity:.5}
 .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;flex:none}
 .seg button{border:none;border-radius:0;padding:5px 10px;font-size:12px;background:transparent;color:var(--muted)}
 .seg button.on{background:var(--accent);color:#fff}
@@ -313,8 +318,13 @@ svg#map.panning{cursor:grabbing}
         <span>维度</span>
         <select id="dim"></select>
       </div>
-      <div class="sect" style="margin:12px 0 2px">线路类型可见性</div>
+      <div class="sect" style="margin:12px 0 2px">交通工具种类</div>
+      <div class="tip" style="margin:-2px 0 4px">每种交通工具单独开关，并可指定它在图上用的线段样式。</div>
       <div id="typeRows"></div>
+      <div class="field">
+        <span>保留已隐藏种类的车站</span>
+        <div class="switch" id="keepStSw" role="switch" title="打开后，只被已隐藏种类经过的车站仍淡显出来（不可点）"></div>
+      </div>
       <div class="field" id="interField">
         <span>换乘样式</span>
         <div class="seg" id="interSeg">
@@ -343,7 +353,7 @@ svg#map.panning{cursor:grabbing}
         <label class="toggle"><div class="switch" id="rmpOnlyFb"></div>只用副方案渲染</label>
       </div>
       <button class="wide" id="showAll">全部显示（重置可见性）</button>
-      <div class="tip">四种线型：实线 / 空心 / 点线 / 隐藏。默认只显示前两类，与官方线路图一致。</div>
+      <div class="tip">五种线段样式：实线 / 空心 / 虚线 / 点线 / 双线。开关关掉即隐藏该类；默认只显示前两类，与官方线路图一致。</div>
     </div>
 
     <div class="veil" id="veil"><div><div class="spin"></div><div id="veilTxt">正在读取线路数据…</div></div></div>
@@ -393,7 +403,9 @@ svg#map.panning{cursor:grabbing}
     routes: new Map(),     // id -> route
     routesAt: new Map(),   // stationId -> [{routeId, idx}]
     present: [],           // 实际出现的类型 key，按 TYPES 顺序
-    vis: {},               // key -> SOLID|HOLLOW|DASHED|HIDDEN
+    vis: {},               // key -> SOLID|HOLLOW|DASHED|HIDDEN（写回官方的 visibility_<type>）
+    style: {},             // key -> SOLID|HOLLOW|DASHED|DOTTED|DOUBLE（扩展线型，单独存 linestyle_<type>）
+    keepStOfHidden: false, // 某类被隐藏后，只被该类经过的车站是否仍画出来（淡显、不可点）
     inter: 'HOLLOW',
     fare: false,
     dim: 0,
@@ -1037,6 +1049,16 @@ svg#map.panning{cursor:grabbing}
     }
     S.present.forEach(function (k) { lsSet('visibility_' + k, S.vis[k]); });
 
+    // 扩展线型：单独一个键，缺省回落到官方四态；priority.json 的 typeStyles 优先
+    S.style = {};
+    var cfStyles = (priCfg() && priCfg().typeStyles) || {};
+    S.present.forEach(function (k) {
+      var st = cfStyles[k] || lsGet('linestyle_' + k);
+      if (LINE_STYLES.indexOf(st) < 0) st = (S.vis[k] === 'HIDDEN' ? 'SOLID' : S.vis[k]);
+      S.style[k] = st;
+    });
+    S.keepStOfHidden = lsGet('keep_stations_of_hidden') === '1';
+
     // 维度
     S.dims = d.dimensions || [];
     if (S.dims.length) {
@@ -1118,8 +1140,7 @@ svg#map.panning{cursor:grabbing}
   function visibleRouteIds() {
     var set = new Set();
     S.routes.forEach(function (r) {
-      var v = S.vis[r.type] || 'HIDDEN';
-      if (v === 'SOLID' || v === 'HOLLOW' || v === 'DASHED') set.add(r.id);
+      if (typeStyle(r.type) !== 'HIDDEN') set.add(r.id);
     });
     return set;
   }
@@ -1162,7 +1183,17 @@ svg#map.panning{cursor:grabbing}
   /* 线段合并与并排：
      两个站之间（无向）的区间如果颜色相同 → 只画一条（双向线路不会叠出两条线）；
      颜色不同（共线区间 / 并行线路）→ 按颜色在该区间的法向上并排铺开。 */
-  var VIS_RANK = { SOLID: 3, HOLLOW: 2, DASHED: 1, HIDDEN: 0 };
+  // 线型：前三种与官方 visibility_<type> 一一对应，DOTTED / DOUBLE 是本页扩展（不影响官方键）
+  var LINE_STYLES = ['SOLID', 'HOLLOW', 'DASHED', 'DOTTED', 'DOUBLE'];
+  var STYLE_ZH = { SOLID: '实线', HOLLOW: '空心', DASHED: '虚线', DOTTED: '点线', DOUBLE: '双线' };
+  var VIS_RANK = { SOLID: 3, DOUBLE: 3, HOLLOW: 2, DASHED: 1, DOTTED: 1, HIDDEN: 0 };
+
+  // 某个种类当前实际用的线型：HIDDEN 表示不显示；否则取扩展线型，回落到官方四态
+  function typeStyle(k) {
+    if (S.vis[k] === 'HIDDEN') return 'HIDDEN';
+    var s = S.style[k];
+    return LINE_STYLES.indexOf(s) >= 0 ? s : (S.vis[k] || 'SOLID');
+  }
 
   function renderLines(sc) {
     var vis = S.vis;
@@ -1171,7 +1202,7 @@ svg#map.panning{cursor:grabbing}
     var groups = new Map();
 
     S.routes.forEach(function (r) {
-      var v = vis[r.type] || 'HIDDEN';
+      var v = typeStyle(r.type);
       if (v === 'HIDDEN' || r.hidden) return;
       var list = [];
       (r.stations || []).forEach(function (st) {
@@ -1312,6 +1343,17 @@ svg#map.panning{cursor:grabbing}
           laneOut.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
             'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-dasharray="' + (9 * sc).toFixed(2) + ' ' + (7 * sc).toFixed(2) + '" ' +
             'stroke-linejoin="round" stroke-linecap="butt"/>');
+        } else if (cv.vis === 'DOTTED') {
+          // 细点线：短划 + 圆头，远看是一串点
+          laneOut.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
+            'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-dasharray="' + (0.01 * sc).toFixed(2) + ' ' + (w * 2.1).toFixed(2) + '" ' +
+            'stroke-linejoin="round" stroke-linecap="round"/>');
+        } else if (cv.vis === 'DOUBLE') {
+          // 双线：外圈原色 + 中间一条底色内芯，等于两条平行细线
+          laneOut.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
+            'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
+          laneOut.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
+            'style="stroke:var(--stage)" stroke-width="' + (w * 0.34).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
         } else {
           laneOut.push('<path class="' + cls + '" data-route="' + rid + '"' + gkAttr + ' d="' + d + '" fill="none" ' +
             'stroke="' + cv.color + '" stroke-width="' + w.toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/>');
@@ -1410,6 +1452,20 @@ svg#map.panning{cursor:grabbing}
     return counts;
   }
 
+  // 不看可见性，统计每个站「总共有几条不同线路」——用于「保留已隐藏种类的车站」
+  function allLineCounts() {
+    var counts = new Map();
+    S.routesAt.forEach(function (list, id) {
+      var n = 0, seen = {};
+      list.forEach(function (x) {
+        var gk = S.groupOf.get(x.routeId);
+        if (gk && !seen[gk]) { seen[gk] = 1; n++; }
+      });
+      if (n) counts.set(id, n);
+    });
+    return counts;
+  }
+
   function stationRadius(n, sc) {
     var lvl = Math.max(0, Math.min(n - 1, 3));
     return (L().stationR + lvl * L().stationStep) * sc;   // 默认 4.9 / 6.45 / 8.0 / 9.55
@@ -1436,7 +1492,14 @@ svg#map.panning{cursor:grabbing}
 
   function renderStations(sc) {
     var out = [];
-    var counts = lineCounts();
+    var visCounts = lineCounts();
+    var counts = visCounts, orphan = null;
+    if (S.keepStOfHidden) {
+      // 保留：把只被隐藏种类经过的车站也画出来，但只淡显、不给命中
+      counts = allLineCounts();
+      orphan = new Set();
+      counts.forEach(function (n, id) { if (!visCounts.has(id)) orphan.add(id); });
+    }
     var vis = S._vis || computeVisibility(sc);
     var pad = priCfg().hitPadding || {};
     var hotCount = 0;
@@ -1446,7 +1509,7 @@ svg#map.panning{cursor:grabbing}
       var c = st ? hex(st.color) : '#8b949e';
       var r = stationRadius(n, sc);
       var v = vis.stations.get(id) || { hot: false, level: levelOf(id) };
-      var hot = !!v.hot;                  // 当前缩放下「可认、可点」的车站
+      var hot = !!v.hot && !(orphan && orphan.has(id));   // 当前缩放下「可认、可点」的车站
       if (hot) hotCount++;
       var sw = ((1.9 + Math.max(0, Math.min(n - 1, 3)) * 0.3) * sc).toFixed(2);
       if (!hot) {
@@ -2050,40 +2113,89 @@ svg#map.panning{cursor:grabbing}
       };
     }
 
-    // 类型行
+    // 类型行：每种交通工具 = 开关（显不显示）+ 线型下拉（显示时用哪种线段）
     var rows = S.present.map(function (k) {
       var m = typeMeta(k);
-      var states = ['SOLID', 'HOLLOW', 'DASHED', 'HIDDEN'];
-      var glyph = { SOLID: '━', HOLLOW: '◍', DASHED: '┄', HIDDEN: '✕' };
-      var btns = states.map(function (s) {
-        return '<button data-t="' + k + '" data-v="' + s + '" class="' + (S.vis[k] === s ? 'on' : '') + '" title="' +
-          ({ SOLID: '实线', HOLLOW: '空心', DASHED: '点线', HIDDEN: '隐藏' })[s] + '">' + glyph[s] + '</button>';
+      var on = S.vis[k] !== 'HIDDEN';
+      var cur = on ? typeStyle(k) : (S.style[k] || 'SOLID');
+      var opts = LINE_STYLES.map(function (st) {
+        return '<option value="' + st + '"' + (cur === st ? ' selected' : '') + '>' + STYLE_ZH[st] + '</option>';
       }).join('');
-      return '<div class="type-row"><span class="ic">' + m.icon + '</span>' +
+      return '<div class="type-row' + (on ? '' : ' off') + '" data-t="' + k + '">' +
+        '<span class="ic">' + m.icon + '</span>' +
         '<span class="lb">' + esc(m.zh) + '<small>' + esc(m.en) + '</small></span>' +
-        '<div class="vseg">' + btns + '</div></div>';
+        '<select class="tsel" data-t="' + k + '" title="线段样式">' + opts + '</select>' +
+        '<div class="switch' + (on ? ' on' : '') + '" data-t="' + k + '" role="switch" aria-checked="' +
+          (on ? 'true' : 'false') + '" title="显示 / 隐藏该种类"></div>' +
+        '</div>';
     }).join('');
     $('typeRows').innerHTML = rows || '<div class="tip">本维度暂无线路数据</div>';
 
     $('typeRows').onclick = function (e) {
-      var b = e.target.closest('button[data-t]');
-      if (!b) return;
-      var t = b.dataset.t, v = b.dataset.v;
-      S.vis[t] = v;
-      lsSet('visibility_' + t, v);
+      var sw = e.target.closest('.switch[data-t]');
+      if (!sw) return;
+      setTypeVisible(sw.dataset.t, S.vis[sw.dataset.t] === 'HIDDEN');
       buildMenuTypeOnly();
-      $('interField').style.display = hasInterchange() ? '' : 'none';
       renderAll();
     };
+    $('typeRows').onchange = function (e) {
+      var sel = e.target.closest('select.tsel[data-t]');
+      if (!sel) return;
+      setTypeStyle(sel.dataset.t, sel.value);
+      buildMenuTypeOnly();
+      renderAll();
+    };
+
+    var ksw = $('keepStSw');
+    if (ksw) {
+      ksw.classList.toggle('on', !!S.keepStOfHidden);
+      ksw.setAttribute('aria-checked', S.keepStOfHidden ? 'true' : 'false');
+      ksw.onclick = function () {
+        S.keepStOfHidden = !S.keepStOfHidden;
+        lsSet('keep_stations_of_hidden', S.keepStOfHidden ? '1' : '0');
+        ksw.classList.toggle('on', S.keepStOfHidden);
+        ksw.setAttribute('aria-checked', S.keepStOfHidden ? 'true' : 'false');
+        renderAll();
+      };
+    }
 
     // 换乘样式
     $('interField').style.display = hasInterchange() ? '' : 'none';
   }
 
+  function setTypeVisible(k, on) {
+    if (!k) return;
+    if (on) {
+      var st = S.style[k] || 'SOLID';
+      S.vis[k] = (st === 'DOTTED' || st === 'DOUBLE') ? 'SOLID' : st;
+    } else {
+      S.vis[k] = 'HIDDEN';
+    }
+    lsSet('visibility_' + k, S.vis[k]);
+  }
+
+  function setTypeStyle(k, st) {
+    if (!k || LINE_STYLES.indexOf(st) < 0) return;
+    S.style[k] = st;
+    lsSet('linestyle_' + k, st);
+    if (S.vis[k] === 'HIDDEN') S.vis[k] = 'SOLID';      // 选了线型等于要显示
+    else S.vis[k] = (st === 'DOTTED' || st === 'DOUBLE') ? 'SOLID' : st;  // 官方键只认四态
+    lsSet('visibility_' + k, S.vis[k]);
+  }
+
   function buildMenuTypeOnly() {
     var wrap = $('typeRows');
-    Array.prototype.forEach.call(wrap.querySelectorAll('button[data-t]'), function (b) {
-      b.classList.toggle('on', S.vis[b.dataset.t] === b.dataset.v);
+    S.present.forEach(function (k) {
+      var row = wrap.querySelector('.type-row[data-t="' + k + '"]');
+      if (!row) return;
+      var on = S.vis[k] !== 'HIDDEN';
+      row.classList.toggle('off', !on);
+      var sw = row.querySelector('.switch');
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+      var sel = row.querySelector('select.tsel');
+      sel.value = on ? typeStyle(k) : (S.style[k] || 'SOLID');
+      sel.style.opacity = on ? '' : '.5';
     });
   }
 
@@ -2702,10 +2814,10 @@ svg#map.panning{cursor:grabbing}
       renderAll();
     };
     $('showAll').onclick = function () {
-      S.present.forEach(function (k) { S.vis[k] = 'SOLID'; lsSet('visibility_' + k, 'SOLID'); });
+      S.present.forEach(function (k) { S.vis[k] = 'SOLID'; S.style[k] = 'SOLID'; lsSet('visibility_' + k, 'SOLID'); lsSet('linestyle_' + k, 'SOLID'); });
       buildMenuTypeOnly();
       renderAll();
-      toast('已把全部线路类型设为实线');
+      toast('已把全部交通工具种类显示为实线');
     };
 
     // 玩家层
@@ -2846,6 +2958,33 @@ svg#map.panning{cursor:grabbing}
     setPlayerPoll: function (ms) {
       L().playerPoll = Math.max(1000, num(ms) || 3000);
       if (S.data) startPlayerPoll();
+      return this;
+    },
+
+    // —— 交通工具种类（线路类型）的显示与线型 ——
+    // typeStyles() → { train_normal: { visible, style }, ... }
+    typeStyles: function () {
+      var out = {};
+      S.present.forEach(function (k) {
+        out[k] = { visible: S.vis[k] !== 'HIDDEN', style: typeStyle(k), official: S.vis[k] };
+      });
+      return out;
+    },
+    typeStyle: function (k) { return typeStyle(k); },
+    setTypeStyle: function (k, st) { setTypeStyle(k, st); buildMenuTypeOnly(); renderAll(); return this; },
+    typeVisible: function (k) { return S.vis[k] !== 'HIDDEN'; },
+    setTypeVisible: function (k, on) { setTypeVisible(k, on); buildMenuTypeOnly(); renderAll(); return this; },
+    lineStyles: function () { return LINE_STYLES.slice(); },
+    keepStationsOfHidden: function (on) {
+      if (on === undefined) return !!S.keepStOfHidden;
+      S.keepStOfHidden = !!on;
+      lsSet('keep_stations_of_hidden', S.keepStOfHidden ? '1' : '0');
+      var sw = $('keepStSw');
+      if (sw) {
+        sw.classList.toggle('on', S.keepStOfHidden);
+        sw.setAttribute('aria-checked', S.keepStOfHidden ? 'true' : 'false');
+      }
+      renderAll();
       return this;
     },
 

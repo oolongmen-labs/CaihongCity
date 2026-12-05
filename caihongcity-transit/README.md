@@ -15,7 +15,10 @@
 - **地图渲染**：SVG 分层（票价区 / 线路 / 换乘 / 站点 / 站名 / 玩家 / 选中），线路平滑绘制，缩放时线宽与字号按 `1/k` 补偿。
 - **在线玩家定位**：读 `/mtr/api/map/clients` 每 3 秒刷新，地图上画玩家圆点 + 名字块（在乘时把所占区段加粗半透明描出），
   支持点击看详情（坐标 / 所在车站 / 在乘线路）、定位到玩家、跟随玩家、复制坐标、在线玩家列表、菜单里一键隐藏玩家层；全部开放为接口。
-- **线路类型四档可见性**：`SOLID / HOLLOW / DASHED / HIDDEN`，只列数据里实际出现的类型；默认"前两类实线+空心、其余隐藏"，与官方一致；状态存 `localStorage.visibility_<type>`。
+- **按种类控制显示与线型**：数据里实际出现的每种交通工具（地铁 / 高铁 / 飞机 / 公交…）各有一行，
+  开关决定显不显示，下拉决定它用哪种线段样式——`实线 / 空心 / 虚线 / 点线 / 双线` 五种；
+  官方键 `visibility_<type>` 仍只写四态（扩展样式单独存 `linestyle_<type>`，官方线路图照旧只认四态）；
+  可再开「保留已隐藏种类的车站」，让被隐藏种类的车站淡显但不可点。
 - **换乘样式**：`DOTTED / HOLLOW`（`interchange_style`）。
 - **深色 / 浅色主题**：`dark_theme`，刷新保持。
 - **维度切换**：下拉来自接口的 `dimensions`，切换带 `?dimension=N` 重拉。
@@ -173,6 +176,15 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-transit:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-05（第十四轮）：**按交通工具种类控制显示与线段样式**：
+  - 菜单「线路类型可见性」的四态小按钮换成「开关 + 线型下拉」：每种交通工具单独显示/隐藏，
+    并单独指定它在地图上用的线段样式；新增 `DOTTED`（点线）与 `DOUBLE`（双线，底色内芯夹出两条）两种样式。
+  - 官方兼容：`visibility_<type>` 仍只写 `SOLID / HOLLOW / DASHED / HIDDEN` 四态（扩展样式落地为 `SOLID`），
+    扩展线型另存 `linestyle_<type>`，互不污染；`priority.json` 可用 `typeStyles` 预设每种类型的线型。
+  - 新增「保留已隐藏种类的车站」开关：打开后，只被已隐藏种类经过的车站仍以淡显空心圈画出（不可点、无站名），
+    关掉则回到旧行为（该站直接不画）。
+  - 新接口：`CaihongMap.typeStyles()`、`typeStyle(type)`、`setTypeStyle(type, style)`、`typeVisible(type)`、
+    `setTypeVisible(type, on)`、`lineStyles()`、`keepStationsOfHidden(on)`。
 - 2026-12-05（第十三轮）：**玩家定位：把在线玩家画到线路图上**：
   - 数据来自 `/mtr/api/map/clients?dimension=N`，默认 3 秒轮询（`document.hidden` 时跳过），
     接口不可用或空数组都按「当前没有在线玩家」处理，不影响其它图层。

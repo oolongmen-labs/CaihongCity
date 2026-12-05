@@ -358,6 +358,27 @@ MTR 里一条双向线路在 `stations-and-routes` 接口里是**两条记录**�
   需要自己画线时用这个，再按需合并；
 - `CaihongMap.directions(key)` 保留（旧字段不变，新增 `kind` 与 `label`）。
 
+### 交通工具种类：显示 / 隐藏 / 线段样式
+
+菜单「交通工具种类」里每种类型一行：左边是开关（显示 / 隐藏），右边下拉是它用的线段样式。
+样式共五种：`SOLID` 实线、`HOLLOW` 空心、`DASHED` 虚线、`DOTTED` 点线、`DOUBLE` 双线。
+
+```js
+M.typeStyles();                       // → { train_normal: { visible, style, official }, … }
+M.lineStyles();                       // → ['SOLID','HOLLOW','DASHED','DOTTED','DOUBLE']
+M.setTypeStyle('train_normal', 'DOTTED');
+M.setTypeVisible('airplane_normal', false);
+M.typeVisible('train_normal');        // → true / false
+M.keepStationsOfHidden(true);         // 隐藏某类后，只被它经过的车站仍淡显（不可点）
+```
+
+- **官方兼容**：`visibility_<type>` 仍只写官方四态，扩展样式（点线 / 双线）在官方键里记为 `SOLID`，
+  实际样式另存 `linestyle_<type>`；所以官方线路图打开同一个存档不会因为不认识的键而把线路隐藏。
+- `priority.json` 可以预置：`"typeStyles": { "train_normal": "DOTTED", "airplane_normal": "DOUBLE" }`（优先级高于 `linestyle_<type>`）。
+- 同一条走廊上同色的多股线合并时，按「样式权重」取最显眼的一条（实线 / 双线 > 空心 > 虚线 / 点线）。
+- 「保留已隐藏种类的车站」默认关闭：关掉时，某类一旦隐藏，只被它经过的车站也不再画（旧行为）；
+  打开后这些站会以淡显空心圈保留在图上，但不参与命中、也不出站名。
+
 ### 在线玩家（`clients`）
 
 数据来自官方的 `/mtr/api/map/clients?dimension=N`（与站点同源、无鉴权），页面默认 3 秒轮询一次；

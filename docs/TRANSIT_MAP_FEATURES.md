@@ -12,7 +12,7 @@
 | --- | --- |
 | 俯视 / 当前高度两种视角 | 纹理 `icon_map_top_view`、`icon_map_current_y`；地图按 Y 分层渲染 |
 | 缩放、平移、Focus on Map | `Focus on Map` 文案；OrbitControls 的 `minZoom/maxZoom` |
-| 线路类型 4 档显示样式 | `SOLID / HOLLOW / DASHED / HIDDEN`；`localStorage.visibility_<type>` |
+| 按种类显示 / 线型 | 每类独立开关 + 线型下拉（`SOLID / HOLLOW / DASHED / DOTTED / DOUBLE`）；官方键 `visibility_<type>` 仍写四态，扩展样式存 `linestyle_<type>` |
 | 实际会出现的类型只有 8 种 | 4.0.5 的 `TransportMode` 只有 `TRAIN / BOAT / CABLE_CAR / AIRPLANE`，`RouteType` 只有 `NORMAL / LIGHT_RAIL / HIGH_SPEED`，且只有 TRAIN、BOAT 允许类型变体（`hasRouteTypeVariation=true`），所以产出 `train_normal/light_rail/high_speed`、`boat_normal/light_rail/high_speed`、`cable_car_normal`、`airplane_normal` |
 | `si` 表里的 3 个 bus 项是 4.1 预留 | `bus_normal / bus_light_rail / bus_high_speed` 在 bundle 中存在，但 core 没有 BUS 枚举、官服真实数据 `bus_*` 计数为 0 → 死代码，页面应按数据实际出现的类型动态出图例 |
 | 默认可见性规则 | 未存过偏好时先把所有出现类型置 `HIDDEN`，再把前两类分别设为 `SOLID`、`HOLLOW`（官方源码逐字如此） |
@@ -132,7 +132,7 @@
 | 数据装载 | 读 `{code,currentTime,text,version,data}` 信封，校验 `code`；坐标只取 `routes[].stations[].x/z` | `curl -s 'localhost:8888/mtr/api/map/stations-and-routes?dimension=0' \| head -c 160` |
 | 维度切换 | 下拉来自 `data.dimensions`，切换即带 `?dimension=N` 重拉；空维度显示空态文案 | `curl -s 'localhost:8888/mtr/api/map/stations-and-routes?dimension=1'` |
 | 线条渲染 | SVG 分层 `fare → lines(type) → interchange → station → label → selection`；Catmull-Rom 平滑；线宽/字号按 `1/k` 补偿 | 页面识图 |
-| 四档可见性 | 每类 4 个按钮，键名 `visibility_<type>` 与官方一致；默认"前两类 SOLID+HOLLOW，其余 HIDDEN"并写回 localStorage | 刷新页面后状态保持 |
+| 种类开关 + 线型 | 每类一行：开关（显示/隐藏）+ 5 种线型下拉；`visibility_<type>` 仍与官方一致，扩展样式另存 `linestyle_<type>`；另有「保留已隐藏种类的车站」 | 关掉某一类看线是否消失、车站是否淡显，刷新后保持 |
 | 换乘样式 | `interchange_style`；换乘站=该站被 ≥2 条**可见**线路经过；`DOTTED` 虚线环 / `HOLLOW` 空心环 | 切到空心看环 |
 | 深浅色 | `dark_theme`，`<html data-theme>` + CSS 变量，SVG 用 `var(--text/--stage/--halo)` | 切换后刷新仍保持 |
 | 票价区 | `zone1/2/3` 半透明圆盘叠加；本存档全 0 时提示"未设置票价区" | 需有 zone 数据的存档才能看到 |
