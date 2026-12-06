@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>彩虹市 · 身份验证</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#6ea8fe;--bad:#ff7b72;--good:#5ddc9a}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2436,var(--bg));color:var(--text);
+       font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
+  main{max-width:560px;margin:0 auto;padding:56px 20px 80px}
+  h1{font-size:23px;margin:0 0 8px}
+  .sub{color:var(--muted);margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+  .target{background:#0e1117;border:1px solid var(--line);border-radius:10px;padding:14px;margin:16px 0}
+  .target b{color:#bcd3ff;font-size:17px}
+  label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:#0e1117;color:var(--text);font-size:15px}
+  input:focus{outline:none;border-color:var(--accent)}
+  button{margin-top:18px;width:100%;padding:11px;border:0;border-radius:9px;background:var(--accent);color:#08111f;
+         font-weight:600;font-size:15px;cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  .msg{margin-top:14px;font-size:14px;min-height:20px}
+  .msg.bad{color:var(--bad)}
+  .msg.good{color:var(--good)}
+  .hint{color:var(--muted);font-size:13px;margin-top:14px}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <h1>身份验证</h1>
+  <div class="sub">CaihongCity Portal · 验证通过后操作才会生效</div>
+  <section class="card">
+    <div id="loading" class="hint">正在读取请求…</div>
+    <div id="formWrap" hidden>
+      <div class="target">游戏角色 <b id="playerName"></b> 请求 <span id="actionText"></span></div>
+      <div class="hint" id="providerHint"></div>
+      <form id="verifyForm">
+        <label for="username">第三方账号（<span id="providerName"></span>）</label>
+        <input id="username" autocomplete="username" required>
+        <label for="password">第三方密码</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button id="verifyBtn" type="submit">验证并继续</button>
+        <div class="msg" id="msg"></div>
+      </form>
+      <div class="hint">密码只用于本次验证，直接转发给认证服务器，不写日志、不保存。</div>
+    </div>
+    <div id="done" hidden>
+      <div class="msg good" id="doneMsg"></div>
+      <div class="hint"><a href="/">前往登录 →</a></div>
+    </div>
+    <div id="invalid" hidden>
+      <div class="msg bad" id="invalidMsg"></div>
+      <div class="hint">请回到游戏，重新执行命令生成新链接。</div>
+    </div>
+  </section>
+</main>
+<script>
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const token = new URLSearchParams(location.search).get('token') || '';
+  if (!token) { showInvalid('链接缺少 token'); return; }
+  let pending;
+  try {
+    const res = await fetch('/api/pending?token=' + encodeURIComponent(token), {cache:'no-store'});
+    pending = await res.json();
+    if (!res.ok || !pending.ok) throw new Error(pending.error || '链接无效');
+  } catch (err) { showInvalid(err.message); return; }
+  $('loading').hidden = true;
+  $('formWrap').hidden = false;
+  $('playerName').textContent = pending.name;
+  $('actionText').textContent = pending.kind === 'CREATE' ? '创建网页账户' : '修改网页密码';
+  $('providerName').textContent = pending.provider;
+  $('providerHint').textContent = pending.kind === 'CREATE'
+    ? '请用这个游戏角色对应的 ' + pending.provider + ' 账号验证，其他账号会被拒绝。'
+    : '改密同样需要验证身份，验证通过后所有网页登录会失效。';
+  if (!pending.available) {
+    $('verifyBtn').disabled = true;
+    setMsg('服务器尚未配置身份验证，请联系管理员', true);
+  }
+  $('verifyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('verifyBtn');
+    btn.disabled = true;
+    setMsg('验证中…', false);
+    try {
+      const res = await fetch('/api/verify', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({token, username: $('username').value.trim(), password: $('password').value})
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '验证失败');
+      $('formWrap').hidden = true;
+      $('done').hidden = false;
+      $('doneMsg').textContent = data.message || '验证成功';
+    } catch (err) {
+      setMsg(err.message, true);
+      btn.disabled = false;
+    }
+  });
+  function setMsg(text, bad) {
+    $('msg').textContent = text;
+    $('msg').className = 'msg' + (bad ? ' bad' : '');
+  }
+  function showInvalid(text) {
+    $('loading').hidden = true;
+    $('invalid').hidden = false;
+    $('invalidMsg').textContent = text;
+  }
+})();
+</script>
+</body>
+</html>

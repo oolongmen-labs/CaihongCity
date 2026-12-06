@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>彩虹市 · 网页门户</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#6ea8fe;--bad:#ff7b72}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2436,var(--bg));color:var(--text);
+       font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
+  main{max-width:760px;margin:0 auto;padding:56px 20px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--muted);margin-bottom:28px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
+  label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:#0e1117;color:var(--text);font-size:15px}
+  input:focus{outline:none;border-color:var(--accent)}
+  button{margin-top:18px;width:100%;padding:11px;border:0;border-radius:9px;background:var(--accent);color:#08111f;
+         font-weight:600;font-size:15px;cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  .msg{margin-top:12px;font-size:14px;min-height:20px}
+  .msg.bad{color:var(--bad)}
+  .hint{color:var(--muted);font-size:13px;margin-top:14px}
+  code{background:#0e1117;border:1px solid var(--line);padding:1px 6px;border-radius:6px;color:#bcd3ff}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:3px 9px;border-radius:999px}
+  a{color:var(--accent)}
+  .module{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+  .module:first-of-type{border-top:0}
+  .empty{color:var(--muted);font-size:14px;padding:6px 0}
+  .logout{margin-top:16px;background:transparent;border:1px solid var(--line);color:var(--text);width:auto;padding:7px 14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>彩虹市 · 网页门户</h1>
+  <div class="sub">CaihongCity Web Portal · 一个端口，集中登录</div>
+
+  <section id="loggedOut" class="card" hidden>
+    <div class="row"><strong>登录网页账户</strong><span class="badge" id="providerBadge">身份验证</span></div>
+    <form id="loginForm">
+      <label for="name">账号名（游戏角色名）</label>
+      <input id="name" autocomplete="username" required>
+      <label for="password">密码</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button id="loginBtn" type="submit">登录</button>
+      <div class="msg" id="loginMsg"></div>
+    </form>
+    <div class="hint">还没有账号？进入游戏，在聊天栏输入 <code>/account create 密码</code>，再到浏览器完成验证。</div>
+  </section>
+
+  <section id="loggedIn" class="card" hidden>
+    <div class="row"><strong>已登录：<span id="who"></span></strong><button class="logout" id="logoutBtn">退出</button></div>
+    <div class="hint">这里是统一入口；各子页面是否要求登录由对应模块自己决定。</div>
+  </section>
+
+  <section class="card">
+    <div class="row"><strong>子页面</strong><span class="badge" id="moduleCount">0</span></div>
+    <div id="modules"><div class="empty">还没有接入的模块。</div></div>
+  </section>
+</main>
+<script>
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const state = await fetch('/api/state', {cache:'no-store'}).then(r => r.json()).catch(() => null);
+  if (!state || !state.ok) {
+    $('loginMsg').textContent = '门户状态读取失败';
+    $('loginMsg').className = 'msg bad';
+    $('loggedOut').hidden = false;
+    return;
+  }
+  $('providerBadge').textContent = state.provider.available
+    ? '验证方式：' + state.provider.title
+    : '验证方式未配置';
+  if (!state.registrationEnabled) {
+    $('loginMsg').textContent = '服务器尚未配置身份验证，暂时无法注册（已有账号仍可登录）';
+    $('loginMsg').className = 'msg bad';
+  }
+  if (state.loggedIn) {
+    $('loggedIn').hidden = false;
+    $('who').textContent = state.name;
+  } else {
+    $('loggedOut').hidden = false;
+  }
+  const list = $('modules');
+  if (state.modules.length) {
+    list.innerHTML = '';
+    for (const m of state.modules) {
+      const row = document.createElement('div');
+      row.className = 'module';
+      const title = document.createElement('span');
+      title.textContent = m.title;
+      const link = document.createElement('a');
+      link.href = m.path;
+      link.textContent = '打开 →';
+      row.append(title, link);
+      list.append(row);
+    }
+  }
+  $('moduleCount').textContent = state.modules.length;
+
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('loginBtn');
+    const msg = $('loginMsg');
+    btn.disabled = true;
+    msg.className = 'msg';
+    msg.textContent = '登录中…';
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: $('name').value.trim(), password: $('password').value})
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '登录失败');
+      const next = new URLSearchParams(location.search).get('next');
+      location.href = next && next.startsWith('/') ? next : location.pathname;
+    } catch (err) {
+      msg.className = 'msg bad';
+      msg.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+
+  $('logoutBtn').addEventListener('click', async () => {
+    await fetch('/api/logout', {method:'POST'});
+    location.reload();
+  });
+})();
+</script>
+</body>
+</html>

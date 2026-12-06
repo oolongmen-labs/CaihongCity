@@ -10,8 +10,9 @@
 | 地图 | `caihongcity-map` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，含 RMP 导入与两图车站绑定，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
+| 网页门户 | `caihongcity-portal` | 专用服务端的统一网页入口：单端口、子页面注册、账号注册/登录/改密，供地图、聊天室等模块复用，见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 
-后续模块（待建）：城市、商业。
+后续模块（待建）：城市、商业、聊天室。
 
 ## 彩虹币
 
@@ -42,15 +43,29 @@
 
 ## 交通（骨架）
 
-`caihongcity-map` 从原「彩虹市：交通」里拆出来，**不依赖地图**，地图也不依赖它：
+`caihongcity-transit` 从原「彩虹市：交通」里拆出来，**不依赖地图**，地图也不依赖它：
 
-- 只保留 `ModInitializer` 入口与独立配置目录 `config/caihongcity-map/`，装不装都不影响地图
+- 只保留 `ModInitializer` 入口与独立配置目录 `config/caihongcity-transit/`，装不装都不影响地图
 - 玩法（列车运行、票务、换乘等）后续按玩家操作链路逐条实现，先在模块内落地再接数据
-- 文件名不再冲突：地图是 `caihongcity-map-<ver>.jar`，交通是 `caihongcity-map-<ver>.jar`
+- 文件名不再冲突：地图是 `caihongcity-map-<ver>.jar`，交通是 `caihongcity-transit-<ver>.jar`
 
-> 旧版 `caihongcity-map-0.1.0.jar`（改名前的整包）**已改名为地图**：升级时删掉旧 jar，装 `caihongcity-map`。
-> 首次启动会把 `config/caihongcity-map/`（含 `map/` 的旧目录）整体迁到 `config/caihongcity-map/`，
-> 绑定、页面、历史一步不丢；`/caihongtransit` 命令保留为 `/caihongmap` 的别名。
+> 旧版 `caihongcity-transit-0.1.0.jar`（拆分前）实际是地图：升级时删掉旧 jar，装 `caihongcity-map`。
+> 首次启动会把旧配置目录（含 `map/`）整体迁到 `config/caihongcity-map/`，绑定、页面、历史一步不丢；
+> `/caihongtransit` 命令保留为 `/caihongmap` 的别名。拆分后的新交通是独立骨架，配置在 `config/caihongcity-transit/`。
+
+## 网页门户
+
+`caihongcity-portal`（id `caihongcity_portal`）是地图、聊天室这类「要开网页」的模组的共同前置，**只支持专用服务端**：
+
+- 统一成一个网页端口（默认 `8890`）与一套登录态；各模块挂自己的子路径（`/map/`、`/chat/`），不再各开端口
+- 账号先注册后登录：进服没有账号会在聊天框收到中英双语提示，输入 `/account create <密码>` 生成一次性验证链接；
+  浏览器里用服务器实际使用的身份（LittleSkin / authlib-injector / 其他 Yggdrasil）验证，UUID 与游戏角色一致才建号
+- 改密 `/account change <旧密码> <新密码>`，同样要浏览器二次验证；改密后该账号所有网页会话立即失效
+- `/account` 只能由玩家本人在聊天栏直接输入；控制台、命令方块、`execute as` 一律拒绝
+- 门户**不强制**子模块登录：只提供 `Portal.session()` 与 `/login`，模块自己决定页面是否要求登录
+- 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256，随机盐）；会话只在内存，重启需重新登录
+- 微软登录需要 Azure 应用 client id，本轮未实现（Provider 接口已留），当前只支持 Yggdrasil 系
+- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)
 
 ## 徽标
 
@@ -69,7 +84,8 @@
 ./gradlew :caihongcity-currency:build
 ./gradlew :caihongcity-map:build
 ./gradlew :caihongcity-map-opanel:build
-./gradlew :caihongcity-map:build
+./gradlew :caihongcity-transit:build
+./gradlew :caihongcity-portal:build
 ```
 
 JDK 17；wrapper 用 Gradle 8.10 官方分发源。
@@ -102,6 +118,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-06：新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
+  统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
+  拦截 `execute` 冒充。微软 Provider 留接口未实现。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
 - 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
 - 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
 - 2026-12-06：线路图页搜索按「为什么看不见」区分：种类被关掉的站**仍能搜到**，打开时自动打开相关种类并标提示；

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "caihongcity_portal",
+  "version": "${version}",
+  "name": "彩虹市：网页门户",
+  "description": "专用服务端的统一网页入口：单端口、子页面注册、统一账号与登录会话。",
+  "authors": [
+    "CaihongCity"
+  ],
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "com.caihongcity.portal.CaihongPortal"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "fabric-api": "*",
+    "minecraft": "1.20.1"
+  },
+  "mixins": [
+    "caihongcity_portal.mixins.json"
+  ]
+}

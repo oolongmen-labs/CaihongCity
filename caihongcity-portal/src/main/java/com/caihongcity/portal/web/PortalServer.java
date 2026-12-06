@@ -1,0 +1,422 @@
+package com.caihongcity.portal.web;
+
+import com.caihongcity.portal.CaihongPortal;
+import com.caihongcity.portal.Portal;
+import com.caihongcity.portal.PortalConfig;
+import com.caihongcity.portal.account.AccountStore;
+import com.caihongcity.portal.account.PendingStore;
+import com.caihongcity.portal.account.PasswordHash;
+import com.caihongcity.portal.account.SessionStore;
+import com.caihongcity.portal.auth.VerificationException;
+import com.caihongcity.portal.auth.VerificationProvider;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * 门户网页宿主：单端口，静态页 + JSON API，子模块按前缀分发。
+ */
+public final class PortalServer {
+
+    private record Fail(int count, long windowStart) {
+    }
+
+    private final PortalConfig config;
+    private final AccountStore accounts;
+    private final PendingStore pending;
+    private final SessionStore sessions;
+    private final VerificationProvider provider;
+    private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
+    private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
+    private final byte[] indexPage;
+    private final byte[] verifyPage;
+    private HttpServer server;
+    private ExecutorService pool;
+    private volatile boolean running;
+
+    public PortalServer(PortalConfig config, AccountStore accounts, PendingStore pending,
+                        SessionStore sessions, VerificationProvider provider) {
+        this.config = config;
+        this.accounts = accounts;
+        this.pending = pending;
+        this.sessions = sessions;
+        this.provider = provider;
+        this.indexPage = loadPage("index.html");
+        this.verifyPage = loadPage("verify.html");
+    }
+
+    public synchronized void start() {
+        if (running) {
+            return;
+        }
+        try {
+            server = HttpServer.create(new InetSocketAddress(config.bind(), config.port()), 0);
+        } catch (Exception e) {
+            CaihongPortal.LOGGER.error("门户端口 {} 启动失败：{}", config.port(), e.toString());
+            return;
+        }
+        pool = Executors.newCachedThreadPool(r -> {
+            final Thread t = new Thread(r, "caihong-portal-web");
+            t.setDaemon(true);
+            return t;
+        });
+        server.setExecutor(pool);
+        server.createContext("/", this::route);
+        running = true;
+        server.start();
+        CaihongPortal.LOGGER.info("网页门户已启动：{}（端口 {}）", config.baseUrl(), config.port());
+    }
+
+    public synchronized void stop() {
+        running = false;
+        if (server != null) {
+            server.stop(1);
+            server = null;
+        }
+        if (pool != null) {
+            pool.shutdownNow();
+            pool = null;
+        }
+    }
+
+    public boolean running() {
+        return running;
+    }
+
+    // ---------------- routing ----------------
+
+    private void route(HttpExchange ex) throws IOException {
+        try {
+            final String path = ex.getRequestURI().getPath();
+            if (path.equals("/") || path.equals("/index.html")) {
+                page(ex, indexPage);
+                return;
+            }
+            if (path.equals("/verify") || path.equals("/verify.html")) {
+                page(ex, verifyPage);
+                return;
+            }
+            if (path.equals("/api/state")) {
+                state(ex);
+                return;
+            }
+            if (path.equals("/api/login")) {
+                login(ex);
+                return;
+            }
+            if (path.equals("/api/logout")) {
+                logout(ex);
+                return;
+            }
+            if (path.equals("/api/pending")) {
+                pendingInfo(ex);
+                return;
+            }
+            if (path.equals("/api/verify")) {
+                verify(ex);
+                return;
+            }
+            final Portal.Registration module = Portal.match(path);
+            if (module != null) {
+                module.handler().handle(ex, Portal.session(ex));
+                return;
+            }
+            text(ex, 404, "not found");
+        } catch (Exception e) {
+            CaihongPortal.LOGGER.warn("门户请求 {} 失败：{}", ex.getRequestURI(), e.toString());
+            try {
+                json(ex, 500, error("服务器内部错误"));
+            } catch (Exception ignored) {
+                // 响应可能已发出
+            }
+        } finally {
+            ex.close();
+        }
+    }
+
+    // ---------------- handlers ----------------
+
+    private void state(HttpExchange ex) throws IOException {
+        final JsonObject out = ok();
+        final SessionStore.Session me = Portal.session(ex);
+        out.addProperty("loggedIn", me != null);
+        if (me != null) {
+            out.addProperty("name", me.name());
+            out.addProperty("uuid", me.uuid().toString());
+        }
+        final JsonObject p = new JsonObject();
+        p.addProperty("id", provider.id());
+        p.addProperty("title", provider.title());
+        p.addProperty("available", provider.available());
+        out.add("provider", p);
+        out.addProperty("registrationEnabled", provider.available());
+        final JsonArray arr = new JsonArray();
+        for (Portal.Module m : Portal.modules()) {
+            final JsonObject o = new JsonObject();
+            o.addProperty("id", m.id());
+            o.addProperty("title", m.title());
+            o.addProperty("path", m.path());
+            arr.add(o);
+        }
+        out.add("modules", arr);
+        json(ex, 200, out);
+    }
+
+    private void login(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        final JsonObject body = body(ex);
+        final String name = body.has("name") ? body.get("name").getAsString().trim() : "";
+        final String password = body.has("password") ? body.get("password").getAsString() : "";
+        final String ip = ex.getRemoteAddress().getAddress().getHostAddress();
+        final String key = ip + "|" + name.toLowerCase(java.util.Locale.ROOT);
+        if (tooManyFails(key)) {
+            json(ex, 429, error("尝试次数太多，请 5 分钟后再试"));
+            return;
+        }
+        final var account = accounts.authenticate(name, password);
+        if (account.isEmpty()) {
+            recordFail(key);
+            json(ex, 401, error("账号或密码错误"));
+            return;
+        }
+        loginFails.remove(key);
+        final String token = sessions.create(UUID.fromString(account.get().uuid()), account.get().name()).token();
+        ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
+        final JsonObject out = ok();
+        out.addProperty("name", account.get().name());
+        json(ex, 200, out);
+    }
+
+    private void logout(HttpExchange ex) throws IOException {
+        sessions.revoke(Portal.cookie(ex));
+        ex.getResponseHeaders().set("Set-Cookie", Portal.COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+        json(ex, 200, ok());
+    }
+
+    private void pendingInfo(HttpExchange ex) throws IOException {
+        final String token = query(ex, "token");
+        final PendingStore.Pending p = pending.get(token);
+        if (p == null) {
+            json(ex, 404, error("链接无效或已过期，请回游戏重新执行命令"));
+            return;
+        }
+        final JsonObject out = ok();
+        out.addProperty("kind", p.kind().name());
+        out.addProperty("name", p.name());
+        out.addProperty("provider", provider.title());
+        out.addProperty("available", provider.available());
+        json(ex, 200, out);
+    }
+
+    private void verify(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        if (!provider.available()) {
+            json(ex, 503, error("服务器还没有配置身份验证方式，请联系管理员"));
+            return;
+        }
+        final JsonObject body = body(ex);
+        final String token = body.has("token") ? body.get("token").getAsString() : "";
+        final PendingStore.Pending p = pending.get(token);
+        if (p == null) {
+            json(ex, 404, error("链接无效或已过期，请回游戏重新执行命令"));
+            return;
+        }
+        final String username = body.has("username") ? body.get("username").getAsString().trim() : "";
+        final String password = body.has("password") ? body.get("password").getAsString() : "";
+        if (username.isEmpty() || password.isEmpty()) {
+            json(ex, 400, error("请填写" + provider.title() + "账号和密码"));
+            return;
+        }
+        final UUID verified;
+        try {
+            verified = provider.verify(username, password);
+        } catch (VerificationException e) {
+            pending.fail(token);
+            json(ex, 401, error(e.getMessage()));
+            return;
+        }
+        if (!verified.equals(p.uuid())) {
+            pending.fail(token);
+            json(ex, 403, error("验证的账号与游戏角色不匹配，已拒绝"));
+            return;
+        }
+        if (p.kind() == PendingStore.Kind.CREATE) {
+            if (!accounts.create(p.uuid(), p.name(), p.password(), provider.id())) {
+                pending.complete(token);
+                json(ex, 409, error("该角色或账号名已经注册过，请直接登录或改密"));
+                return;
+            }
+        } else {
+            if (!accounts.changePassword(p.uuid(), p.password())) {
+                pending.complete(token);
+                json(ex, 409, error("账号不存在，请先注册"));
+                return;
+            }
+            sessions.revokeAll(p.uuid());
+        }
+        pending.complete(token);
+        final JsonObject out = ok();
+        out.addProperty("kind", p.kind().name());
+        out.addProperty("name", p.name());
+        out.addProperty("message", p.kind() == PendingStore.Kind.CREATE ? "网页账号创建成功，请用账号名和密码登录" : "密码已修改，请重新登录");
+        json(ex, 200, out);
+    }
+
+    // ---------------- helpers ----------------
+
+    private boolean tooManyFails(String key) {
+        final Fail f = loginFails.get(key);
+        if (f == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() - f.windowStart() > 300_000L) {
+            loginFails.remove(key);
+            return false;
+        }
+        return f.count() >= 5;
+    }
+
+    private void recordFail(String key) {
+        loginFails.compute(key, (k, old) -> {
+            final long now = System.currentTimeMillis();
+            if (old == null || now - old.windowStart() > 300_000L) {
+                return new Fail(1, now);
+            }
+            return new Fail(old.count() + 1, old.windowStart());
+        });
+    }
+
+    private String cookie(String token, int maxAge) {
+        final boolean secure = config.baseUrl().startsWith("https://");
+        return Portal.COOKIE + "=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + maxAge + (secure ? "; Secure" : "");
+    }
+
+    private boolean post(HttpExchange ex) {
+        return "POST".equals(ex.getRequestMethod());
+    }
+
+    private boolean sameOrigin(HttpExchange ex) {
+        final String origin = ex.getRequestHeaders().getFirst("Origin");
+        if (origin == null) {
+            return true;
+        }
+        try {
+            final URI uri = URI.create(origin);
+            final String host = ex.getRequestHeaders().getFirst("Host");
+            return host != null && host.equalsIgnoreCase(uri.getAuthority());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private JsonObject body(HttpExchange ex) throws IOException {
+        final String raw;
+        try (InputStream in = ex.getRequestBody()) {
+            raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        return JsonParser.parseString(raw.isEmpty() ? "{}" : raw).getAsJsonObject();
+    }
+
+    private String query(HttpExchange ex, String key) {
+        final String q = ex.getRequestURI().getQuery();
+        if (q == null) {
+            return null;
+        }
+        for (String part : q.split("&")) {
+            if (part.startsWith(key + "=")) {
+                return java.net.URLDecoder.decode(part.substring(key.length() + 1), StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
+    private void page(HttpExchange ex, byte[] bytes) throws IOException {
+        final Headers h = ex.getResponseHeaders();
+        h.set("Content-Type", "text/html; charset=utf-8");
+        h.set("Cache-Control", "no-store");
+        security(h);
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    private void json(HttpExchange ex, int status, JsonObject body) throws IOException {
+        final byte[] bytes = gson.toJson(body).getBytes(StandardCharsets.UTF_8);
+        final Headers h = ex.getResponseHeaders();
+        h.set("Content-Type", "application/json; charset=utf-8");
+        h.set("Cache-Control", "no-store");
+        security(h);
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    private void text(HttpExchange ex, int status, String body) throws IOException {
+        final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    private static void security(Headers h) {
+        h.set("X-Content-Type-Options", "nosniff");
+        h.set("Referrer-Policy", "no-referrer");
+        h.set("X-Frame-Options", "SAMEORIGIN");
+    }
+
+    private static JsonObject ok() {
+        final JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        return o;
+    }
+
+    private static JsonObject error(String message) {
+        final JsonObject o = new JsonObject();
+        o.addProperty("ok", false);
+        o.addProperty("error", message);
+        return o;
+    }
+
+    private static byte[] loadPage(String name) {
+        try (InputStream in = PortalServer.class.getResourceAsStream("/caihongcity_portal/web/" + name)) {
+            return in == null ? ("<h1>页面缺失：" + name + "</h1>").getBytes(StandardCharsets.UTF_8) : in.readAllBytes();
+        } catch (IOException e) {
+            return ("<h1>页面读取失败：" + name + "</h1>").getBytes(StandardCharsets.UTF_8);
+        }
+    }
+}
