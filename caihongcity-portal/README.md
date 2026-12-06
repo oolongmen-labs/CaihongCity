@@ -6,6 +6,7 @@
 - 默认端口：`8890`
 - 配置：`config/caihongcity-portal/config.json`
 - 账号：`config/caihongcity-portal/accounts.json`
+- 网页登录有效期：默认 30 天，配置 `session_days` 可改；会话在内存，重启需重新登录
 - 设计：见 [`../docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md)
 
 ## 命令

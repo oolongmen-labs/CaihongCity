@@ -57,7 +57,7 @@ public final class PortalConfig {
         int port = 8890;
         String bind = "0.0.0.0";
         String publicUrl = "";
-        int sessionDays = 7;
+        int sessionDays = 30;
         int pendingMinutes = 15;
         int minPassword = 8;
         String provider = "yggdrasil";
