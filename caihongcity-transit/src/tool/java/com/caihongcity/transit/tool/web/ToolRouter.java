@@ -146,16 +146,18 @@ public final class ToolRouter {
     private HttpResponse routePlan(HttpRequest request) {
         final Map<String, Object> body = Json.parseObject(request.bodyText());
         final var plan = service.bindings().planRoute(
-                Json.string(body, "rmpRouteId", ""), Json.string(body, "rmpStart", ""),
-                Json.string(body, "mtrRouteId", ""), Json.string(body, "mtrStart", ""));
+                Json.string(body, "rmpRouteId", ""), Json.string(body, "rmpStart", ""), Json.string(body, "rmpEnd", ""),
+                Json.string(body, "mtrRouteId", ""), Json.string(body, "mtrStart", ""), Json.string(body, "mtrEnd", ""));
         final Map<String, Object> root = new LinkedHashMap<>();
         root.put("ok", true);
         root.put("rmpLabel", plan.rmpLine().label());
         root.put("mtrLabel", plan.mtrLine().label());
         root.put("rmpStart", plan.rmpStart());
+        root.put("rmpEnd", plan.rmpEnd());
         root.put("mtrStart", plan.mtrStart());
-        root.put("rmpRemaining", plan.rmpLine().stops().size() - plan.rmpStart());
-        root.put("mtrRemaining", plan.mtrLine().stops().size() - plan.mtrStart());
+        root.put("mtrEnd", plan.mtrEnd());
+        root.put("rmpLength", plan.rmpLength());
+        root.put("mtrLength", plan.mtrLength());
         root.put("directionConflict", plan.directionConflict());
         root.put("warnings", plan.warnings());
         final var pairs = new java.util.ArrayList<Map<String, Object>>();
@@ -178,8 +180,8 @@ public final class ToolRouter {
     private HttpResponse routeBind(HttpRequest request) {
         final Map<String, Object> body = Json.parseObject(request.bodyText());
         final int count = service.bindings().applyRoute(
-                Json.string(body, "rmpRouteId", ""), Json.string(body, "rmpStart", ""),
-                Json.string(body, "mtrRouteId", ""), Json.string(body, "mtrStart", ""));
+                Json.string(body, "rmpRouteId", ""), Json.string(body, "rmpStart", ""), Json.string(body, "rmpEnd", ""),
+                Json.string(body, "mtrRouteId", ""), Json.string(body, "mtrStart", ""), Json.string(body, "mtrEnd", ""));
         return HttpResponse.json(200, Json.write(Map.of(
                 "ok", true,
                 "bound", count,

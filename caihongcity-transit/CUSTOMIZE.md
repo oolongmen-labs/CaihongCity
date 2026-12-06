@@ -142,8 +142,13 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
     每次保存前自动备份，可一键回滚到上一版；
   - 车站一对一绑定（选线路图车站 → 选游戏车站）、解绑、清理多对一、按站名重建；
   - **绑定整条交路**：弹框里各选一条交路（RMP 侧按 `lineCode`+`color` 检测出的线链，正/反向各算一条；
-    MTR 侧直接取交路），再各选一个起点，两侧按**下标逐站对位**，绑定前先出完整预览
+    MTR 侧直接取交路），再各选**起点与终点**（默认整条：起点=首站、终点=末站，绑到终点即止，
+    想只绑一截就把终点往前移），两侧按**下标逐站对位**，绑定前先出完整预览
     （将绑定 / 已一致 / 改绑，红色标出会被抢的旧绑定），确认后一次写入；
+    长度不等时：RMP 段比 MTR 段长直接报错（「绑不上：把 RMP 终点前移，或换更长的 MTR 交路」），
+    MTR 段更长则提示多出来、不会被绑定的站名；终点排在起点之前会提示改用「反向」那条交路；
+  - **所有下拉菜单都能搜**：线路图页（维度 / RMP 样式 / 每种种类的线段样式 / 服务方向）与工具页
+    （车站、交路、起点、终点）都是「按钮 + 搜索框 + 过滤列表」，回车选第一项、Esc 关闭；
   - **撤回**：每一次绑定写盘（单站绑定、解绑、清理多对一、按站名重建、按交路绑定）都会先存一份快照，
     最多保留 **32 条**；「撤回」列表里点某一条就恢复到它执行前的状态，并丢弃它之后的记录（不支持重做）。
   - 右侧嵌入式预览是从 MTR 端口（`config/mtr.json` 的 `webserverPort`）加载的成品页面，
@@ -159,10 +164,11 @@ curl -s -b cj http://127.0.0.1:3000/api/tool/bindings
 
 # 交路列表 → 预览对位 → 写入
 curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/routes
+# rmpStart/rmpEnd/mtrStart/mtrEnd 传空串＝取该交路的首站/末站；只绑一截就传车站 key
 curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/plan -d \
-  '{"rmpRouteId":"rmp:7:f","mtrRouteId":"mtr:CFD58DD1123EB399"}'
+  '{"rmpRouteId":"rmp:7:f","rmpStart":"","rmpEnd":"","mtrRouteId":"mtr:CFD58DD1123EB399","mtrStart":"","mtrEnd":""}'
 curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/route -d \
-  '{"rmpRouteId":"rmp:7:f","mtrRouteId":"mtr:CFD58DD1123EB399"}'
+  '{"rmpRouteId":"rmp:7:f","rmpStart":"","rmpEnd":"stn_-W0A8EELG6","mtrRouteId":"mtr:CFD58DD1123EB399","mtrStart":"","mtrEnd":""}'
 
 # 撤回（先看历史，再按序号撤回）
 curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/history
@@ -498,6 +504,10 @@ M.openPlayer(id);          M.openPlayerList();
 | 再往上 | 不归并、不放弃站名，允许轻微重叠 |
 
 超过最后一档后不再做任何压缩，所有站与站名都画。
+
+可见性计算分两层，缩放时不再每帧全量算：整体结果按「档位 + 半径档」缓存，只在跨档位边界时算一次
+（给 `M.visibleStations()` / `M.clusters()` 这类调试接口用）；每帧渲染只对视口范围内的车站算一遍
+（按 640 世界单位的空间网格取候选），档位已经是 0（放到最大、全部可见）时直接跳过计算。
 
 **同簇归并**：相距小于 `(r1 + r2) × clusterGap + 1.5 × sc` 的车站算「一簇」（`clusterGap` 默认 1.05）。
 簇里档位最高的站出战，其余站让位；点在这些让位站附近会弹「此处 N 站」小列表，点列表项才开面板 ——

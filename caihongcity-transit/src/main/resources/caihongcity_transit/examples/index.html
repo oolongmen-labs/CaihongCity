@@ -243,6 +243,19 @@ svg#map.panning{cursor:grabbing}
   .pvbar i { width:9px; height:9px; border-radius:3px; display:inline-block }
   .pvbar button { border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:13px; padding:0 2px }
   .pvbar button:hover { color:var(--text) }
+  /* ---- 可搜索下拉（包装原生 select，搜索框 + 列表） ---- */
+  .sf { position: relative; min-width: 0; display: inline-block; vertical-align: middle; }
+  .sf > select { display: none !important; }
+  .sf-btn { max-width: 100%; text-align: left; padding: 3px 20px 3px 7px; border: 1px solid var(--line, #d0d5dd); border-radius: 7px; background: var(--panel-solid, #fff); color: inherit; font: inherit; cursor: pointer; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sf-btn::after { content: "▾"; position: absolute; right: 6px; opacity: .55; }
+  .sf-pop { position: fixed; z-index: 9999; background: var(--panel-solid, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 8px; box-shadow: 0 12px 28px rgba(0,0,0,.18); padding: 6px; }
+  .sf-pop[hidden] { display: none; }
+  .sf-pop input { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid var(--line, #e5e7eb); border-radius: 6px; font: inherit; background: transparent; color: inherit; }
+  .sf-pop .sf-list { max-height: 240px; overflow: auto; margin-top: 4px; }
+  .sf-pop .sf-item { padding: 4px 6px; border-radius: 5px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+  .sf-pop .sf-item:hover { background: rgba(127,127,127,.14); }
+  .sf-pop .sf-item.active { background: rgba(37,99,235,.16); }
+  .sf-pop .sf-empty { padding: 6px; opacity: .6; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -1177,18 +1190,67 @@ svg#map.panning{cursor:grabbing}
     return p ? p.level : 5;
   }
 
+  /* ---------- 空间网格：把「可见性计算」限制在视口内 ---------- */
+  var GRID = 640;
+  function buildGrid() {
+    var g = new Map();
+    S.pos.forEach(function (p, id) {
+      var key = Math.floor(num(p.x) / GRID) + ':' + Math.floor(num(p.z) / GRID);
+      if (!g.has(key)) g.set(key, []);
+      g.get(key).push(id);
+    });
+    S.grid = g;
+  }
+  /** 视口对应的世界坐标范围（多留 120px 余量，避免边缘站/簇主漏算）。 */
+  function viewportWorld(sc) {
+    var sz = stageSize(), pad = drawerPad(), m = 120 * sc;
+    var left = -S.tx * sc, top = -S.ty * sc;
+    return { x0: left - m, z0: top - m, x1: left + (sz.w - pad) * sc + m, z1: top + sz.h * sc + m };
+  }
+  function gridIds(rect) {
+    var out = [];
+    if (!S.grid) { S.routesAt.forEach(function (l, id) { out.push(id); }); return out; }
+    var x0 = Math.floor(rect.x0 / GRID), x1 = Math.floor(rect.x1 / GRID);
+    var z0 = Math.floor(rect.z0 / GRID), z1 = Math.floor(rect.z1 / GRID);
+    for (var gx = x0; gx <= x1; gx++) {
+      for (var gz = z0; gz <= z1; gz++) {
+        var cell = S.grid.get(gx + ':' + gz);
+        if (cell) for (var i = 0; i < cell.length; i++) out.push(cell[i]);
+      }
+    }
+    return out;
+  }
+
+  /* 放到最大（档位 0）时不需要任何计算：全部车站都可认可点。 */
+  var VIS_ALL = {
+    minLevel: 0, allHot: true, kept: [], suppressed: new Set(), clusters: new Map(),
+    stations: { get: function () { return { hot: true, level: 0, r: 0 }; }, forEach: function () {} }
+  };
+
+  /* 档位 + 半径档：整体结果只在跨过这个边界时重算一次。 */
+  function visBucketKey(sc) {
+    var zr = zoomRatio(), bands = priCfg().bands || [], idx = bands.length;
+    for (var i = 0; i < bands.length; i++) { if (zr < bands[i][0]) { idx = i; break; } }
+    var rb = Math.round(Math.log(Math.max(sc, 1e-6)) / Math.log(1.5));
+    return idx + ':' + rb;
+  }
+
   /* 当前缩放下，每个站是「可认可点」还是「被压淡」：
-     1) 档位外的直接淘汰；2) 档位内按档位降序摆，站标与已保留的站标重叠 → 归入该簇、淘汰。 */
-  function computeVisibility(sc) {
+     1) 档位外的直接淘汰；2) 档位内按档位降序摆，站标与已保留的站标重叠 → 归入该簇、淘汰。
+     传了 rect 就只算 rect 内的站（屏幕外的站本来也看不见，不必算）。 */
+  function computeVisibility(sc, rect) {
     var mt = minLevel();
     var list = [];
-    S.routesAt.forEach(function (l, id) {
+    function consider(id) {
+      var l = S.routesAt.get(id); if (!l) return;
       var p = S.pos.get(id); if (!p) return;
       var n = 0, seen = {};
       l.forEach(function (x) { if (!seen[x.routeId]) { seen[x.routeId] = 1; n++; } });
       if (!n) return;
       list.push({ id: id, x: num(p.x), z: num(p.z), r: stationRadius(n, sc), level: levelOf(id), lines: n });
-    });
+    }
+    if (rect) { gridIds(rect).forEach(consider); }
+    else { S.routesAt.forEach(function (l, id) { consider(id); }); }
     list.sort(function (a, b) {
       return b.level - a.level || b.lines - a.lines || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     });
@@ -1364,6 +1426,7 @@ svg#map.panning{cursor:grabbing}
     }
 
     S.bounds = computeBounds();
+    buildGrid();
   }
 
   function computeBounds() {
@@ -1424,7 +1487,16 @@ svg#map.panning{cursor:grabbing}
         $('vp').setAttribute('transform', 'translate(' + S.tx.toFixed(2) + ',' + S.ty.toFixed(2) + ') scale(' + S.k.toFixed(4) + ')');
       } else { S.follow = null; }
     }
-    S._vis = computeVisibility(sc);
+    // 可见性：整体结果按「档位 + 半径档」缓存，只在跨边界时整体算一次；
+    // 每帧只对视口内的车站算一遍；放到最大时直接全热，不算。
+    var key = visBucketKey(sc);
+    if (!S._visBuckets) S._visBuckets = {};
+    if (!S._visBuckets[key]) {
+      if (Object.keys(S._visBuckets).length > 16) S._visBuckets = {};
+      S._visBuckets[key] = computeVisibility(sc);
+    }
+    S._vis = S._visBuckets[key];
+    S._visView = (minLevel() === 0) ? VIS_ALL : computeVisibility(sc, viewportWorld(sc));
     renderFare(sc);
     renderLines(sc);
     renderInterchanges(sc);
@@ -1780,7 +1852,7 @@ svg#map.panning{cursor:grabbing}
     // 只画「至少还有一条可见线路经过」的车站：
     // 种类被隐藏、或该班次在铁路仪表板里被设为线路图隐藏（回库线），都算不可见。
     var counts = lineCounts();
-    var vis = S._vis || computeVisibility(sc);
+    var vis = S._visView || S._vis || computeVisibility(sc);
     var pad = priCfg().hitPadding || {};
     var hotCount = 0;
     counts.forEach(function (n, id) {
@@ -2062,7 +2134,7 @@ svg#map.panning{cursor:grabbing}
     var active = visibleRouteIds();
     var items = [];
     var counts = lineCounts();
-    var vis = S._vis || computeVisibility(sc);
+    var vis = S._visView || S._vis || computeVisibility(sc);
     S.routesAt.forEach(function (list, id) {
       var p = S.pos.get(id); if (!p) return;
       var n = counts.get(id) || 0;
@@ -2410,6 +2482,7 @@ svg#map.panning{cursor:grabbing}
         '</div>';
     }).join('');
     $('typeRows').innerHTML = rows || '<div class="tip">本维度暂无线路数据</div>';
+    if (window.__searchifyAll) window.__searchifyAll($('typeRows'));
 
     $('typeRows').onclick = function (e) {
       var sw = e.target.closest('.switch[data-t]');
@@ -2794,6 +2867,7 @@ svg#map.panning{cursor:grabbing}
         '<ul class="seq" style="margin-top:6px">' + rows + '</ul>';
       $('travelSw').onclick = function () { opts.showTravel = !opts.showTravel; paint(); };
       $('dwellSw').onclick = function () { opts.showDwell = !opts.showDwell; paint(); };
+      if (window.__searchifyAll) window.__searchifyAll($('dBody'));
       var dirSel = $('rtDir');
       if (dirSel) dirSel.onchange = function () { S.selDir = dirSel.value; paint(); };
       $('focusRt').onclick = function () { fitRoute(r); };
@@ -3445,6 +3519,119 @@ svg#map.panning{cursor:grabbing}
   $('rmpIn').onclick = function () { if (RMP.api) RMP.api.zoomBy(1.2); };
   $('rmpOut').onclick = function () { if (RMP.api) RMP.api.zoomBy(0.83); };
   $('rmpFit').onclick = function () { if (RMP.api) RMP.api.fit(); };
+})();
+</script>
+<script>
+/* 所有下拉菜单都带搜索：把原生 select 包一层，点开是「搜索框 + 过滤后的列表」。 */
+(function () {
+  var pop = null, cur = null, curBtn = null;
+
+  function ensurePop() {
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.className = 'sf-pop';
+    pop.hidden = true;
+    pop.innerHTML = '<input type="search" placeholder="搜索…"><div class="sf-list"></div>';
+    pop.querySelector('input').addEventListener('input', render);
+    pop.querySelector('input').addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { close(); }
+      if (e.key === 'Enter') {
+        var first = pop.querySelector('.sf-item');
+        if (first) { first.click(); }
+      }
+    });
+    pop.addEventListener('click', function (e) { e.stopPropagation(); });
+    document.body.appendChild(pop);
+    document.addEventListener('click', function () { close(); });
+    window.addEventListener('resize', close);
+    document.addEventListener('scroll', close, true);
+    return pop;
+  }
+
+  function labelOf(sel) {
+    var o = sel.options[sel.selectedIndex];
+    return o ? (o.textContent || '') : '';
+  }
+
+  function render() {
+    if (!cur) return;
+    var input = pop.querySelector('input');
+    var list = pop.querySelector('.sf-list');
+    var q = (input.value || '').trim().toLowerCase();
+    list.innerHTML = '';
+    var shown = 0;
+    for (var i = 0; i < cur.options.length; i++) {
+      var text = cur.options[i].textContent || '';
+      if (q && text.toLowerCase().indexOf(q) < 0) continue;
+      var item = document.createElement('div');
+      item.className = 'sf-item' + (i === cur.selectedIndex ? ' active' : '');
+      item.textContent = text;
+      item.dataset.index = i;
+      item.addEventListener('click', function () {
+        cur.selectedIndex = Number(this.dataset.index);
+        curBtn.textContent = labelOf(cur);
+        close();
+        cur.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      list.appendChild(item);
+      shown++;
+    }
+    if (!shown) {
+      var empty = document.createElement('div');
+      empty.className = 'sf-empty';
+      empty.textContent = '没有匹配项';
+      list.appendChild(empty);
+    }
+  }
+
+  function open(sel, btn) {
+    ensurePop();
+    cur = sel;
+    curBtn = btn;
+    var rect = btn.getBoundingClientRect();
+    pop.style.left = rect.left + 'px';
+    pop.style.width = Math.max(200, rect.width) + 'px';
+    var below = window.innerHeight - rect.bottom;
+    pop.style.top = (below > 240 || rect.top < 240 ? rect.bottom + 2 : Math.max(8, rect.top - 244)) + 'px';
+    pop.hidden = false;
+    pop.querySelector('input').value = '';
+    render();
+    pop.querySelector('input').focus();
+  }
+
+  function close() {
+    if (pop) { pop.hidden = true; }
+    cur = null;
+  }
+
+  function enhance(sel) {
+    if (!sel || sel._sf || sel.closest('.sf')) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'sf';
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sf-btn';
+    btn.textContent = labelOf(sel) || '（空）';
+    wrap.appendChild(btn);
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!pop || pop.hidden || cur !== sel) { open(sel, btn); } else { close(); }
+    });
+    sel.addEventListener('change', function () { btn.textContent = labelOf(sel) || '（空）'; });
+    new MutationObserver(function () { btn.textContent = labelOf(sel) || '（空）'; if (cur === sel) render(); })
+      .observe(sel, { childList: true });
+    sel._sf = true;
+    sel._sfBtn = btn;
+  }
+
+  window.__searchify = enhance;
+  window.__searchifyAll = function (root) {
+    var list = (root || document).querySelectorAll('select');
+    for (var i = 0; i < list.length; i++) enhance(list[i]);
+  };
+  window.__searchifyAll(document);
 })();
 </script>
 </body>

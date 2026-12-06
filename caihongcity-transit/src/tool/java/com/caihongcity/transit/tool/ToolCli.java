@@ -149,7 +149,7 @@ public final class ToolCli {
         out.println("  bind list | set <rmpKey> <mtrId> [名字] | unset <rmpKey|mtrId> | dedupe [--dry]");
         out.println("                                 维护线路图车站 ⇄ 游戏车站的一对一绑定");
         out.println("  bind routes                    列出 RMP / MTR 两侧的交路");
-        out.println("  bind route <rmp交路> <RMP起点|-> <MTR交路> <MTR起点|-> [--dry]");
+        out.println("  bind route <rmp交路> <RMP起点|-> <RMP终点|-> <MTR交路> <MTR起点|-> <MTR终点|-> [--dry]");
         out.println("                                 按交路整条对位绑定（网页「绑定整条交路」的等效命令）");
         out.println("  bind history | undo [序号]      查看 / 撤回最近的绑定操作（保留 32 条）");
         out.println("  legend list | add <id…> | remove <id…> | clear");

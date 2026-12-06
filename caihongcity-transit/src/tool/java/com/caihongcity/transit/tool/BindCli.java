@@ -125,14 +125,16 @@ public final class BindCli {
                 return 0;
             }
             case "route" -> {
-                if (args.length < 5) {
-                    out.println("用法：bind route <rmpRouteId> <rmpStart|-> <mtrRouteId> <mtrStart|-> [--dry]");
+                if (args.length < 7) {
+                    out.println("用法：bind route <rmp交路> <RMP起点|-> <RMP终点|-> <mtr交路> <MTR起点|-> <MTR终点|-> [--dry]");
                     return 2;
                 }
                 final boolean dry = List.of(args).contains("--dry");
                 final String rmpStart = "-".equals(args[2]) ? "" : args[2];
-                final String mtrStart = "-".equals(args[4]) ? "" : args[4];
-                final var plan = store.planRoute(args[1], rmpStart, args[3], mtrStart);
+                final String rmpEnd = "-".equals(args[3]) ? "" : args[3];
+                final String mtrStart = "-".equals(args[5]) ? "" : args[5];
+                final String mtrEnd = "-".equals(args[6]) ? "" : args[6];
+                final var plan = store.planRoute(args[1], rmpStart, rmpEnd, args[4], mtrStart, mtrEnd);
                 out.println(plan.rmpLine().label() + "  →  " + plan.mtrLine().label());
                 for (String warning : plan.warnings()) {
                     out.println("  ! " + warning);
@@ -145,7 +147,7 @@ public final class BindCli {
                     out.println("（--dry：没有写盘）");
                     return 0;
                 }
-                final int bound = store.applyRoute(args[1], rmpStart, args[3], mtrStart);
+                final int bound = store.applyRoute(args[1], rmpStart, rmpEnd, args[4], mtrStart, mtrEnd);
                 out.println("已绑定 " + bound + " 站，可撤回：bind undo");
                 return 0;
             }

@@ -80,6 +80,11 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 | DELETE | `/bindings?rmpKey=` | 解绑 |
 | POST | `/bindings/dedupe` | 清理多对一 |
 | POST | `/bindings/rebuild-by-name` | 按站名重建（歧义跳过） |
+| GET | `/bindings/routes` | `{rmp:[…], mtr:[…]}` 交路清单（RMP 每条线链正/反向各一条，`id` 形如 `rmp:7:f`） |
+| POST | `/bindings/plan` | `{rmpRouteId, rmpStart, rmpEnd, mtrRouteId, mtrStart, mtrEnd}`，后四个空串＝首站/末站；返 `pairs[]`、`count`、`rmpLength/mtrLength`、`warnings[]`。RMP 段比 MTR 段长 → 400 + 中文原因；终点早于起点 → 400 |
+| POST | `/bindings/route` | 同 body，校验通过后一次写入并留快照 |
+| GET | `/bindings/history` | 最近 32 条「改前快照」摘要（`seq`、时间、标签） |
+| POST | `/bindings/undo` | `{seq}` 恢复某条快照并丢弃其后记录 |
 | GET | `/revision` | 修订号（地图页轮询用，允许匿名，只返回整数） |
 | POST | `/session`（仅独立） | `{key}` 换会话 cookie |
 | DELETE | `/session`（仅独立） | 登出 |

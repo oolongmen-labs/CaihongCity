@@ -84,6 +84,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 ## 变更记录
 
 - 2026-12-06：新增 `caihongcity-transit-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
+- 2026-12-06：交路绑定支持**自选起点与终点**（默认取交路首末站、绑到终点即止），RMP 段比 MTR 段长时直接报「绑定失败」
+  并给出中文原因，MTR 段更长时列出不会被绑定的站名；两个页面（线路图页 8888 / 工具页 3000）的**所有下拉菜单都带搜索框**；
+  线路图页的可见性计算收敛为「跨档位边界整体算一次 + 每帧只算视口内车站」，缩放时不再全量重算。
 - 2026-12-06：绑定新增「按交路整条批量绑定」与「撤回（保留 32 条）」：RMP 侧按 `lineCode`+`color` 检测线路并拆成正/反向交路，MTR 侧用 `routes`；两侧各选起点后按下标逐站对位，预览通过后一次写入，可整条撤回。
 - 2026-12-06：线路图工具 M1/M2 完成：独立端口（`config/opanel.json` 的 `webServerPort`）、OPanel 同款密钥与哈希（内置 jBCrypt）、文件编辑/备份/回滚、车站一对一绑定、成品预览与自动刷新；`tool workbench`（8899）由新工具取代。
 - 2026-12-04：交通新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`，控制台 `/caihongtransit` 与离线 `java -jar` 共用同一份代码；工具随模组 jar 分发并在首启释放到 `config/caihongcity-transit/tools/`；支持导入 RMP 线路图（归一化 + 样式支持清单 + 校验）。设计见 `docs/RMP_IMPORT_DESIGN.md`。
