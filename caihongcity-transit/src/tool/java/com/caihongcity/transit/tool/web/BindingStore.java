@@ -307,8 +307,16 @@ public final class BindingStore {
         return plan.pairs().size();
     }
 
-    public synchronized Map<String, Object> undo(long seq) {
-        return history.undo(seq);
+    public synchronized Map<String, Object> undo() {
+        return history.undo();
+    }
+
+    public synchronized Map<String, Object> redo() {
+        return history.redo();
+    }
+
+    public synchronized Map<String, Object> jump(long seq) {
+        return history.jump(seq);
     }
 
     private static RouteCatalog.Line findLine(List<RouteCatalog.Line> lines, String id, String side) {

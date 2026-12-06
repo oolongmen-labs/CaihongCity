@@ -38,10 +38,10 @@ public final class ToolRouter {
                 case "GET /bindings/routes" -> HttpResponse.json(200, Json.write(service.bindings().routes()));
                 case "POST /bindings/plan" -> routePlan(request);
                 case "POST /bindings/route" -> routeBind(request);
-                case "GET /bindings/history" -> HttpResponse.json(200, Json.write(Map.of(
-                        "capacity", BindHistory.CAPACITY,
-                        "items", service.bindings().history().list())));
+                case "GET /bindings/history" -> HttpResponse.json(200,
+                        Json.write(service.bindings().history().list()));
                 case "POST /bindings/undo" -> undo(request);
+                case "POST /bindings/redo" -> redo();
                 default -> HttpResponse.json(404, error("未知接口 " + request.method() + " " + path));
             };
         } catch (IllegalArgumentException e) {
@@ -190,10 +190,20 @@ public final class ToolRouter {
 
     private HttpResponse undo(HttpRequest request) {
         final Map<String, Object> body = Json.parseObject(request.bodyText());
-        final long seq = (long) Json.number(body, "seq", 0);
-        final Map<String, Object> result = service.bindings().undo(seq);
+        final Object seqValue = body.get("seq");
+        final Map<String, Object> result = seqValue == null
+                ? service.bindings().undo()
+                : service.bindings().jump((long) Json.number(body, "seq", 0));
+        return historyResult(result);
+    }
+
+    private HttpResponse redo() {
+        return historyResult(service.bindings().redo());
+    }
+
+    private HttpResponse historyResult(Map<String, Object> result) {
         if (!Boolean.TRUE.equals(result.get("ok"))) {
-            return HttpResponse.json(404, error(String.valueOf(result.get("error"))));
+            return HttpResponse.json(400, error(String.valueOf(result.get("error"))));
         }
         final Map<String, Object> root = new LinkedHashMap<>(result);
         root.put("revision", service.revision().current());

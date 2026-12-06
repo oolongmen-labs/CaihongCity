@@ -151,7 +151,9 @@ public final class ToolCli {
         out.println("  bind routes                    列出 RMP / MTR 两侧的交路");
         out.println("  bind route <rmp交路> <RMP起点|-> <RMP终点|-> <MTR交路> <MTR起点|-> <MTR终点|-> [--dry]");
         out.println("                                 按交路整条对位绑定（网页「绑定整条交路」的等效命令）");
-        out.println("  bind history | undo [序号]      查看 / 撤回最近的绑定操作（保留 32 条）");
+        out.println("  bind history                    查看绑定时间线（游标 / 最多 32 步）");
+        out.println("  bind undo [时间点]              撤回一步，或跳到某个时间点（0＝最初）");
+        out.println("  bind redo                       重做一步（撤回后、新操作前有效）");
         out.println("  legend list | add <id…> | remove <id…> | clear");
         out.println("                                 管理图例元素（不绑定、不可点）");
         out.println("  legend rect <x1> <y1> <x2> <y2> 按矩形批量框选为图例（RMP 画布坐标）");

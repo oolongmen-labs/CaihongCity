@@ -48,6 +48,10 @@
   .grid2 { display: grid; grid-template-columns: 1fr 180px 180px; gap: 8px 10px; align-items: center; }
   .sf { position: relative; min-width: 0; }
   .sf > select { display: none; }
+  .tl-row { display:flex; align-items:center; gap:8px; padding:5px 6px; border-radius:6px; margin-bottom:4px; background:#fafafa; }
+  .tl-row.current { background:#e8f0fe; outline:1px solid #c7d7fe; }
+  .tl-row.ahead { opacity:.55; }
+  .tl-row .btn { margin-left:auto; }
   .sf-btn { position: relative; width: 100%; text-align: left; padding: 4px 22px 4px 8px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sf-btn::after { content: "▾"; position: absolute; right: 8px; color: #9aa3af; }
   .sf-pop { position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 2px); background: #fff; border: 1px solid #d0d5dd; border-radius: 6px; box-shadow: 0 10px 24px rgba(0,0,0,.14); padding: 6px; }
@@ -97,7 +101,8 @@
   <section>
     <h2>车站绑定<span class="spacer"></span><span class="muted" id="bindHint"></span>
       <button class="btn" id="routeBtn">绑定整条交路</button>
-      <button class="btn" id="undoBtn">撤回</button>
+      <button class="btn" id="undoBtn" title="撤回一步（Ctrl+Z）">撤回</button>
+      <button class="btn" id="redoBtn" title="重做一步（Ctrl+Shift+Z / Ctrl+Y）">重做</button>
       <button class="btn" id="dedupeBtn">清理多对一</button>
       <button class="btn" id="rebuildBtn">按站名重建</button>
     </h2>
@@ -160,12 +165,17 @@
 
 <div class="modal" id="undoModal" hidden>
   <div class="sheet" style="width:min(720px,94vw);">
-    <h3>撤回绑定操作（保留最近 32 条）</h3>
+    <h3>绑定时间线（保留最近 32 步）</h3>
     <div class="content">
-      <div class="muted" style="margin-bottom:8px;">撤回某条会恢复到它执行前的状态，并丢弃它之后的记录。</div>
+      <div class="muted" style="margin-bottom:8px;">点某一步回到那一刻。撤回 / 重做不会立刻删除后面的记录，
+        只有<b>在撤回状态下再做新操作</b>时，才会丢弃光标之后的记录。</div>
       <div id="undoList"></div>
     </div>
-    <div class="foot"><button class="btn" id="undoClose">关闭</button></div>
+    <div class="foot">
+      <button class="btn" id="undoStep">撤回一步</button>
+      <button class="btn" id="redoStep">重做一步</button>
+      <button class="btn" id="undoClose">关闭</button>
+    </div>
   </div>
 </div>
 
@@ -451,6 +461,7 @@
           toast('检测到改动，刷新预览');
           $('reloadBtn').click();
           loadState();
+          refreshHistory();
         }
       }).catch(function () {});
   }
@@ -561,45 +572,108 @@
     }).catch(function (e) { toast('绑定失败：' + e.message); });
   };
 
-  // ---------- 撤回 ----------
+  // ---------- 撤回 / 重做（时间线 + 游标） ----------
+  var historyState = { canUndo: false, canRedo: false };
+
+  function paintHistoryButtons() {
+    $('undoBtn').disabled = !historyState.canUndo;
+    $('redoBtn').disabled = !historyState.canRedo;
+    var us = $('undoStep'), rs = $('redoStep');
+    if (us) { us.disabled = !historyState.canUndo; }
+    if (rs) { rs.disabled = !historyState.canRedo; }
+  }
+
+  function refreshHistory() {
+    return api('/bindings/history').then(function (r) {
+      historyState.canUndo = !!r.canUndo;
+      historyState.canRedo = !!r.canRedo;
+      paintHistoryButtons();
+      return r;
+    }).catch(function () { return null; });
+  }
+
+  function undoStep() {
+    api('/bindings/undo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { toast((r.note || '已撤回') + '（' + r.cursor + '/' + r.maxSeq + '）'); return afterHistoryChange(); })
+      .catch(function (e) { toast('撤回失败：' + e.message); });
+  }
+
+  function redoStep() {
+    api('/bindings/redo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { toast((r.note || '已重做') + '（' + r.cursor + '/' + r.maxSeq + '）'); return afterHistoryChange(); })
+      .catch(function (e) { toast('重做失败：' + e.message); });
+  }
+
+  function jumpTo(seq, action, detail) {
+    if (!confirm('回到第 #' + seq + ' 步' + (action ? '「' + action + ' ' + detail + '」' : '') + '？之后的操作仍可重做。')) { return; }
+    api('/bindings/undo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seq: seq })
+    }).then(function (r) { toast((r.note || '已跳转') + '（' + r.cursor + '/' + r.maxSeq + '）'); return afterHistoryChange(); })
+      .catch(function (e) { toast('跳转失败：' + e.message); });
+  }
+
+  function afterHistoryChange() {
+    loadState();
+    return refreshHistory().then(function (r) {
+      if (!$('undoModal').hidden) { renderHistory(r); }
+    });
+  }
+
+  function renderHistory(r) {
+    var box = $('undoList');
+    if (!r) { box.innerHTML = '<div class="muted">读取历史失败</div>'; return; }
+    var items = r.items || [];
+    var html = '<div class="tl-row' + (r.cursor === 0 ? ' current' : '') + '" data-seq="0">'
+      + '<span class="pill">0</span><strong>最初状态</strong>'
+      + '<span class="muted">还没有任何绑定操作</span>'
+      + '<button class="btn" data-seq="0">回到这里</button></div>';
+    items.forEach(function (it) {
+      var cls = 'tl-row' + (it.current ? ' current' : '') + (it.applied ? '' : ' ahead');
+      html += '<div class="' + cls + '" data-seq="' + it.seq + '">'
+        + '<span class="pill">#' + it.seq + (it.current ? '·当前' : '') + '</span>'
+        + '<span class="muted">' + esc(it.at) + '</span>'
+        + '<strong>' + esc(it.action) + '</strong>'
+        + '<span class="muted">' + esc(it.detail) + '</span>'
+        + '<button class="btn" data-seq="' + it.seq + '">回到这里</button></div>';
+    });
+    box.innerHTML = html || '';
+    box.querySelectorAll('button[data-seq]').forEach(function (btn) {
+      btn.onclick = function () {
+        var seq = Number(btn.getAttribute('data-seq'));
+        var item = items.filter(function (x) { return x.seq === seq; })[0];
+        jumpTo(seq, item && item.action, item && item.detail);
+      };
+    });
+  }
+
   function openUndo() {
-    api('/bindings/history').then(function (r) {
-      var box = $('undoList');
-      box.innerHTML = '';
-      var items = r.items || [];
-      if (!items.length) { box.innerHTML = '<div class="muted">还没有可撤回的操作</div>'; }
-      items.forEach(function (it) {
-        var row = document.createElement('div');
-        row.className = 'row';
-        row.style.margin = '0 0 6px';
-        row.innerHTML = '<span class="pill">#' + it.seq + '</span>'
-          + '<span class="muted">' + esc(it.at) + '</span>'
-          + '<strong>' + esc(it.action) + '</strong>'
-          + '<span class="muted">' + esc(it.detail) + '</span>';
-        var btn = document.createElement('button');
-        btn.className = 'btn danger';
-        btn.textContent = '撤回';
-        btn.style.marginLeft = 'auto';
-        btn.onclick = function () {
-          if (!confirm('撤回「' + it.action + ' ' + it.detail + '」？之后的记录会一并丢弃。')) { return; }
-          api('/bindings/undo', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ seq: it.seq })
-          }).then(function () { toast('已撤回 #' + it.seq); openUndo(); loadState(); })
-            .catch(function (e) { toast('撤回失败：' + e.message); });
-        };
-        row.appendChild(btn);
-        box.appendChild(row);
-      });
+    refreshHistory().then(function (r) {
+      if (!r) { toast('读取历史失败'); return; }
+      if (!r.items.length) { $('undoList').innerHTML = '<div class="muted">还没有任何绑定操作</div>'; }
+      renderHistory(r);
       $('undoModal').hidden = false;
-    }).catch(function (e) { toast('读取历史失败：' + e.message); });
+    });
   }
 
   $('undoBtn').onclick = openUndo;
+  $('redoBtn').onclick = redoStep;
+  $('undoStep').onclick = undoStep;
+  $('redoStep').onclick = redoStep;
   $('undoClose').onclick = function () { $('undoModal').hidden = true; };
+
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) { return; }
+    if (!e.ctrlKey && !e.metaKey) { return; }
+    var key = (e.key || '').toLowerCase();
+    if (key === 'z' && !e.shiftKey) { e.preventDefault(); undoStep(); }
+    else if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); redoStep(); }
+  });
 
   searchifyAll(document);
   loadState();
+  refreshHistory();
   loadStations();
   setInterval(pollRevision, 3000);
 })();

@@ -149,8 +149,13 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
     MTR 段更长则提示多出来、不会被绑定的站名；终点排在起点之前会提示改用「反向」那条交路；
   - **所有下拉菜单都能搜**：线路图页（维度 / RMP 样式 / 每种种类的线段样式 / 服务方向）与工具页
     （车站、交路、起点、终点）都是「按钮 + 搜索框 + 过滤列表」，回车选第一项、Esc 关闭；
-  - **撤回**：每一次绑定写盘（单站绑定、解绑、清理多对一、按站名重建、按交路绑定）都会先存一份快照，
-    最多保留 **32 条**；「撤回」列表里点某一条就恢复到它执行前的状态，并丢弃它之后的记录（不支持重做）。
+  - **撤回 / 重做（时间线）**：每一次绑定写盘（单站绑定、解绑、清理多对一、按站名重建、按交路绑定）
+    都会在时间线上留一步，最多 **32 步**；光标停在哪一步，`bindings.json` 就是那一刻的样子。
+    - `撤回`：光标后退一步，**不删记录**，随时可以 `重做` 回来；
+    - `重做`：光标前进一步；
+    - 「绑定时间线」弹框里点任意一步「回到这里」即可跳到那一刻；
+    - **只有在撤回状态下再做新操作**时，才丢弃光标之后的记录（主流软件的 redo 分支语义）；
+    - 快捷键：`Ctrl+Z` 撤回，`Ctrl+Shift+Z` / `Ctrl+Y` 重做（在输入框、文本域里不拦截，保留系统自带撤销）。
   - 右侧嵌入式预览是从 MTR 端口（`config/mtr.json` 的 `webserverPort`）加载的成品页面，
     保存后修订号变化，预览与已打开的地图页会在 3 秒内自动刷新。
 
@@ -170,8 +175,12 @@ curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/plan -d \
 curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/route -d \
   '{"rmpRouteId":"rmp:7:f","rmpStart":"","rmpEnd":"stn_-W0A8EELG6","mtrRouteId":"mtr:CFD58DD1123EB399","mtrStart":"","mtrEnd":""}'
 
-# 撤回（先看历史，再按序号撤回）
+# 时间线：cursor＝当前生效到第几步，items[].current 标出当前步
 curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/history
+# 撤回一步 / 重做一步（不删记录）
+curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo
+curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/redo
+# 跳到某个时间点（0＝最初，maxSeq＝最新）
 curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo -d '{"seq":3}'
 ```
 

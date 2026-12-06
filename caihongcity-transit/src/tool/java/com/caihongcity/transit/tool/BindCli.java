@@ -24,7 +24,8 @@ public final class BindCli {
 
     public int run(String[] args, PrintStream out) {
         final String sub = args.length == 0 ? "list" : args[0];
-        if (sub.equals("routes") || sub.equals("route") || sub.equals("history") || sub.equals("undo")) {
+        if (sub.equals("routes") || sub.equals("route") || sub.equals("history")
+                || sub.equals("undo") || sub.equals("redo")) {
             return runRoute(sub, args, out);
         }
         final Path file = paths.bindingsFile();
@@ -152,32 +153,31 @@ public final class BindCli {
                 return 0;
             }
             case "history" -> {
-                final var items = store.history().list();
-                out.println("最近 " + items.size() + " 条绑定操作（最多 " + store.history().CAPACITY + " 条）：");
+                final var root = store.history().list();
+                @SuppressWarnings("unchecked")
+                final var items = (java.util.List<Map<String, Object>>) root.get("items");
+                out.println("时间线 " + root.get("cursor") + "/" + root.get("maxSeq")
+                        + "（最多 " + store.history().CAPACITY + " 步；← 撤回 / → 重做）：");
                 for (var item : items) {
-                    out.println("  #" + item.get("seq") + "  " + item.get("at") + "  " + item.get("action")
-                            + "  " + item.get("detail"));
+                    final boolean current = Boolean.TRUE.equals(item.get("current"));
+                    out.println((current ? "  ▸ " : "    ") + "#" + item.get("seq") + "  " + item.get("at")
+                            + "  " + item.get("action") + "  " + item.get("detail"));
                 }
                 return 0;
             }
             case "undo" -> {
-                final long seq = args.length > 1 ? Long.parseLong(args[1]) : 0;
-                if (seq <= 0) {
-                    final var items = store.history().list();
-                    if (items.isEmpty()) {
-                        out.println("没有可撤回的操作");
-                        return 1;
-                    }
-                    final long latest = (long) items.get(0).get("seq");
-                    final var result = store.undo(latest);
-                    out.println("已撤回 #" + latest + "：" + result.get("action"));
-                    return 0;
-                }
-                final var result = store.undo(seq);
+                final var result = args.length > 1 ? store.jump(Long.parseLong(args[1])) : store.undo();
                 out.println(Boolean.TRUE.equals(result.get("ok"))
-                        ? "已撤回 #" + seq + "：" + result.get("action")
+                        ? "已撤回到 " + result.get("cursor") + "/" + result.get("maxSeq")
                         : String.valueOf(result.get("error")));
-                return 0;
+                return Boolean.TRUE.equals(result.get("ok")) ? 0 : 1;
+            }
+            case "redo" -> {
+                final var result = store.redo();
+                out.println(Boolean.TRUE.equals(result.get("ok"))
+                        ? "已重做到 " + result.get("cursor") + "/" + result.get("maxSeq")
+                        : String.valueOf(result.get("error")));
+                return Boolean.TRUE.equals(result.get("ok")) ? 0 : 1;
             }
             default -> {
                 return 2;

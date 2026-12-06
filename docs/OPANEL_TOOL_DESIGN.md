@@ -83,8 +83,9 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 | GET | `/bindings/routes` | `{rmp:[…], mtr:[…]}` 交路清单（RMP 每条线链正/反向各一条，`id` 形如 `rmp:7:f`） |
 | POST | `/bindings/plan` | `{rmpRouteId, rmpStart, rmpEnd, mtrRouteId, mtrStart, mtrEnd}`，后四个空串＝首站/末站；返 `pairs[]`、`count`、`rmpLength/mtrLength`、`warnings[]`。RMP 段比 MTR 段长 → 400 + 中文原因；终点早于起点 → 400 |
 | POST | `/bindings/route` | 同 body，校验通过后一次写入并留快照 |
-| GET | `/bindings/history` | 最近 32 条「改前快照」摘要（`seq`、时间、标签） |
-| POST | `/bindings/undo` | `{seq}` 恢复某条快照并丢弃其后记录 |
+| GET | `/bindings/history` | 时间线：`{capacity, cursor, maxSeq, canUndo, canRedo, items[]}`，`items[].current` 标当前步 |
+| POST | `/bindings/undo` | 空 body＝撤回一步；`{seq}`＝跳到该时间点（0＝最初）。不删除记录 |
+| POST | `/bindings/redo` | 重做一步（撤回后、新操作前有效） |
 | GET | `/revision` | 修订号（地图页轮询用，允许匿名，只返回整数） |
 | POST | `/session`（仅独立） | `{key}` 换会话 cookie |
 | DELETE | `/session`（仅独立） | 登出 |
@@ -157,7 +158,7 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 | --- | --- | --- |
 | M1 | 完成 | `tool/web/{PageStore,BindingStore,Revision,MtrApi,ToolService,ToolRouter}`；文件白名单、原子写、时间戳备份、`map/.revision` |
 | M2 | 完成 | `ToolServer`（3000 端口、登录页、会话 cookie、限速）、`config/opanel.json` 生成与校验（vended jBCrypt）、两页 UI、预览 iframe、3 秒修订轮询 |
-| M3 | 完成（交路批量 + 撤回） | RMP 交路枚举（`RouteCatalog`）、对位预览、写入、`BindHistory`（32 条快照）、扩展路由；OPanel 真机未验 |
+| M3 | 完成（交路批量 + 撤回） | RMP 交路枚举（`RouteCatalog`）、对位预览、写入、`BindHistory`（32 步时间线，撤回/重做）、扩展路由；OPanel 真机未验 |
 | M3-原 | 骨架 | `caihongcity-transit-opanel` 可编译可打包，`ToolHost` 反射门面已在主模组就位；扩展侧只注册了 `state/revision/files/bindings/status`，写接口待补 |
 | M4 | 待做 | 双 jar 发布脚本、README/文档收尾、互斥验收 |
 
