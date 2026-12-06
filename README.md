@@ -110,6 +110,45 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
   右侧直接预览 MTR 端口上的成品页面，保存后 3 秒内自动刷新。
 - 设计、接口契约与里程碑见 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)。
 
+## 文档索引
+
+文档分两层存放，根目录只保留这一份 `README.md` 做总索引：
+
+- **跨模块 / 契约 / 运维**：放 `docs/`
+- **模块安装与使用**：放各模块根目录的 `README.md`；会随模组分发的自定义说明放模块内固定文件（如 `caihongcity-map/CUSTOMIZE.md`）
+
+新增、移动或删除文档时，必须同步改本表，并写清**什么时候该看它**。
+
+| 文档 | 位置 | 用途 | 什么时候看 |
+| --- | --- | --- | --- |
+| 本文件 | `README.md` | 项目总览：模块、功能、构建、兼容关系、变更记录 | 第一次进仓库 |
+| 命令规范 | `docs/COMMANDS.md` | `/caihong <module>` 命名规则、现有命令、`/account` 例外 | 新增/修改命令之前 |
+| 货币 API | `docs/CURRENCY_API.md` | 面额阶梯、NBT `Denomination`、钱包格式、跨模组货币契约 | 改货币物品、面额、钱包或对接其他模组 |
+| 地图模块 | `caihongcity-map/README.md` | 地图功能、安装、MTR 兼容、门户可选关系 | 安装/使用地图，或判断功能归属 |
+| 自定义线路图 | `caihongcity-map/CUSTOMIZE.md` | 首页来源、`config.json`、换肤/整页替换/随包默认 | 改线路图页面或排查“改动没生效” |
+| 地图发布文案 | `caihongcity-map/MODRINTH.md` | Modrinth 标题、摘要、分类、环境与许可文案 | 发布/更新 Modrinth 页面 |
+| 官方线路图功能研判 | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 官方页面功能清单、API 形状与证据 | 还原官方功能、核对接口行为 |
+| 线路图主题可行性 | `docs/TRANSIT_MAP_THEME.md` | 注入式改样式 vs 整页替换的边界与成本 | 决定主题方案、评估 CSS 能改什么 |
+| RMP 导入设计 | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON 契约、渲染、orphan、车站绑定与分期 | 导入/渲染 RMP，或改绑定规则 |
+| 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
+| 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
+| 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
+| 门户模块 | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口 | 安装/运维门户 |
+| OPanel 扩展 | `caihongcity-map-opanel/README.md` | OPanel 扩展安装、依赖与登录态 | 安装/升级 OPanel 扩展 |
+| 交通模块 | `caihongcity-transit/README.md` | 交通骨架边界、配置目录、构建 | 开发交通玩法 |
+| 投影仪模块 | `caihongcity-projector/README.md` | 投影仪用法、配方、资源包图片、白名单 | 安装/使用投影仪 |
+| 内置示例说明 | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | 内置线路图示例的文件结构与替换方式 | 修改随包默认页面 |
+| 投影仪第三方许可 | `caihongcity-projector/NOTICE.md` | 上游来源、改动清单、第三方库许可 | 分发投影仪 jar 前 |
+
+**推荐阅读顺序**：`README` → `COMMANDS` → 对应模块 README → 改契约前看对应 `docs/` 设计 → 部署门户看 `MICROSOFT_LOGIN_SETUP`。
+
+**维护约定**：
+
+- 根目录只放这一份 `README.md` 做索引，不新开“临时说明.md”。
+- 一个主题一个文档；跨模块契约放 `docs/`，模块安装/使用放模块 README。
+- 文档内容变更与代码同一次提交；README 的「变更记录」补一句。
+- 新增文档必须同时补本表，写明用途和“什么时候看”。
+
 ## 许可
 
 - 仓库其余部分：**MIT**，见 [`LICENSE`](LICENSE)。
@@ -118,6 +157,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-06：建立文档索引：根 README 只做总索引，跨模块/契约/运维文档放 `docs/`，模块安装与使用放各模块 README；新增/移动文档须同步索引与“什么时候看”。
 - 2026-12-06：门户加入 **Microsoft 正版登录**（授权码 + PKCE + Web 回调）与可选前置说明；新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
   统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
   拦截 `execute` 冒充；微软验证走 Azure Web 应用授权码 + PKCE + HTTPS 回调，每个服主配置自己的 client id/secret。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
