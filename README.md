@@ -9,9 +9,20 @@
 | 货币 | `caihongcity-currency` | 彩虹币物品、钱包、面额与支付（可在其他整合包单独引用） |
 | 地图 | `caihongcity-map` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，含 RMP 导入与两图车站绑定，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
-| 交通 | `caihongcity-map` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
+| 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
+| 聊天室 | `caihongcity-chatroom` | 独立子模组：网页参与服务器聊天，绑定码登录、SSE 实时、独立端口 8890，见 [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
 
 后续模块（待建）：城市、商业。
+
+## 聊天室（骨架版已可用）
+
+`caihongcity-chatroom` 让玩家用浏览器参与服务器聊天，和地图/交通互不依赖：
+
+- 游戏内 `/caihongchat link` 生成 6 位一次性绑定码，网页 `http://<服务器>:8890/` 输入即登录
+- 游戏聊天实时推到网页（优先 SSE，失败自动退回 3 秒轮询，断线按 `since` 补拉）
+- 网页发言以 `[网页] 名字：内容` 系统消息广播；**不伪造玩家签名聊天**
+- 消息/会话/绑定码都在内存，重启清空；公网请加反代与 HTTPS
+- 设计与接口契约见 [`docs/CHATROOM_DESIGN.md`](docs/CHATROOM_DESIGN.md)
 
 ## 彩虹币
 
@@ -102,6 +113,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-06：新增独立子模组 **彩虹市：聊天室**（`caihongcity-chatroom`，id `caihongcity_chatroom`）：JDK HttpServer + SSE、一次性绑定码登录、内存历史、限长限速；不依赖地图/交通/MTR，默认端口 8890。
 - 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
 - 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
 - 2026-12-06：线路图页搜索按「为什么看不见」区分：种类被关掉的站**仍能搜到**，打开时自动打开相关种类并标提示；

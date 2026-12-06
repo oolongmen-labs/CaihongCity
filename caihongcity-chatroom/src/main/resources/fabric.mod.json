@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "caihongcity_chatroom",
+  "version": "${version}",
+  "name": "彩虹市：聊天室",
+  "description": "用网页参与服务器聊天：游戏内 /caihongchat link 取一次性码，网页登录后收发消息。",
+  "authors": ["CaihongCity"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.caihongcity.chatroom.CaihongChatroom"]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "fabric-api": "*",
+    "minecraft": "1.20.1"
+  }
+}
