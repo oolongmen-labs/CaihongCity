@@ -63,7 +63,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 把「导入线路图网页 / 两图车站绑定 / 成品预览」从本地命令搬到网页上，只对管理员开放：
 
-- **装了 OPanel**：作为扩展页出现在 OPanel 侧边栏，登录态由 OPanel 把关，不额外占端口。
+- **装了 OPanel**：作为扩展页出现在 OPanel 侧边栏（`/panel/ext/caihongcity-tool/`），登录态由 OPanel 把关，不额外占端口。
+  已用 **OPanel 2.2.13 + Fabric 1.20.1（Loader 0.16.14）** 真机安装验证：侧边栏可见、扩展页可用、
+  接口走 `/api/extension/caihongcity-tool/…`。注意 OPanel 2.2.13 要求 Fabric Loader ≥ 0.16.14。
 - **没装 OPanel**：独立监听 `config/opanel.json` 的 `webServerPort`（默认 3000），
   密钥、哈希算法、初始密钥文件位置全部与 OPanel 一致（`opanel/INITIAL_ACCESS_KEY.txt`），
   因此之后安装 OPanel 可以直接沿用同一把密钥。
@@ -71,7 +73,8 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 - 密钥：首次启动生成 16 位随机串，明文写到 `opanel/INITIAL_ACCESS_KEY.txt`，登录一次后自动删除；
   忘记密钥时删掉 `config/opanel.json` 里的 `accessKey` 重启即可重新生成（与 OPanel 行为一致）。
 - 功能：编辑/回滚 `index.html`、`theme.css`、`theme.js`、`rmp/render.js`、`priority.json`；
-  车站一对一绑定、清理多对一、按站名重建；**按交路整条批量绑定**（两侧各选交路与起点，按下标对位，先预览后写入）；
+  车站一对一绑定、清理多对一、按站名重建；**按交路整条批量绑定**（两侧各选交路与起点/终点，按下标对位，先预览后写入；
+  长度不等时按较短一段绑完、其余不绑并列出站名）；
   **撤回 / 重做**最近 32 步绑定操作（时间线 + 游标，撤回不删记录，`Ctrl+Z` / `Ctrl+Shift+Z`）；
   右侧直接预览 MTR 端口上的成品页面，保存后 3 秒内自动刷新。
 - 设计、接口契约与里程碑见 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)。
@@ -84,6 +87,14 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-06：线路图页可见性彻底改成**两档**——「全览」（整张线网完整落在可见范围内，只显示最高优先级车站）
+  与「局部」（线网超出可见范围，只实时计算/绘制视口内元素），删除所有「全量可见性计算」与旧的 `bands` 比例分档；
+  缩放范围改为「最小＝整张图刚好占屏幕高/宽 2/3、最大＝精确 `maxZoom`（默认 6）」，滚轮/按钮/接口统一走同一套上下限；
+  每次进入页面自动用「适中」比例（全览比例 × 1.6）；`window.CaihongMap` 补齐视图/缩放/可见性/维度/玩家等接口，
+  并提供 `window.M` 别名（固定维护在 `caihongcity-transit/CUSTOMIZE.md`）。
+- 2026-12-06：交路绑定不再因「RMP 段比 MTR 段长」拒绝：按较短一段对位绑完，剩下的不绑定并在预览里列出站名。
+- 2026-12-06：线路图工具扩展在 **OPanel 2.2.13** 上真机装通：修正扩展类加载器看不到模组类的问题（沿类加载器链 + Fabric 模组路径兜底），
+  修正扩展页在 `/panel/ext/…` 与 `/api/extension-res/…` 下的接口基址识别；实测侧边栏入口、状态接口 `host: ready`、绑定/时间线接口均正常。
 - 2026-12-06：新增 `caihongcity-transit-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
 - 2026-12-06：绑定历史改成**时间线 + 游标**：撤回只是把光标往回挪（不删记录），可 `重做`（`Ctrl+Shift+Z` / `Ctrl+Y`），
   也能在「绑定时间线」里跳到任意一步；只有在撤回状态下做新操作时才丢弃光标之后的记录。快捷键 `Ctrl+Z` 撤回。

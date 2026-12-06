@@ -172,3 +172,23 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 4. **端口 3000 被占**：报错不静默；文档给出改 `webServerPort` 的方法。
 5. **大文件上传**：不走 multipart，直接原始 body，绕开 OPanel 的 Javalin multipart 配置。
 6. **导入页面即对全员生效**：UI 必须显式提示，避免误操作把服务器首页写坏（有备份可回滚）。
+
+## 13. 真机安装实测（OPanel 2.2.13 / Fabric 1.20.1）
+
+2026-12-06 在测试服实际安装 OPanel 并跑通，以下是把设计落到真机时新增的事实与相应改动：
+
+- **Loader 门槛**：OPanel 2.2.13 声明 `fabricloader >=0.16.14`，而 1.20.1 默认模板是 0.15.11，直接拒启（`HARD_DEP_NO_CANDIDATE`）。
+  用官方 installer 升级：`java -jar fabric-installer.jar server -mcversion 1.20.1 -loader 0.16.14 -dir <服务器目录>`。
+- **端口归属**：装了 OPanel 后 3000 由 OPanel 监听，主模组只打印「不再监听独立端口」，不再抢端口。
+- **扩展类加载器隔离（关键）**：`ExtensionManager$ExtensionClassLoader` 只对 `cn.opanel.api.*`、Javalin、Jakarta 放行，
+  其余类只从扩展 jar 自身 `findClass`，**模组类不可见**，`Class.forName("…ToolHost")` 一定失败（日志表现为「未找到工具核心」+ 接口 503）。
+  解决：沿类加载器链（上下文、扩展加载器、其父链、反射读 `coreClassLoader` / `apiClassLoader` 字段）逐个试，
+  最后用 `FabricLoader` 取模组路径自建 `URLClassLoader` 兜底；拿到同一个 `ToolHost` 单例后转发。
+- **扩展页地址**：侧边栏入口是 `/panel/ext/caihongcity-tool/`；页面资源也可由 `/api/extension-res/<id>/` 输出。
+  因此页面里不能写死 `/api/tool`，要按当前路径识别三种基址（`/api/tool`、`/api/extension/<id>`、`/api/extension-res/<id>` → 统一成 `/api/extension/<id>`）。
+- **认证**：`POST /api/auth/`，body `{"accessKey":"<key>"}`（不是独立模式的 `{"key":…}`），成功写 JWT cookie；
+  之后 `/api/extension/caihongcity-tool/*` 全部可用，未登录返回 401。
+- **密钥文件**：首启生成 `opanel/INITIAL_ACCESS_KEY.txt`（两行注释 + 「明文 key + 空格 + bcrypt」）；
+  密钥生效后 OPanel 会删掉该文件，务必在首次登录前记录下来；忘记时清空 `accessKey` 并重启即可重新生成。
+- **实测结果**：`/api/extension/caihongcity-tool/status` → `{"extension":"caihongcity-tool","host":"ready","opanel":"2.2.13"}`；
+  `state` / `bindings` / `bindings/history` / `bindings/routes` 均正常；侧边栏「线路图工具」页面可编辑文件、预览成品页（iframe 走 8888 的 `/caihong/index.html`）。

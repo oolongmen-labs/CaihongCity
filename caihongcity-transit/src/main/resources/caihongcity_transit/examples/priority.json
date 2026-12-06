@@ -63,5 +63,9 @@
     "arrowMax": 24,
     "detourClear": 2.6
   },
-  "labelOverlap": 0.06
+  "labelOverlap": 0.06,
+  "overviewLevel": 5,
+  "overviewOccupancy": 0.6667,
+  "maxZoom": 6,
+  "defaultZoomFactor": 1.6
 }

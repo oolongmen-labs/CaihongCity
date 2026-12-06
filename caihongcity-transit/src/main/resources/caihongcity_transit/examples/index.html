@@ -996,7 +996,8 @@ svg#map.panning{cursor:grabbing}
       if (!j) return;
       var c = priCfg();
       if (j.weights) Object.keys(j.weights).forEach(function (k) { c.weights[k] = num(j.weights[k]); });
-      ['defaultWeight', 'terminalBonus', 'scoreCap', 'labelCoverage', 'clusterGap', 'bands', 'stationLevels', 'hitPadding']
+      ['defaultWeight', 'terminalBonus', 'scoreCap', 'labelCoverage', 'clusterGap', 'bands', 'stationLevels', 'hitPadding',
+        'overviewLevel', 'overviewOccupancy', 'maxZoom', 'defaultZoomFactor']
         .forEach(function (k) { if (j[k] != null) c[k] = j[k]; });
       if (j.layout) Object.keys(j.layout).forEach(function (k) { L()[k] = num(j.layout[k]); });
       if (j.stationLevels) Object.keys(j.stationLevels).forEach(function (k) { c.stationLevels[k] = num(j.stationLevels[k]); });
@@ -1016,7 +1017,7 @@ svg#map.panning{cursor:grabbing}
       if (!d || !d.stations || !d.routes) throw new Error('返回数据结构异常');
       ingest(d);
       buildMenu();
-      fit(true);
+      enterDefaultView(true);
       $('veil').classList.add('hide');
       var gCount = S.groups ? S.groups.size : S.routes.size;
       var rCount = S.routes.size;
@@ -1049,8 +1050,12 @@ svg#map.panning{cursor:grabbing}
     terminalFloor: 5,
     terminalFloorWeight: 0.70,
     scoreCap: 2.00,
-    // [zr 上限, 允许的最低档位]：zr 小于该值时只留 >= 该档
-    bands: [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],
+    // 可见性只有两档：整张图能完整放进可见范围＝全览（只显示最高档站），否则＝局部（只算视口内的元素）
+    overviewLevel: 5,          // 全览时保留的最低档位（5＝只显示优先级最高的站）
+    overviewOccupancy: 0.6667, // 最小缩放：整张图刚好占屏幕高／宽的这个比例
+    maxZoom: 6,                // 最大缩放（精确上限）：1 世界单位 = 该像素数
+    defaultZoomFactor: 1.6,    // 进入页面时的缩放 = 全览比例 × 该值（适中）
+    bands: [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],   // 旧字段，已不参与计算（保留兼容）
     labelCoverage: 0.35,   // 站名被遮挡超过这个比例就放弃（旧字段，保留兼容）
     labelOverlap: 0.06,    // 站名之间允许的最大重叠比例：超过就换位置，全都不行就不画
     clusterGap: 1.05,      // 站标间距 < (r1+r2)*该值 视为同一簇
@@ -1179,11 +1184,24 @@ svg#map.panning{cursor:grabbing}
 
   function zoomRatio() { return S.k / (S.fitK || S.k || 1); }
 
-  function minLevel() {
-    var zr = zoomRatio(), bands = priCfg().bands || [];
-    for (var i = 0; i < bands.length; i++) if (zr < bands[i][0]) return bands[i][1];
-    return 0;
+  /* 两档：全览 / 局部。判据是「整张线网能不能完整放进可见范围」，不看具体比例。 */
+  function isOverview() {
+    if (!S.bounds) return true;
+    var s = stageSize();
+    var w = Math.max(1, s.w - drawerPad()), h = Math.max(1, s.h);
+    var x0 = S.bounds.x0 * S.k + S.tx, x1 = S.bounds.x1 * S.k + S.tx;
+    var z0 = S.bounds.z0 * S.k + S.ty, z1 = S.bounds.z1 * S.k + S.ty;
+    return x0 >= -0.5 && z0 >= -0.5 && x1 <= w + 0.5 && z1 <= h + 0.5;
   }
+
+  function overviewLevel() {
+    var lv = num(priCfg().overviewLevel);
+    if (!lv) { lv = 5; }
+    return Math.max(0, Math.min(5, Math.round(lv)));
+  }
+
+  /* 全览＝只留最高档；局部＝档位不设限（视口内的站全部可认）。 */
+  function minLevel() { return isOverview() ? overviewLevel() : 0; }
 
   function levelOf(id) {
     var p = S.pri && S.pri.get(id);
@@ -1207,6 +1225,16 @@ svg#map.panning{cursor:grabbing}
     var left = -S.tx * sc, top = -S.ty * sc;
     return { x0: left - m, z0: top - m, x1: left + (sz.w - pad) * sc + m, z1: top + sz.h * sc + m };
   }
+  /* 局部模式：精确落在视口（+40px 余量）里的车站集合，渲染与查询都只碰这一批。 */
+  function localIds(sc) {
+    var r = viewportWorld(sc), m = 40 * sc, set = new Set();
+    S.pos.forEach(function (p, id) {
+      var x = num(p.x), z = num(p.z);
+      if (x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m) set.add(id);
+    });
+    return set;
+  }
+
   function gridIds(rect) {
     var out = [];
     if (!S.grid) { S.routesAt.forEach(function (l, id) { out.push(id); }); return out; }
@@ -1227,42 +1255,24 @@ svg#map.panning{cursor:grabbing}
     stations: { get: function () { return { hot: true, level: 0, r: 0 }; }, forEach: function () {} }
   };
 
-  /* 档位 + 半径档：整体结果只在跨过这个边界时重算一次。 */
-  function visBucketKey(sc) {
-    var zr = zoomRatio(), bands = priCfg().bands || [], idx = bands.length;
-    for (var i = 0; i < bands.length; i++) { if (zr < bands[i][0]) { idx = i; break; } }
-    var rb = Math.round(Math.log(Math.max(sc, 1e-6)) / Math.log(1.5));
-    return idx + ':' + rb;
-  }
-
-  /* 当前缩放下，每个站是「可认可点」还是「被压淡」：
-     1) 档位外的直接淘汰；2) 档位内按档位降序摆，站标与已保留的站标重叠 → 归入该簇、淘汰。
-     传了 rect 就只算 rect 内的站（屏幕外的站本来也看不见，不必算）。 */
-  function computeVisibility(sc, rect) {
-    var mt = minLevel();
+  /* 全览：只挑出最高档的车站，再对这一小撮站做一次地理同簇，避免全览时互相压字。
+     局部完全不调用它——局部只按视口取元素，不做任何全局计算。 */
+  function computeVisibility(sc) {
+    var mt = overviewLevel();
     var list = [];
-    function consider(id) {
-      var l = S.routesAt.get(id); if (!l) return;
+    S.routesAt.forEach(function (l, id) {
       var p = S.pos.get(id); if (!p) return;
+      var lv = levelOf(id);
+      if (lv < mt) return;
       var n = 0, seen = {};
       l.forEach(function (x) { if (!seen[x.routeId]) { seen[x.routeId] = 1; n++; } });
       if (!n) return;
-      list.push({ id: id, x: num(p.x), z: num(p.z), r: stationRadius(n, sc), level: levelOf(id), lines: n });
-    }
-    if (rect) { gridIds(rect).forEach(consider); }
-    else { S.routesAt.forEach(function (l, id) { consider(id); }); }
+      list.push({ id: id, x: num(p.x), z: num(p.z), r: stationRadius(n, sc), level: lv, lines: n });
+    });
     list.sort(function (a, b) {
       return b.level - a.level || b.lines - a.lines || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     });
-
-    // 先做「地理同簇」归并（不看档位），再决定簇里谁出战：
-    //   簇内最高档的站若达到当前档位 → 该站出战、其余站让位并入弹层；
-    //   整簇都不够档 → 整簇都不出战，点击时给「此处 N 个车站」列表，避免手抖点歪。
     var kept = [], out = new Map(), suppressed = new Set(), clusters = new Map();
-    if (mt === 0) {   // 放到最大：全部显示，不做任何归并
-      list.forEach(function (it) { out.set(it.id, { hot: true, level: it.level, r: it.r }); kept.push(it); });
-      return { minLevel: 0, stations: out, kept: kept, suppressed: suppressed, clusters: clusters };
-    }
     var gapK = num(priCfg().clusterGap) || 1.05;
     list.forEach(function (it) {
       var host = null;
@@ -1273,7 +1283,7 @@ svg#map.panning{cursor:grabbing}
       if (!host) {
         kept.push(it);
         clusters.set(it.id, [it.id]);
-        out.set(it.id, { hot: it.level >= mt, level: it.level, r: it.r });
+        out.set(it.id, { hot: true, level: it.level, r: it.r });
         return;
       }
       var g = clusters.get(host.id);
@@ -1441,16 +1451,54 @@ svg#map.panning{cursor:grabbing}
     var st = $('stage');
     return { w: st.clientWidth || 900, h: st.clientHeight || 600 };
   }
-  function fit(animate) {
-    if (!S.bounds) return;
-    var s = stageSize(), pad = 76;
+  /* 缩放范围：最小＝整张图刚好占屏 2/3；最大＝精确上限（世界单位→像素）。
+     fitK 是「整张图恰好放进屏幕」的比例，也是全览／局部的分界线。 */
+  function zoomLimits() {
+    var s = stageSize();
+    var w = Math.max(160, s.w - drawerPad()), h = Math.max(160, s.h);
     var spanX = Math.max(1, S.bounds.x1 - S.bounds.x0);
     var spanZ = Math.max(1, S.bounds.z1 - S.bounds.z0);
-    S.k = Math.min((s.w - pad * 2) / spanX, (s.h - pad * 2) / spanZ);
-    S.k = Math.max(0.02, Math.min(S.k, 3));
-    S.fitK = S.k;
-    S.tx = s.w / 2 - ((S.bounds.x0 + S.bounds.x1) / 2) * S.k;
-    S.ty = s.h / 2 - ((S.bounds.z0 + S.bounds.z1) / 2) * S.k;
+    var cfg = priCfg();
+    var occ = num(cfg.overviewOccupancy) || (2 / 3);
+    occ = Math.max(0.2, Math.min(0.95, occ));
+    var minK = Math.min((w * occ) / spanX, (h * occ) / spanZ);
+    var fitK = Math.min(Math.max(40, w - 32) / spanX, Math.max(40, h - 32) / spanZ);
+    var maxK = num(cfg.maxZoom) > 0 ? num(cfg.maxZoom) : 6;
+    if (maxK < minK * 2) { maxK = minK * 2; }
+    return { minK: minK, fitK: fitK, maxK: maxK };
+  }
+
+  function applyLimits() {
+    var lim = zoomLimits();
+    S.minK = lim.minK; S.fitK = lim.fitK; S.maxK = lim.maxK;
+    return lim;
+  }
+
+  function clampK(k) {
+    var lim = S.minK ? { minK: S.minK, maxK: S.maxK } : zoomLimits();
+    return Math.max(lim.minK, Math.min(lim.maxK, num(k) || lim.fitK));
+  }
+
+  function centerAt(k, cx, cz) {
+    var s = stageSize();
+    S.k = k;
+    S.tx = (s.w - drawerPad()) / 2 - num(cx) * k;
+    S.ty = s.h / 2 - num(cz) * k;
+  }
+
+  function fit(animate) {
+    if (!S.bounds) return;
+    var lim = applyLimits();
+    centerAt(lim.fitK, (S.bounds.x0 + S.bounds.x1) / 2, (S.bounds.z0 + S.bounds.z1) / 2);
+    apply(animate);
+  }
+
+  /* 进入页面时的「适中」比例：全览略放大一点。 */
+  function enterDefaultView(animate) {
+    if (!S.bounds) return;
+    var lim = applyLimits();
+    var f = num(priCfg().defaultZoomFactor) || 1.6;
+    centerAt(clampK(lim.fitK * f), (S.bounds.x0 + S.bounds.x1) / 2, (S.bounds.z0 + S.bounds.z1) / 2);
     apply(animate);
   }
   function drawerPad() {
@@ -1460,7 +1508,7 @@ svg#map.panning{cursor:grabbing}
   }
   function focusOn(x, z, zoom) {
     var s = stageSize();
-    if (zoom) S.k = Math.max(0.02, Math.min(zoom, 8));
+    if (zoom) { S.k = clampK(zoom); }
     var cx = (s.w - drawerPad()) / 2;
     S.tx = cx - num(x) * S.k;
     S.ty = s.h / 2 - num(z) * S.k;
@@ -1487,16 +1535,14 @@ svg#map.panning{cursor:grabbing}
         $('vp').setAttribute('transform', 'translate(' + S.tx.toFixed(2) + ',' + S.ty.toFixed(2) + ') scale(' + S.k.toFixed(4) + ')');
       } else { S.follow = null; }
     }
-    // 可见性：整体结果按「档位 + 半径档」缓存，只在跨边界时整体算一次；
-    // 每帧只对视口内的车站算一遍；放到最大时直接全热，不算。
-    var key = visBucketKey(sc);
-    if (!S._visBuckets) S._visBuckets = {};
-    if (!S._visBuckets[key]) {
-      if (Object.keys(S._visBuckets).length > 16) S._visBuckets = {};
-      S._visBuckets[key] = computeVisibility(sc);
-    }
-    S._vis = S._visBuckets[key];
-    S._visView = (minLevel() === 0) ? VIS_ALL : computeVisibility(sc, viewportWorld(sc));
+    // 可见性只有两档：
+    //   全览（整张图都在可见范围内）→ 只算最高档的那一小撮站，用来画图；
+    //   局部 → 不做任何整体计算，视口内的站全部可认（渲染时按视口裁剪由 SVG 自己完成）。
+    var overview = isOverview();
+    S._visMode = overview ? 'overview' : 'local';
+    S._vis = overview ? computeVisibility(sc) : VIS_ALL;
+    S._visView = S._vis;
+    S._localIds = overview ? null : localIds(sc);   // 局部：只算/只画这一批站
     renderFare(sc);
     renderLines(sc);
     renderInterchanges(sc);
@@ -1856,6 +1902,7 @@ svg#map.panning{cursor:grabbing}
     var pad = priCfg().hitPadding || {};
     var hotCount = 0;
     counts.forEach(function (n, id) {
+      if (S._localIds && !S._localIds.has(id)) return;
       var p = S.pos.get(id); if (!p) return;
       var st = S.stations.get(id);
       var c = st ? hex(st.color) : '#8b949e';
@@ -2136,6 +2183,7 @@ svg#map.panning{cursor:grabbing}
     var counts = lineCounts();
     var vis = S._visView || S._vis || computeVisibility(sc);
     S.routesAt.forEach(function (list, id) {
+      if (S._localIds && !S._localIds.has(id)) return;
       var p = S.pos.get(id); if (!p) return;
       var n = counts.get(id) || 0;
       if (!n) return;
@@ -2893,7 +2941,7 @@ svg#map.panning{cursor:grabbing}
     var pad = 90;
     var availW = s.w - drawerPad();
     var k = Math.min((availW - pad * 2) / Math.max(1, x1 - x0), (s.h - pad * 2) / Math.max(1, z1 - z0));
-    S.k = Math.max(0.06, Math.min(k, 3));
+    S.k = clampK(k);
     S.tx = availW / 2 - ((x0 + x1) / 2) * S.k;
     S.ty = s.h / 2 - ((z0 + z1) / 2) * S.k;
     apply(true);
@@ -3076,7 +3124,7 @@ svg#map.panning{cursor:grabbing}
       var rect = svg.getBoundingClientRect();
       var mx = e.clientX - rect.left, my = e.clientY - rect.top;
       var factor = Math.exp(-e.deltaY * 0.0016);
-      var nk = Math.max(0.02, Math.min(8, S.k * factor));
+      var nk = clampK(S.k * factor);
       S.tx = mx - (mx - S.tx) * (nk / S.k);
       S.ty = my - (my - S.ty) * (nk / S.k);
       S.k = nk; apply(true);
@@ -3089,7 +3137,7 @@ svg#map.panning{cursor:grabbing}
     svg.addEventListener('dblclick', function (e) {
       var rect = svg.getBoundingClientRect();
       var mx = e.clientX - rect.left, my = e.clientY - rect.top;
-      var nk = Math.min(8, S.k * 1.6);
+      var nk = clampK(S.k * 1.6);
       S.tx = mx - (mx - S.tx) * (nk / S.k);
       S.ty = my - (my - S.ty) * (nk / S.k);
       S.k = nk; apply(true);
@@ -3102,7 +3150,7 @@ svg#map.panning{cursor:grabbing}
     function zoomCenter(f) {
       if (S.follow) S.follow = null;
       var s = stageSize();
-      var nk = Math.max(0.02, Math.min(8, S.k * f));
+      var nk = clampK(S.k * f);
       S.tx = s.w / 2 - (s.w / 2 - S.tx) * (nk / S.k);
       S.ty = s.h / 2 - (s.h / 2 - S.ty) * (nk / S.k);
       S.k = nk; apply(true);
@@ -3226,7 +3274,7 @@ svg#map.panning{cursor:grabbing}
       if (e.key === 'Escape') { S.follow = null; exitPreview(); $('drawer').classList.remove('open'); $('menuPanel').classList.remove('open'); }
     });
 
-    window.addEventListener('resize', function () { renderAll(); });
+    window.addEventListener('resize', function () { applyLimits(); S.k = clampK(S.k); renderAll(); });
   }
 
   /* ================= 对外接口（自定义页面用） =================
@@ -3423,7 +3471,8 @@ svg#map.panning{cursor:grabbing}
     setConfig: function (obj) {
       if (!obj) return this;
       var c = priCfg();
-      ['weights', 'defaultWeight', 'terminalBonus', 'terminalFloor', 'terminalFloorWeight', 'scoreCap', 'bands', 'labelCoverage',
+      ['weights', 'defaultWeight', 'terminalBonus', 'terminalFloor', 'terminalFloorWeight', 'scoreCap', 'bands',
+       'overviewLevel', 'overviewOccupancy', 'maxZoom', 'defaultZoomFactor', 'labelCoverage',
        'labelOverlap', 'clusterGap', 'hitPadding', 'stationLevels'].forEach(function (k) {
         if (obj[k] !== undefined && obj[k] !== null) {
           c[k] = (k === 'weights' || k === 'hitPadding' || k === 'stationLevels')
@@ -3437,7 +3486,7 @@ svg#map.panning{cursor:grabbing}
     exitPreview: function () { exitPreview(); },
     isPreview: function () { return PREVIEW.on; },
     zoomTo: function (zr, wx, wy) {
-      var k = Math.max(0.02, Math.min(8, num(S.fitK || 1) * num(zr || 1)));
+      var k = clampK(num(S.fitK || 1) * num(zr || 1));
       var cx = typeof wx === 'number' ? wx : (S.bounds ? (S.bounds.x0 + S.bounds.x1) / 2 : 0);
       var cy = typeof wy === 'number' ? wy : (S.bounds ? (S.bounds.y0 + S.bounds.y1) / 2 : 0);
       var sz = stageSize();
@@ -3448,18 +3497,78 @@ svg#map.panning{cursor:grabbing}
       return this;
     },
 
-    // —— 可见性 ——
+    // —— 视图 / 缩放 ——
+    zoom: function () { return S.k; },
     zoomRatio: function () { return zoomRatio(); },
+    zoomLimits: function () { var l = zoomLimits(); return { min: l.minK, fit: l.fitK, max: l.maxK }; },
+    setZoom: function (k, wx, wz) {
+      var nk = clampK(k);
+      var s = stageSize(), av = Math.max(1, s.w - drawerPad());
+      var cx = typeof wx === 'number' ? wx : (av / 2 - S.tx) / Math.max(S.k, 1e-4);
+      var cz = typeof wz === 'number' ? wz : (s.h / 2 - S.ty) / Math.max(S.k, 1e-4);
+      S.tx = av / 2 - cx * nk;
+      S.ty = s.h / 2 - cz * nk;
+      S.k = nk;
+      apply(true);
+      return this;
+    },
+    zoomBy: function (factor) { return this.setZoom(S.k * (num(factor) || 1)); },
+    fitAll: function () { fit(true); return this; },
+    resetView: function () { enterDefaultView(true); return this; },
+    panTo: function (x, z) {
+      var s = stageSize(), av = Math.max(1, s.w - drawerPad());
+      S.tx = av / 2 - num(x) * S.k;
+      S.ty = s.h / 2 - num(z) * S.k;
+      apply(true);
+      return this;
+    },
+    viewport: function () {
+      var s = stageSize();
+      return { mode: S._visMode || 'overview', k: S.k, world: viewportWorld(1 / Math.max(S.k, 1e-4)),
+        screen: { w: Math.max(1, s.w - drawerPad()), h: s.h } };
+    },
+    setView: function (name) { setView(name); return this; },
+    view: function () { return RMP.view; },
+    dimension: function (i) {
+      if (i === undefined) { return S.dim; }
+      S.dim = Math.max(0, Math.round(num(i) || 0));
+      S.selStation = S.selRoute = null;
+      closeDrawer();
+      loadData();
+      return this;
+    },
+    dimensions: function () { return (S.dims || []).slice(); },
+    reload: function () { loadData(); return this; },
+
+    // —— 可见性（两档：全览 / 局部）——
     minLevel: function () { return minLevel(); },
+    visibilityMode: function () { return S._visMode || 'overview'; },
+    isOverview: function () { return isOverview(); },
+    overviewLevel: function () { return overviewLevel(); },
+    setOverviewLevel: function (lv) { priCfg().overviewLevel = Math.max(0, Math.min(5, Math.round(num(lv)))); renderAll(); return this; },
+    setOverviewOccupancy: function (v) { priCfg().overviewOccupancy = Math.max(0.2, Math.min(0.95, num(v) || 0.6667)); fit(true); return this; },
+    setMaxZoom: function (v) { priCfg().maxZoom = Math.max(0.2, num(v) || 6); applyLimits(); S.k = clampK(S.k); renderAll(); return this; },
+    setDefaultZoomFactor: function (v) { priCfg().defaultZoomFactor = Math.max(0.2, num(v) || 1.6); return this; },
+    // overview 模式返回最高档站（含簇淘汰结果）；local 模式返回视口内的站
     visibleStations: function () {
       var out = [];
-      if (S._vis) S._vis.stations.forEach(function (v, id) { if (v.hot) out.push(id); });
+      if ((S._visMode || 'overview') === 'local') {
+        localIds(1 / Math.max(S.k, 1e-4)).forEach(function (id) {
+          if (S.routesAt.has(id) && S.pos.has(id)) { out.push(id); }
+        });
+        return out;
+      }
+      if (S._vis) { S._vis.stations.forEach(function (v, id) { if (v.hot) { out.push(id); } }); }
       return out;
     },
-    suppressedStations: function () { return S._vis ? Array.from(S._vis.suppressed) : []; },
+    suppressedStations: function () {
+      return (S._visMode || 'overview') === 'local' || !S._vis ? [] : Array.from(S._vis.suppressed);
+    },
     clusters: function () {
       var out = {};
-      if (S._vis) S._vis.clusters.forEach(function (ids, host) { if (ids.length > 1) out[host] = ids.slice(); });
+      if (S._vis && (S._visMode || 'overview') !== 'local') {
+        S._vis.clusters.forEach(function (ids, host) { if (ids.length > 1) { out[host] = ids.slice(); } });
+      }
       return out;
     },
 
@@ -3509,6 +3618,9 @@ svg#map.panning{cursor:grabbing}
     rerender: function () { renderAll(); return this; },
     on: function (name, fn) { return on(name, fn); }
   };
+
+  // 便于自定义页面书写：window.M 是 window.CaihongMap 的别名
+  window.M = window.CaihongMap;
 
   /* ================= 启动 ================= */
   boot();

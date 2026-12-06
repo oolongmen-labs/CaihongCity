@@ -136,7 +136,24 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
   忘记密钥时删掉 `accessKey` 重启即可重新生成。
 - 监听地址取 `config/opanel.json` 的 `webServerHost`（默认 `0.0.0.0`）；端口被占用会明确报错，不会顺延。
 - **装了 OPanel 时自动让位**：不再监听端口，改为在 OPanel 侧边栏出现「线路图工具」扩展页
-  （需把 `caihongcity-transit-opanel-<ver>.jar` 放进 `opanel/extensions/`）。
+  （需把 `caihongcity-transit-opanel-<ver>.jar` 放进 `opanel/extensions/`）。已用 **OPanel 2.2.13 + Fabric 1.20.1**
+  真机装过并跑通，见下一节。
+
+#### 装了 OPanel（实测 2.2.13）
+
+1. **Loader 版本**：OPanel 2.2.13 要求 Fabric Loader **≥ 0.16.14**（1.20.1 默认装的 0.15.x 会直接拒启）。
+   升级：`java -jar fabric-installer.jar server -mcversion 1.20.1 -loader 0.16.14 -dir <服务器目录>`。
+2. 把 OPanel 的 `opanel-fabric-1.20-build-2.2.13.jar` 放 `mods/`，本扩展
+   `caihongcity-transit-opanel-0.1.0.jar` 放 `opanel/extensions/`，重启。
+3. 日志应出现：
+   `[彩虹市线路图工具] 线路图工具已挂载到 OPanel：/panel/ext/caihongcity-tool/`
+   与 `OPanel web server is ready on 0.0.0.0:3000`。此时主模组**不再**监听 3000。
+4. 登录 OPanel（`opanel/INITIAL_ACCESS_KEY.txt` 里的密钥，登录接口 `POST /api/auth/`，body `{"accessKey":"<key>"}`，
+   文件在密钥生效后会被 OPanel 删掉，记得先记下），左侧「扩展 → 线路图工具」即可。
+5. 扩展页的接口挂在 **`/api/extension/caihongcity-tool/…`**，和独立模式的 `/api/tool/…` 是同一套路由；
+   页面会自动按当前路径选 base，自定义时不要写死 `/api/tool`。
+   扩展的静态页由 OPanel 以 `/panel/ext/<id>/`（或资源地址 `/api/extension-res/<id>/`）渲染，
+   OPanel 的扩展类加载器看不到模组类，扩展用反射沿类加载器链找 `ToolHost`——这是它能跑起来的关键。
 - 页面能力：
   - 编辑并保存 `index.html` / `theme.css` / `theme.js` / `rmp/render.js` / `priority.json`，
     每次保存前自动备份，可一键回滚到上一版；
@@ -145,8 +162,8 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
     MTR 侧直接取交路），再各选**起点与终点**（默认整条：起点=首站、终点=末站，绑到终点即止，
     想只绑一截就把终点往前移），两侧按**下标逐站对位**，绑定前先出完整预览
     （将绑定 / 已一致 / 改绑，红色标出会被抢的旧绑定），确认后一次写入；
-    长度不等时：RMP 段比 MTR 段长直接报错（「绑不上：把 RMP 终点前移，或换更长的 MTR 交路」），
-    MTR 段更长则提示多出来、不会被绑定的站名；终点排在起点之前会提示改用「反向」那条交路；
+    长度不等时**不再拒绝**：按较短的一段绑完，剩下的一律不绑，并在预览里列出「以下车站不绑定：…」；
+    终点排在起点之前会提示改用「反向」那条交路；
   - **所有下拉菜单都能搜**：线路图页（维度 / RMP 样式 / 每种种类的线段样式 / 服务方向）与工具页
     （车站、交路、起点、终点）都是「按钮 + 搜索框 + 过滤列表」，回车选第一项、Esc 关闭；
   - **撤回 / 重做（时间线）**：每一次绑定写盘（单站绑定、解绑、清理多对一、按站名重建、按交路绑定）
@@ -160,6 +177,7 @@ java -jar mods/caihongcity-transit-0.1.0.jar --game-dir /srv/mc import-rmp city.
     保存后修订号变化，预览与已打开的地图页会在 3 秒内自动刷新。
 
 ```bash
+# —— 独立模式（没装 OPanel）——
 # 登录（把 <key> 换成 opanel/INITIAL_ACCESS_KEY.txt 里的密钥）
 curl -s -c cj -X POST http://127.0.0.1:3000/api/tool/session -d '{"key":"<key>"}'
 # 状态 / 文件 / 绑定
@@ -182,6 +200,15 @@ curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo
 curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/redo
 # 跳到某个时间点（0＝最初，maxSeq＝最新）
 curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo -d '{"seq":3}'
+
+# —— 装了 OPanel（2.2.13 实测）——
+# OPanel 自己管密钥：body 是 accessKey
+curl -s -c cj -X POST http://127.0.0.1:3000/api/auth/ -H 'Content-Type: application/json' \
+  -d '{"accessKey":"<key>"}'
+curl -s -b cj http://127.0.0.1:3000/api/extension/caihongcity-tool/status
+# → {"extension":"caihongcity-tool","host":"ready","opanel":"2.2.13"}
+curl -s -b cj http://127.0.0.1:3000/api/extension/caihongcity-tool/state
+# 其余路由把 /api/tool 换成 /api/extension/caihongcity-tool 即可（含 bindings/history、undo、redo）
 ```
 
 ### 已经能用的校验
@@ -501,22 +528,25 @@ M.openPlayer(id);          M.openPlayerList();
 档位不按绝对分数切，而是按**权重排名**切（同分同档，数据规模变化不会整片挤在一档）：
 前 8% 为 5 档、≤25% 为 4 档、≤50% 为 3 档、≤75% 为 2 档、其余 1 档。
 
-缩放分档看 `zr = 当前缩放 / 适应窗口缩放`，`bands` 里每项是 `[zr 上限, 允许的最低档位]`：
+### 可见性只有两档：全览 / 局部
 
-| 默认 `bands` | 效果 |
-| --- | --- |
-| `[1.05, 5]` | 全览：只留 5 档（大型枢纽 / 干线端点） |
-| `[1.30, 4]` | 4 档以上 |
-| `[1.60, 3]` | 3 档以上 |
-| `[2.10, 2]` | 2 档以上 |
-| `[2.90, 1]` | 全部 |
-| 再往上 | 不归并、不放弃站名，允许轻微重叠 |
+不再按「当前缩放 / 适应窗口缩放」的比例分 5 档（旧的 `bands` 仍能读，但已不参与计算）。判据只有一个：
+**整张线网能不能完整放进当前可见范围**（右侧抽屉占用不算可见宽度）。
 
-超过最后一档后不再做任何压缩，所有站与站名都画。
+| 档位 | 判据 | 表现 |
+| --- | --- | --- |
+| **全览** | 线网包围盒完全落在可见范围内 | 只显示优先级最高的那档车站（`overviewLevel`，默认 5），其余站压淡且不可点 |
+| **局部** | 线网有一部分在可见范围外 | 视口内的车站全部可认，只实时计算 / 绘制视口里的元素（视口外的不生成 DOM） |
 
-可见性计算分两层，缩放时不再每帧全量算：整体结果按「档位 + 半径档」缓存，只在跨档位边界时算一次
-（给 `M.visibleStations()` / `M.clusters()` 这类调试接口用）；每帧渲染只对视口范围内的车站算一遍
-（按 640 世界单位的空间网格取候选），档位已经是 0（放到最大、全部可见）时直接跳过计算。
+全览时仍然做同簇归并和站名防叠字；局部不再做任何「全量可见性计算」，因此放到多大都不会卡。
+
+### 缩放范围与进入页面时的比例
+
+- **最小缩放**：整张图刚好占屏幕高或宽的 `2/3`（`overviewOccupancy`，默认 `0.6667`）。此时必然是「全览」。
+- **最大缩放**：精确上限 `maxZoom`（默认 6，含义是 1 个世界单位 = 6 像素），不再是以前写死的 8。
+- **进入页面**：自动取「适中」比例 = 「整张图恰好铺满屏幕」的比例 × `defaultZoomFactor`（默认 1.6）。
+  既不是贴边全览，也不是特写；点右上角 ⤢ 才是全览。
+- 滚轮、双击、双指、+ / − 按钮、`fitRoute()`、`zoomTo()` 全部走同一套上下限，没有别处硬编码。
 
 **同簇归并**：相距小于 `(r1 + r2) × clusterGap + 1.5 × sc` 的车站算「一簇」（`clusterGap` 默认 1.05）。
 簇里档位最高的站出战，其余站让位；点在这些让位站附近会弹「此处 N 站」小列表，点列表项才开面板 ——
@@ -540,7 +570,11 @@ M.openPlayer(id);          M.openPlayerList();
   "terminalFloor": 5,            // 首末站保底档位（0 = 关闭）
   "terminalFloorWeight": 0.70,   // 只有权重 >= 该值的线路端点才享受保底
   "scoreCap": 2.0,
-  "bands": [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],
+  "overviewLevel": 5,        // 全览时保留的最低档位（5 = 只显示最高档）
+  "overviewOccupancy": 0.6667, // 最小缩放：整张图占屏幕高／宽的比例
+  "maxZoom": 6,              // 最大缩放：1 世界单位 = 该像素数
+  "defaultZoomFactor": 1.6,  // 进入页面时的缩放 = 全览比例 × 该值
+  "bands": [[1.05, 5], [1.30, 4], [1.60, 3], [2.10, 2], [2.90, 1]],  // 旧字段，已不参与计算
   "labelOverlap": 0.06,          // 站名之间允许的最大重叠比例
   "clusterGap": 1.05,            // 同簇判定系数
   "hitPadding": { "5": 16, "4": 13, "3": 11 },   // 高档站的命中半径额外像素
@@ -575,9 +609,25 @@ M.bands(); M.setBands([[1.0, 5], [1.3, 4], [1.6, 3], [2.1, 2], [2.9, 1]]);
 M.setStationLevel('7B3669B188334EC6', 5); M.clearStationLevels();
 M.config(); M.setConfig({ /* 与 priority.json 同构 */ });
 
-// 可见性（当前缩放下的结果）
-M.zoomRatio(); M.minLevel(); M.visibleStations(); M.suppressedStations(); M.clusters();
-//  → clusters() 形如 { 出战站id: [该簇所有站id] }
+// 视图 / 缩放（自定义页面接管缩放时只用这几个，不用自己算上下限）
+M.zoom(); M.zoomRatio(); M.zoomLimits();          // 当前缩放 / 相对比例 / {min, fit, max}
+M.setZoom(k, x, z); M.zoomBy(1.25);               // 以世界坐标 (x,z) 为锚点缩放
+M.panTo(x, z); M.fitAll(); M.resetView();         // 平移 / 全览 / 回到适中的默认比例
+M.viewport();                                     // { mode, k, world:{x0,z0,x1,z1}, screen:{w,h} }
+M.view(); M.setView('rmp' | 'mtr' | 'auto');      // 线网 / 线路图 / 自动
+M.dimension(i); M.dimensions(); M.reload();       // 维度切换 / 维度列表 / 重新拉数据
+
+// 可见性（两档）
+M.visibilityMode();          // 'overview' | 'local'
+M.isOverview(); M.minLevel();
+M.visibleStations();         // 全览＝最高档站；局部＝视口内的站
+M.suppressedStations(); M.clusters();   // clusters 形如 { 出战站id: [该簇所有站id] }
+M.overviewLevel(); M.setOverviewLevel(4);
+M.setOverviewOccupancy(0.6667); M.setMaxZoom(6); M.setDefaultZoomFactor(1.6);
+
+// 玩家层
+M.players(); M.playersInfo(); M.refreshPlayers(); M.showPlayers(true);
+M.focusPlayer(id, zoom); M.followPlayer(id); M.following(); M.setPlayerPoll(3000);
 
 // 版式（线宽、站径、字号、并排间距、引线阈值…）
 M.layout.get(); M.layout.defaults(); M.layout.set({ lineWidth: 6 }); M.layout.reset();

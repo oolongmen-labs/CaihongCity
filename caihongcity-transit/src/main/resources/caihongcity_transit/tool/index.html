@@ -183,7 +183,11 @@
 
 <script>
 (function () {
-  var ext = location.pathname.match(/^\/panel\/ext\/([^/]+)/);
+  // 三种挂载方式：独立端口 /api/tool；OPanel 侧边栏 /panel/ext/<id>/；
+  // OPanel 用资源地址渲染时 /api/extension-res/<id>/
+  var ext = location.pathname.match(/\/panel\/ext\/([^/]+)/) ||
+            location.pathname.match(/\/api\/extension-res\/([^/]+)/) ||
+            location.pathname.match(/\/api\/extension\/([^/]+)/);
   var API = ext ? '/api/extension/' + ext[1] : '/api/tool';
   var STANDALONE = !ext;
   var state = null;

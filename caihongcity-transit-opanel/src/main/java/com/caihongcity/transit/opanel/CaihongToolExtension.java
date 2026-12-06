@@ -91,14 +91,92 @@ public final class CaihongToolExtension {
         }
     }
 
+    /**
+     * 找主模组里的 ToolHost。OPanel 的扩展类加载器只放行 {@code cn.opanel.api.*} 与 Javalin，
+     * 对模组类不可见，所以要沿类加载器链（含 OPanel 自己的 coreClassLoader / apiClassLoader 字段）
+     * 逐个试，最后再按 Fabric 的模组路径自建一个 URLClassLoader 兜底。
+     */
     private static Object resolveHost() {
-        try {
-            Class<?> clazz = Class.forName(HOST_CLASS);
-            Method instance = clazz.getMethod("instance");
-            return instance.invoke(null);
-        } catch (ReflectiveOperationException | LinkageError e) {
-            return null;
+        for (ClassLoader loader : hostClassLoaders()) {
+            try {
+                Class<?> clazz = Class.forName(HOST_CLASS, true, loader);
+                Method instance = clazz.getMethod("instance");
+                Object host = instance.invoke(null);
+                if (host != null) {
+                    return host;
+                }
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                // 换下一个加载器
+            }
         }
+        return null;
+    }
+
+    private static java.util.List<ClassLoader> hostClassLoaders() {
+        java.util.LinkedHashSet<ClassLoader> set = new java.util.LinkedHashSet<>();
+        ClassLoader ctx = Thread.currentThread().getContextClassLoader();
+        if (ctx != null) {
+            set.add(ctx);
+        }
+        for (ClassLoader cl = CaihongToolExtension.class.getClassLoader(); cl != null; cl = cl.getParent()) {
+            set.add(cl);
+            set.addAll(loaderFields(cl));
+        }
+        ClassLoader apiLoader = OPanelAPI.class.getClassLoader();
+        if (apiLoader != null) {
+            set.add(apiLoader);
+            set.addAll(loaderFields(apiLoader));
+            for (ClassLoader cl = apiLoader.getParent(); cl != null; cl = cl.getParent()) {
+                set.add(cl);
+            }
+        }
+        ClassLoader base = apiLoader != null ? apiLoader : CaihongToolExtension.class.getClassLoader();
+        set.addAll(fabricModLoader(base));
+        return new java.util.ArrayList<>(set);
+    }
+
+    /** OPanel 的 ExtensionClassLoader 里藏着 apiClassLoader / coreClassLoader 两个字段，读出来一起试。 */
+    private static java.util.List<ClassLoader> loaderFields(ClassLoader loader) {
+        java.util.List<ClassLoader> out = new java.util.ArrayList<>();
+        for (String name : new String[]{"coreClassLoader", "apiClassLoader", "parent"}) {
+            try {
+                java.lang.reflect.Field f = loader.getClass().getDeclaredField(name);
+                f.setAccessible(true);
+                Object v = f.get(loader);
+                if (v instanceof ClassLoader) {
+                    out.add((ClassLoader) v);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // 字段不存在或无权限
+            }
+        }
+        return out;
+    }
+
+    /** 兜底：用 FabricLoader 取本模组的 jar，建一个以 OPanel 核心加载器为父的 URLClassLoader。 */
+    private static java.util.List<ClassLoader> fabricModLoader(ClassLoader parent) {
+        java.util.List<ClassLoader> out = new java.util.ArrayList<>();
+        try {
+            Class<?> fl = Class.forName("net.fabricmc.loader.api.FabricLoader", true,
+                    parent != null ? parent : CaihongToolExtension.class.getClassLoader());
+            Object inst = fl.getMethod("getInstance").invoke(null);
+            Object opt = fl.getMethod("getModContainer", String.class).invoke(inst, "caihongcity_transit");
+            Object container = opt.getClass().getMethod("get").invoke(opt);
+            Object origin = container.getClass().getMethod("getOrigin").invoke(container);
+            @SuppressWarnings("unchecked")
+            java.util.List<java.nio.file.Path> paths =
+                    (java.util.List<java.nio.file.Path>) origin.getClass().getMethod("getPaths").invoke(origin);
+            java.util.List<java.net.URL> urls = new java.util.ArrayList<>();
+            for (java.nio.file.Path p : paths) {
+                urls.add(p.toUri().toURL());
+            }
+            if (!urls.isEmpty()) {
+                out.add(new java.net.URLClassLoader(urls.toArray(new java.net.URL[0]), parent));
+            }
+        } catch (ReflectiveOperationException | java.net.MalformedURLException | RuntimeException ignored) {
+            // Fabric 不可用时（例如单元测试）直接跳过
+        }
+        return out;
     }
 
     /** 通过反射调 ctx.status(int) / ctx.result(String)，避免 import Javalin 具体类。 */

@@ -233,12 +233,11 @@ public final class BindingStore {
 
         final List<RouteCatalog.Stop> rmpSeg = rmpLine.stops().subList(rmpFrom, rmpTo + 1);
         final List<RouteCatalog.Stop> mtrSeg = mtrLine.stops().subList(mtrFrom, mtrTo + 1);
-        if (rmpSeg.size() > mtrSeg.size()) {
-            throw new IllegalArgumentException("RMP 段 " + rmpSeg.size() + " 站，比 MTR 段 " + mtrSeg.size()
-                    + " 站多 " + (rmpSeg.size() - mtrSeg.size()) + " 站，绑不上：把 RMP 终点前移，或换更长的 MTR 交路");
+        // 两侧长度不等不再拒绝：按较短的一段对位绑完，剩下的不绑并给出提示。
+        final int count = Math.min(rmpSeg.size(), mtrSeg.size());
+        if (count == 0) {
+            throw new IllegalArgumentException("这段交路里没有可对位的车站");
         }
-
-        final int count = rmpSeg.size();
         final Bindings bindings = load();
         final List<RoutePair> pairs = new ArrayList<>();
         int same = 0;
@@ -270,7 +269,17 @@ public final class BindingStore {
         }
 
         final List<String> warnings = new ArrayList<>();
-        if (mtrSeg.size() > rmpSeg.size()) {
+        if (rmpSeg.size() > count) {
+            final StringBuilder extra = new StringBuilder();
+            for (int i = count; i < rmpSeg.size(); i++) {
+                if (extra.length() > 0) {
+                    extra.append('、');
+                }
+                extra.append(rmpSeg.get(i).name());
+            }
+            warnings.add("RMP 段比 MTR 段长 " + (rmpSeg.size() - count) + " 站，以下线路图车站不绑定：" + extra);
+        }
+        if (mtrSeg.size() > count) {
             final StringBuilder extra = new StringBuilder();
             for (int i = count; i < mtrSeg.size(); i++) {
                 if (extra.length() > 0) {
