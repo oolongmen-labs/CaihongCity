@@ -46,7 +46,9 @@ public final class ProjectorBlock extends Block implements EntityBlock {
     private static final VoxelShape SHAPE_WITH_BASE_DOWN = Block.box(0.0, 0.0, 0.0, 16.0, 12.0, 16.0);
 
     public ProjectorBlock() {
-        super(BlockBehaviour.Properties.of().strength(20F).lightLevel(blockState -> 15).noCollission());
+        super(BlockBehaviour.Properties.of().strength(20F).lightLevel(blockState -> 15).noCollission()
+                // 投影仪是金属设备：必须用镐才掉，硬度 20 徒手挖没有意义
+                .requiresCorrectToolForDrops());
         registerDefaultState(defaultBlockState().setValue(FACING, Direction.EAST).setValue(POWERED, false).setValue(BASE, Direction.DOWN).setValue(ROTATION, InternalRotation.NONE));
     }
 
