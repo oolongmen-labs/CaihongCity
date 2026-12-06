@@ -3,6 +3,7 @@ package com.caihongcity.portal;
 import com.caihongcity.portal.account.AccountStore;
 import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.SessionStore;
+import com.caihongcity.portal.auth.MicrosoftProvider;
 import com.caihongcity.portal.auth.VerificationProvider;
 import com.caihongcity.portal.auth.YggdrasilProvider;
 import com.caihongcity.portal.command.AccountCommand;
@@ -54,13 +55,18 @@ public final class CaihongPortal implements ModInitializer {
                 LOGGER.warn("服务器是离线模式且没有检测到 authlib-injector：游戏 UUID 与 LittleSkin/Yggdrasil 档案不一致，"
                         + "浏览器验证会因 UUID 不匹配被拒绝。请用 authlib-injector 登录，或改配置里的验证方式。");
             }
-            if (server.isOnlineMode()) {
-                LOGGER.warn("服务器开启 online-mode，玩家 UUID 来自 Mojang；当前只实现 Yggdrasil 验证，"
-                        + "注册会因 UUID 不匹配失败。微软 Provider 待 Azure client id。");
+            if (server.isOnlineMode() && !"microsoft".equalsIgnoreCase(config.provider())) {
+                LOGGER.warn("服务器开启 online-mode，玩家 UUID 来自 Mojang，但配置的验证方式不是 microsoft；"
+                        + "除正版账号外会因 UUID 不匹配被拒绝。正版服请把 provider 设为 microsoft。");
+            }
+            if (!server.isOnlineMode() && "microsoft".equalsIgnoreCase(config.provider())) {
+                LOGGER.warn("当前配置为微软验证，但服务器没有开启 online-mode：玩家 UUID 不是 Mojang UUID，"
+                        + "微软验证会因 UUID 不匹配被拒绝。请开启 online-mode=true，或让代理转发正版 UUID。");
             }
             if (!provider.available()) {
-                LOGGER.warn("身份验证方式不可用：请配置 config/caihongcity-portal/config.json 的 yggdrasil.api_root；"
-                        + "在此之前 /account create 会被拒绝");
+                LOGGER.warn("身份验证方式不可用：请检查 config/caihongcity-portal/config.json。"
+                        + "provider=yggdrasil 需要 yggdrasil.api_root；provider=microsoft 需要 "
+                        + "microsoft.client_id / client_secret；在此之前 /account create 会被拒绝");
             }
             web.start();
         });
@@ -83,7 +89,10 @@ public final class CaihongPortal implements ModInitializer {
     }
 
     private static VerificationProvider buildProvider(PortalConfig config) {
-        // 本轮只有 Yggdrasil（LittleSkin / authlib-injector）；微软 OAuth 待有 Azure client id 后补同一接口实现
+        if ("microsoft".equalsIgnoreCase(config.provider())) {
+            return new MicrosoftProvider(config.microsoftClientId(), config.microsoftClientSecret(),
+                    config.microsoftTenant());
+        }
         return new YggdrasilProvider(config.yggdrasilApiRoot(), config.yggdrasilTitle());
     }
 }

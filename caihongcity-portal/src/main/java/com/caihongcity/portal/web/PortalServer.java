@@ -7,6 +7,9 @@ import com.caihongcity.portal.account.AccountStore;
 import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.PasswordHash;
 import com.caihongcity.portal.account.SessionStore;
+import com.caihongcity.portal.auth.BrowserVerificationProvider;
+import com.caihongcity.portal.auth.MicrosoftFlowStore;
+import com.caihongcity.portal.auth.PasswordVerificationProvider;
 import com.caihongcity.portal.auth.VerificationException;
 import com.caihongcity.portal.auth.VerificationProvider;
 import com.google.gson.Gson;
@@ -43,6 +46,7 @@ public final class PortalServer {
     private final PendingStore pending;
     private final SessionStore sessions;
     private final VerificationProvider provider;
+    private final MicrosoftFlowStore microsoftFlows = new MicrosoftFlowStore();
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
     private final byte[] indexPage;
@@ -133,6 +137,14 @@ public final class PortalServer {
                 verify(ex);
                 return;
             }
+            if (path.equals("/api/microsoft/start")) {
+                microsoftStart(ex);
+                return;
+            }
+            if (path.equals("/api/microsoft/callback")) {
+                microsoftCallback(ex);
+                return;
+            }
             final Portal.Registration module = Portal.match(path);
             if (module != null) {
                 module.handler().handle(ex, Portal.session(ex));
@@ -165,6 +177,7 @@ public final class PortalServer {
         p.addProperty("id", provider.id());
         p.addProperty("title", provider.title());
         p.addProperty("available", provider.available());
+        p.addProperty("browserFlow", provider.browserFlow());
         out.add("provider", p);
         out.addProperty("registrationEnabled", provider.available());
         final JsonArray arr = new JsonArray();
@@ -229,6 +242,10 @@ public final class PortalServer {
         out.addProperty("name", p.name());
         out.addProperty("provider", provider.title());
         out.addProperty("available", provider.available());
+        out.addProperty("browserFlow", provider.browserFlow());
+        if (provider.browserFlow()) {
+            out.addProperty("startUrl", "/api/microsoft/start?token=" + enc(token));
+        }
         json(ex, 200, out);
     }
 
@@ -243,6 +260,10 @@ public final class PortalServer {
         }
         if (!provider.available()) {
             json(ex, 503, error("服务器还没有配置身份验证方式，请联系管理员"));
+            return;
+        }
+        if (!(provider instanceof PasswordVerificationProvider passwordProvider)) {
+            json(ex, 400, error("当前验证方式需要跳转浏览器登录，请回到验证页点击登录按钮"));
             return;
         }
         final JsonObject body = body(ex);
@@ -260,7 +281,7 @@ public final class PortalServer {
         }
         final UUID verified;
         try {
-            verified = provider.verify(username, password);
+            verified = passwordProvider.verify(username, password);
         } catch (VerificationException e) {
             pending.fail(token);
             json(ex, 401, error(e.getMessage()));
@@ -271,29 +292,121 @@ public final class PortalServer {
             json(ex, 403, error("验证的账号与游戏角色不匹配，已拒绝"));
             return;
         }
-        if (p.kind() == PendingStore.Kind.CREATE) {
-            if (!accounts.create(p.uuid(), p.name(), p.password(), provider.id())) {
-                pending.complete(token);
-                json(ex, 409, error("该角色或账号名已经注册过，请直接登录或改密"));
-                return;
-            }
-        } else {
-            if (!accounts.changePassword(p.uuid(), p.password())) {
-                pending.complete(token);
-                json(ex, 409, error("账号不存在，请先注册"));
-                return;
-            }
-            sessions.revokeAll(p.uuid());
+        final Completion done = complete(p);
+        if (!done.ok()) {
+            json(ex, 409, error(done.message()));
+            return;
         }
-        pending.complete(token);
         final JsonObject out = ok();
         out.addProperty("kind", p.kind().name());
         out.addProperty("name", p.name());
-        out.addProperty("message", p.kind() == PendingStore.Kind.CREATE ? "网页账号创建成功，请用账号名和密码登录" : "密码已修改，请重新登录");
+        out.addProperty("message", done.message());
         json(ex, 200, out);
     }
 
+    private void microsoftStart(HttpExchange ex) throws IOException {
+        if (!(provider instanceof BrowserVerificationProvider browser) || !provider.available()) {
+            redirect(ex, "/verify?error=" + enc("服务器还没有配置微软登录"));
+            return;
+        }
+        final String token = query(ex, "token");
+        final PendingStore.Pending p = pending.get(token);
+        if (p == null) {
+            redirect(ex, "/verify?error=" + enc("链接无效或已过期，请回游戏重新执行命令"));
+            return;
+        }
+        final String redirectUri = config.microsoftRedirectUri();
+        final MicrosoftFlowStore.Flow flow = microsoftFlows.create(token, redirectUri);
+        redirect(ex, browser.authorizationUrl(flow.state(), flow.challenge(), redirectUri));
+    }
+
+    private void microsoftCallback(HttpExchange ex) throws IOException {
+        final String state = query(ex, "state");
+        final String code = query(ex, "code");
+        final String error = query(ex, "error");
+        final MicrosoftFlowStore.Flow flow = microsoftFlows.consume(state);
+        if (flow == null) {
+            redirect(ex, "/verify?error=" + enc("登录请求已过期或不是本站发起的，请重新验证"));
+            return;
+        }
+        final String token = flow.pendingToken();
+        if (error != null) {
+            pending.fail(token);
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("你取消了微软登录，或微软拒绝了授权"));
+            return;
+        }
+        if (code == null || code.isBlank()) {
+            pending.fail(token);
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("微软没有返回授权码，请重试"));
+            return;
+        }
+        if (!(provider instanceof BrowserVerificationProvider browser) || !provider.available()) {
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("服务器还没有配置微软登录"));
+            return;
+        }
+        final PendingStore.Pending p = pending.get(token);
+        if (p == null) {
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("链接已失效，请回游戏重新执行命令"));
+            return;
+        }
+        final UUID verified;
+        try {
+            verified = browser.verifyAuthorizationCode(code, flow.verifier(), flow.redirectUri());
+        } catch (VerificationException e) {
+            pending.fail(token);
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc(e.getMessage()));
+            return;
+        }
+        if (!verified.equals(p.uuid())) {
+            pending.fail(token);
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("验证的微软账号与游戏角色不匹配，已拒绝"));
+            return;
+        }
+        final Completion done = complete(p);
+        if (!done.ok()) {
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc(done.message()));
+            return;
+        }
+        redirect(ex, "/verify?token=" + enc(token) + "&done=1");
+    }
+
+    private record Completion(boolean ok, String message) {
+    }
+
+    /** 把已验证的待验证记录落库；并发请求只允许一个成功。 */
+    private synchronized Completion complete(PendingStore.Pending p) {
+        if (pending.get(p.token()) == null) {
+            return new Completion(false, "链接已失效，请回游戏重新执行命令");
+        }
+        if (p.kind() == PendingStore.Kind.CREATE) {
+            if (!accounts.create(p.uuid(), p.name(), p.password(), provider.id())) {
+                pending.complete(p.token());
+                return new Completion(false, "该角色或账号名已经注册过，请直接登录或改密");
+            }
+        } else {
+            if (!accounts.changePassword(p.uuid(), p.password())) {
+                pending.complete(p.token());
+                return new Completion(false, "账号不存在，请先注册");
+            }
+            sessions.revokeAll(p.uuid());
+        }
+        pending.complete(p.token());
+        return new Completion(true, p.kind() == PendingStore.Kind.CREATE
+                ? "网页账号创建成功，请用账号名和密码登录"
+                : "密码已修改，请重新登录");
+    }
+
     // ---------------- helpers ----------------
+
+    private void redirect(HttpExchange ex, String location) throws IOException {
+        ex.getResponseHeaders().set("Location", location);
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        ex.sendResponseHeaders(302, -1);
+    }
+
+    private static String enc(String value) {
+        return java.net.URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+    }
 
     private boolean tooManyFails(String key) {
         final Fail f = loginFails.get(key);

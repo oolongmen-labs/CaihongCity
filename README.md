@@ -55,7 +55,7 @@
 
 ## 网页门户
 
-`caihongcity-portal`（id `caihongcity_portal`）是地图、聊天室这类「要开网页」的模组的共同前置，**只支持专用服务端**：
+`caihongcity-portal`（id `caihongcity_portal`）是地图、聊天室这类「要开网页」模组的**可选前置**，**只支持专用服务端**。没装门户时，地图仍按自己的 `8888` 页面独立工作；门户不会写进地图的 `depends`：
 
 - 统一成一个网页端口（默认 `8890`）与一套登录态；各模块挂自己的子路径（`/map/`、`/chat/`），不再各开端口
 - 账号先注册后登录：进服没有账号会在聊天框收到中英双语提示，输入 `/account create <密码>` 生成一次性验证链接；
@@ -64,7 +64,7 @@
 - `/account` 只能由玩家本人在聊天栏直接输入；控制台、命令方块、`execute as` 一律拒绝
 - 门户**不强制**子模块登录：只提供 `Portal.session()` 与 `/login`，模块自己决定页面是否要求登录
 - 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256，随机盐）；网页登录默认 **30 天**（`session_days` 可改），会话只在内存，重启需重新登录
-- 微软登录需要 Azure 应用 client id，本轮未实现（Provider 接口已留），当前只支持 Yggdrasil 系
+- 验证方式二选一：`provider=yggdrasil`（LittleSkin / authlib-injector）或 `provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)
 
 ## 徽标
@@ -118,9 +118,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
-- 2026-12-06：新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
+- 2026-12-06：门户加入 **Microsoft 正版登录**（授权码 + PKCE + Web 回调）与可选前置说明；新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
   统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
-  拦截 `execute` 冒充。微软 Provider 留接口未实现。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
+  拦截 `execute` 冒充；微软验证走 Azure Web 应用授权码 + PKCE + HTTPS 回调，每个服主配置自己的 client id/secret。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
 - 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
 - 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
 - 2026-12-06：线路图页搜索按「为什么看不见」区分：种类被关掉的站**仍能搜到**，打开时自动打开相关种类并标提示；

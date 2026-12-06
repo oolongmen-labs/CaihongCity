@@ -18,9 +18,10 @@
   label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
   input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:#0e1117;color:var(--text);font-size:15px}
   input:focus{outline:none;border-color:var(--accent)}
-  button{margin-top:18px;width:100%;padding:11px;border:0;border-radius:9px;background:var(--accent);color:#08111f;
-         font-weight:600;font-size:15px;cursor:pointer}
-  button:disabled{opacity:.55;cursor:default}
+  button,.msbtn{display:block;margin-top:18px;width:100%;padding:11px;border:0;border-radius:9px;background:var(--accent);color:#08111f;
+         font-weight:600;font-size:15px;cursor:pointer;text-align:center;text-decoration:none}
+  button:disabled,.msbtn.disabled{opacity:.55;cursor:default;pointer-events:none}
+  .msbtn{background:#2f6fed;color:#fff}
   .msg{margin-top:14px;font-size:14px;min-height:20px}
   .msg.bad{color:var(--bad)}
   .msg.good{color:var(--good)}
@@ -34,6 +35,15 @@
   <div class="sub">CaihongCity Portal · 验证通过后操作才会生效</div>
   <section class="card">
     <div id="loading" class="hint">正在读取请求…</div>
+
+    <div id="browserWrap" hidden>
+      <div class="target">游戏角色 <b id="browserName"></b> 请求 <span id="browserAction"></span></div>
+      <div class="hint" id="browserHint"></div>
+      <a class="msbtn" id="msLogin" href="#">使用 Microsoft 账号登录</a>
+      <div class="msg" id="browserMsg"></div>
+      <div class="hint">将跳转到微软官方登录页；你的微软密码不会交给本站，本站只读取验证结果中的 Minecraft UUID。</div>
+    </div>
+
     <div id="formWrap" hidden>
       <div class="target">游戏角色 <b id="playerName"></b> 请求 <span id="actionText"></span></div>
       <div class="hint" id="providerHint"></div>
@@ -47,10 +57,12 @@
       </form>
       <div class="hint">密码只用于本次验证，直接转发给认证服务器，不写日志、不保存。</div>
     </div>
+
     <div id="done" hidden>
       <div class="msg good" id="doneMsg"></div>
       <div class="hint"><a href="/">前往登录 →</a></div>
     </div>
+
     <div id="invalid" hidden>
       <div class="msg bad" id="invalidMsg"></div>
       <div class="hint">请回到游戏，重新执行命令生成新链接。</div>
@@ -60,18 +72,50 @@
 <script>
 (async function () {
   const $ = (id) => document.getElementById(id);
-  const token = new URLSearchParams(location.search).get('token') || '';
+  const params = new URLSearchParams(location.search);
+  const token = params.get('token') || '';
+  const done = params.get('done') === '1';
+  const error = params.get('error') || '';
+
+  if (error) { showInvalid(error); return; }
+  if (done) {
+    $('loading').hidden = true;
+    $('done').hidden = false;
+    $('doneMsg').textContent = '验证成功。';
+    return;
+  }
   if (!token) { showInvalid('链接缺少 token'); return; }
+
   let pending;
   try {
     const res = await fetch('/api/pending?token=' + encodeURIComponent(token), {cache:'no-store'});
     pending = await res.json();
     if (!res.ok || !pending.ok) throw new Error(pending.error || '链接无效');
   } catch (err) { showInvalid(err.message); return; }
+
   $('loading').hidden = true;
+  const action = pending.kind === 'CREATE' ? '创建网页账户' : '修改网页密码';
+
+  if (pending.browserFlow) {
+    $('browserWrap').hidden = false;
+    $('browserName').textContent = pending.name;
+    $('browserAction').textContent = action;
+    $('browserHint').textContent = pending.kind === 'CREATE'
+      ? '请使用这个游戏角色对应的 ' + pending.provider + ' 账号登录，其他账号会被拒绝。'
+      : '改密同样需要验证身份，验证通过后所有网页登录会失效。';
+    if (!pending.available || !pending.startUrl) {
+      $('msLogin').classList.add('disabled');
+      $('browserMsg').textContent = '服务器尚未配置身份验证，请联系管理员';
+      $('browserMsg').className = 'msg bad';
+    } else {
+      $('msLogin').href = pending.startUrl;
+    }
+    return;
+  }
+
   $('formWrap').hidden = false;
   $('playerName').textContent = pending.name;
-  $('actionText').textContent = pending.kind === 'CREATE' ? '创建网页账户' : '修改网页密码';
+  $('actionText').textContent = action;
   $('providerName').textContent = pending.provider;
   $('providerHint').textContent = pending.kind === 'CREATE'
     ? '请用这个游戏角色对应的 ' + pending.provider + ' 账号验证，其他账号会被拒绝。'

@@ -8,6 +8,8 @@
 
 不是 fork，是 MTR 的附属模组（addon）；MTR 版本锁 `4.0.5`（Fabric 1.20.1）。
 
+门户 `caihongcity-portal` 是**可选前置**，不是硬依赖：没装门户时本模组仍按自己的 `8888` 页面独立工作；`fabric.mod.json` 只把它写进 `recommends`，不写 `depends`。
+
 ## 功能（当前：基础版）
 
 附带的二维线路图（`examples/index.html`）已经覆盖官方页面的基础能力：

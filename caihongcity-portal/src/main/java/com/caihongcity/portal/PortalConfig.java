@@ -30,9 +30,15 @@ public final class PortalConfig {
     private final String provider;
     private final String yggdrasilApiRoot;
     private final String yggdrasilTitle;
+    private final String microsoftClientId;
+    private final String microsoftClientSecret;
+    private final String microsoftRedirectUri;
+    private final String microsoftTenant;
 
     private PortalConfig(int port, String bind, String publicUrl, int sessionDays, int pendingMinutes,
-                         int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle) {
+                         int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
+                         String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
+                         String microsoftTenant) {
         this.port = port;
         this.bind = bind;
         this.publicUrl = publicUrl;
@@ -42,6 +48,10 @@ public final class PortalConfig {
         this.provider = provider;
         this.yggdrasilApiRoot = yggdrasilApiRoot;
         this.yggdrasilTitle = yggdrasilTitle;
+        this.microsoftClientId = microsoftClientId;
+        this.microsoftClientSecret = microsoftClientSecret;
+        this.microsoftRedirectUri = microsoftRedirectUri;
+        this.microsoftTenant = microsoftTenant;
     }
 
     public static PortalConfig get() {
@@ -63,6 +73,10 @@ public final class PortalConfig {
         String provider = "yggdrasil";
         String apiRoot = "https://littleskin.cn/api/yggdrasil";
         String title = "LittleSkin";
+        String msClientId = "";
+        String msClientSecret = System.getenv().getOrDefault("CAIHONG_MICROSOFT_CLIENT_SECRET", "");
+        String msRedirectUri = "";
+        String msTenant = "consumers";
 
         try {
             if (!Files.isRegularFile(path)) {
@@ -79,6 +93,12 @@ public final class PortalConfig {
                 ygg.addProperty("api_root", apiRoot);
                 ygg.addProperty("title", title);
                 def.add("yggdrasil", ygg);
+                final JsonObject ms = new JsonObject();
+                ms.addProperty("client_id", "");
+                ms.addProperty("client_secret", "");
+                ms.addProperty("redirect_uri", "");
+                ms.addProperty("tenant", "consumers");
+                def.add("microsoft", ms);
                 Files.writeString(path, GSON.toJson(def) + System.lineSeparator(), StandardCharsets.UTF_8);
             } else {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -94,11 +114,23 @@ public final class PortalConfig {
                     apiRoot = str(ygg, "api_root", apiRoot);
                     title = str(ygg, "title", title);
                 }
+                if (o.has("microsoft") && o.get("microsoft").isJsonObject()) {
+                    final JsonObject ms = o.getAsJsonObject("microsoft");
+                    msClientId = str(ms, "client_id", msClientId);
+                    msClientSecret = str(ms, "client_secret", msClientSecret);
+                    msRedirectUri = str(ms, "redirect_uri", msRedirectUri);
+                    msTenant = str(ms, "tenant", msTenant);
+                }
             }
         } catch (Exception e) {
             CaihongPortal.LOGGER.warn("读取门户配置失败，使用默认值：{}", e.toString());
         }
-        instance = new PortalConfig(port, bind, publicUrl, sessionDays, pendingMinutes, minPassword, provider, apiRoot, title);
+        final String envSecret = System.getenv("CAIHONG_MICROSOFT_CLIENT_SECRET");
+        if (envSecret != null && !envSecret.isBlank()) {
+            msClientSecret = envSecret;
+        }
+        instance = new PortalConfig(port, bind, publicUrl, sessionDays, pendingMinutes, minPassword, provider, apiRoot, title,
+                msClientId, msClientSecret, msRedirectUri, msTenant);
         return instance;
     }
 
@@ -149,4 +181,10 @@ public final class PortalConfig {
     public String provider() { return provider; }
     public String yggdrasilApiRoot() { return yggdrasilApiRoot; }
     public String yggdrasilTitle() { return yggdrasilTitle; }
+    public String microsoftClientId() { return microsoftClientId; }
+    public String microsoftClientSecret() { return microsoftClientSecret; }
+    public String microsoftRedirectUri() {
+        return microsoftRedirectUri.isBlank() ? baseUrl() + "/api/microsoft/callback" : microsoftRedirectUri;
+    }
+    public String microsoftTenant() { return microsoftTenant.isBlank() ? "consumers" : microsoftTenant; }
 }

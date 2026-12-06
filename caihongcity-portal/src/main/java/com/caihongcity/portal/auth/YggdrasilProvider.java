@@ -19,7 +19,7 @@ import java.util.UUID;
  * <p>LittleSkin 与 authlib-injector 都兼容这套接口。第三方密码只在本机内存里转发给
  * 认证服务器，不写日志、不落库。</p>
  */
-public final class YggdrasilProvider implements VerificationProvider {
+public final class YggdrasilProvider implements PasswordVerificationProvider {
 
     private static final Gson GSON = new Gson();
 
