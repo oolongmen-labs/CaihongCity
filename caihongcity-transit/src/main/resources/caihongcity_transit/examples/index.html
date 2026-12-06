@@ -55,6 +55,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .res-item:hover,.res-item.hl{background:var(--hover)}
 .res-item .chip{width:9px;height:9px;border-radius:50%;flex:none}
 .res-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res-hint{opacity:.7}
 .res-item .t small{color:var(--muted);margin-left:6px;font-size:11px}
 .res-empty{padding:14px;color:var(--muted);font-size:12.5px}
 .status{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
@@ -2956,6 +2957,36 @@ svg#map.panning{cursor:grabbing}
   }
 
   /* ================= 搜索 ================= */
+  /* 一个车站「能不能被搜到」由它被隐藏的原因决定：
+     - 有可见线路 → 正常搜到；
+     - 全部因「种类被关掉」而不可见 → 仍可搜到，打开时自动打开相关种类；
+     - 全部因铁路仪表板的「在线路图上隐藏」而不可见 → 不可搜到。 */
+  function stationSearchState(id) {
+    var list = S.routesAt.get(id) || [];
+    var visible = false, mapHidden = 0, typeOff = {};
+    list.forEach(function (x) {
+      var r = S.routes.get(x.routeId);
+      if (!r) return;
+      if (r.hidden) { mapHidden++; return; }
+      if (typeStyle(r.type) === 'HIDDEN') { typeOff[r.type] = 1; return; }
+      visible = true;
+    });
+    if (visible) return { skip: false, reveal: null };
+    var types = Object.keys(typeOff);
+    if (!types.length) return { skip: true, reveal: null };
+    return { skip: false, reveal: types };
+  }
+
+  /* 搜索进入一个「种类被关掉」的车站：把经过它的种类打开，再打开面板。 */
+  function revealStationTypes(id, types) {
+    if (!types || !types.length) return;
+    var changed = false;
+    types.forEach(function (k) {
+      if (S.vis[k] === 'HIDDEN') { setTypeVisible(k, true); changed = true; }
+    });
+    if (changed) { buildMenuTypeOnly(); renderAll(); }
+  }
+
   function doSearch(q) {
     var box = $('results');
     q = String(q || '').trim();
@@ -2966,8 +2997,10 @@ svg#map.panning{cursor:grabbing}
       var nm = splitName(s.name);
       var hay = (nm.zh + ' ' + nm.en + ' ' + s.id).toLowerCase();
       if (hay.indexOf(ql) >= 0) {
+        var st = stationSearchState(s.id);
+        if (st.skip) return;
         var score = nm.zh.toLowerCase().indexOf(ql) === 0 ? 0 : 1;
-        stHits.push({ score: score, id: s.id, zh: nm.zh, en: nm.en, color: s.color });
+        stHits.push({ score: score, id: s.id, zh: nm.zh, en: nm.en, color: s.color, reveal: st.reveal });
       }
     });
     S.routes.forEach(function (r) {
@@ -3000,9 +3033,11 @@ svg#map.panning{cursor:grabbing}
     if (stHits.length) {
       html += '<div class="res-group">站点 · ' + stHits.length + '</div>';
       html += stHits.slice(0, 8).map(function (h, i) {
-        return '<div class="res-item" data-kind="st" data-id="' + esc(h.id) + '" data-i="' + i + '">' +
+        return '<div class="res-item" data-kind="st" data-id="' + esc(h.id) + '" data-i="' + i + '"' +
+          (h.reveal ? ' data-reveal="' + esc(h.reveal.join(',')) + '"' : '') + '>' +
           '<span class="chip" style="background:' + hex(h.color) + '"></span>' +
-          '<span class="t">' + esc(h.zh) + (h.en ? '<small>' + esc(h.en) + '</small>' : '') + '</span></div>';
+          '<span class="t">' + esc(h.zh) + (h.en ? '<small>' + esc(h.en) + '</small>' : '') +
+          (h.reveal ? '<small class="res-hint">种类已隐藏 · 打开后自动显示</small>' : '') + '</span></div>';
       }).join('');
     }
     if (rtHits.length) {
@@ -3021,7 +3056,10 @@ svg#map.panning{cursor:grabbing}
       el.onclick = function () {
         box.classList.remove('open');
         $('q').value = '';
-        if (el.dataset.kind === 'st') openStation(el.dataset.id);
+        if (el.dataset.kind === 'st') {
+          if (el.dataset.reveal) revealStationTypes(el.dataset.id, el.dataset.reveal.split(','));
+          openStation(el.dataset.id);
+        }
         else if (el.dataset.kind === 'pl') openPlayer(el.dataset.id);
         else openRoute(el.dataset.id);
       };

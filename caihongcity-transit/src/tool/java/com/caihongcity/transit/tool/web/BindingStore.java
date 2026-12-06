@@ -146,10 +146,32 @@ public final class BindingStore {
         return list;
     }
 
+    /** 图例元素（导入时自动标定 + legend.json 手工补标 − 被取消的），不参与任何绑定。 */
+    private Set<String> legendKeys() {
+        final Set<String> keys = new LinkedHashSet<>();
+        final com.caihongcity.transit.tool.Legend legend =
+                com.caihongcity.transit.tool.Legend.load(paths.legendFile());
+        for (Map<String, Object> station : readSources().rmpStations()) {
+            final String key = Json.string(station, "key", "");
+            if (key.isBlank()) {
+                continue;
+            }
+            final boolean auto = Boolean.TRUE.equals(station.get("legend"));
+            if ((auto && !legend.disabled().contains(key)) || legend.contains(key)) {
+                keys.add(key);
+            }
+        }
+        return keys;
+    }
+
     public synchronized List<Map<String, Object>> rmpStations() {
         final Paths2 sources = readSources();
+        final Set<String> legends = legendKeys();
         final List<Map<String, Object>> list = new ArrayList<>();
         for (Map<String, Object> station : sources.rmpStations()) {
+            if (legends.contains(Json.string(station, "key", ""))) {
+                continue;   // 图例元素：不进「线路图车站」下拉
+            }
             final Map<String, Object> item = new LinkedHashMap<>();
             item.put("key", Json.string(station, "key", ""));
             final List<Object> names = Json.list(station, "names");
@@ -416,8 +438,12 @@ public final class BindingStore {
 
     private Map<String, List<String>> rmpStationsByName() {
         final Map<String, List<String>> map = new LinkedHashMap<>();
+        final Set<String> legends = legendKeys();
         for (Map<String, Object> station : readSources().rmpStations()) {
             final String key = Json.string(station, "key", "");
+            if (legends.contains(key)) {
+                continue;   // 图例元素不参与「按站名重建」
+            }
             final List<Object> names = Json.list(station, "names");
             if (key.isBlank() || names == null) {
                 continue;

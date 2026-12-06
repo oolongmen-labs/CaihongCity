@@ -459,6 +459,11 @@ M.keepStationsOfHidden(true);         // 隐藏某类后，只被它经过的车
 `map/rmp/bindings.json` 是唯一权威：`stations` 里每条是「线路图节点 key → 游戏车站 id」。
 绑定是**双射**：一个节点只能绑一个车站，一个车站也只能被一个节点绑。
 
+**图例元素不参与绑定**：节点带 `legend: true`（导入时自动判定）或写进 `map/rmp/legend.json` 的 `keys`，
+就既不出现在「线路图车站」下拉里，也不进「按站名重建」的候选（`legend.json` 的 `disable` 可把误判的节点放回）。
+图例照原样画在图上、不计入站数、不响应点击；批量标记用 `legend rect <x1> <y1> <x2> <y2>`（RMP 画布坐标）
+或 `legend add/remove <id…>`。
+
 ```js
 M.bindings();                 // { stn_xxx: { mtr, name, source } }
 M.bindingOfMtr(mtrId);        // → { rmpKey, name } | null
@@ -499,6 +504,18 @@ M.openPlayer(id);          M.openPlayerList();
 - 版式四个键：`playerR`（圆点半径，屏幕 px）、`playerHalo`（外圈倍数）、`playerFont`（名字字号）、`playerPoll`（轮询间隔）。
 - 玩家名画在圆点**下方**、站名在圆点**上方**，避免两者互相压字；名字块底色读 `--halo`。
 - 跟随只影响平移：拖动 / 滚轮 / `+−` / `Esc` 都会解除跟随（`S.follow` 置空）。
+
+### 搜索与隐藏（站点什么时候还能被搜到）
+
+线网图不画某个站，只剩两种原因，搜索行为按原因区分：
+
+| 原因 | 能否搜到 | 打开时 |
+| --- | --- | --- |
+| 经过它的线路**种类**全部被关掉（右侧菜单的开关） | 可以 | 自动把相关种类重新打开，再打开站点面板；结果里标「种类已隐藏 · 打开后自动显示」 |
+| 经过它的线路全部被铁路仪表板勾了「在线路图上隐藏」（`routes[].hidden`） | 不可以 | — |
+
+两种混在一起时按「能否通过打开种类让它重新出现」判断：只要有一条线路不是被「线路图隐藏」的，就仍可搜到。
+实现上直接调 `M.setTypeVisible(type, true)`，和手动点开关完全等效（会写 localStorage）。
 
 ### 车站优先级（缩放分级）
 
