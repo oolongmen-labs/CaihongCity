@@ -122,6 +122,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 文档 | 位置 | 用途 | 什么时候看 |
 | --- | --- | --- | --- |
 | 本文件 | `README.md` | 项目总览：模块、功能、构建、兼容关系、变更记录 | 第一次进仓库 |
+| 版本号规则 | `docs/VERSIONING.md` | 母项目与子项目共用版本号的格式、递增与跨仓库契约 | 发版、改版本号或判断是否算不兼容改动 |
 | 命令规范 | `docs/COMMANDS.md` | `/caihong <module>` 命名规则、现有命令、`/account` 例外 | 新增/修改命令之前 |
 | 货币 API | `docs/CURRENCY_API.md` | 面额阶梯、NBT `Denomination`、钱包格式、跨模组货币契约 | 改货币物品、面额、钱包或对接其他模组 |
 | 地图模块 | `caihongcity-map/README.md` | 地图功能、安装、MTR 兼容、门户可选关系 | 安装/使用地图，或判断功能归属 |
@@ -157,7 +158,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
-- 2026-12-06：**修复投影仪挖了不掉 / 加载器口径统一**。
+- 2026-12-07：清理历史分支 `feat/texture-parity`（与 main 无共同祖先的旧快照，内容已被 main 取代）。
+  其中唯一未进 main 的文件 `docs/VERSIONING.md` 已补到 main 并登记进文档索引；分支本身已删除。
+- - 2026-12-06：**修复投影仪挖了不掉 / 加载器口径统一**。
   `caihongcity-projector:projector` 硬度 20 却既不要求工具、也不在任何 `mineable` 标签里，徒手挖等于白挖；
   现在加 `requiresCorrectToolForDrops()` 并登记 `data/minecraft/tags/blocks/mineable/pickaxe.json`（任意镐，不设等级门槛），
   掉落表 `data/caihongcity_projector/loot_tables/blocks/projector.json` 原本正确、未改。
