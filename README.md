@@ -157,6 +157,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-06：`caihongcity-map` 的 MTR 依赖从 `>=4.0.5` 收窄为 `>=4.0.5 <4.1.0`：`WebserverMixin` 打的是 MTR 内部类
+  `org.mtr.core.servlet.Webserver#addServlet`（`defaultRequire: 1`），大版本换了内部结构就是启动崩服，不如让加载器前置报「依赖不满足」。
+  同时把该 mixin 的 `@Mixin(targets = "...")` 改成 `@Mixin(value = Webserver.class, remap = false)`，消除「public 类应写在 value」的编译告警，行为不变。
 - 2026-12-06：建立文档索引：根 README 只做总索引，跨模块/契约/运维文档放 `docs/`，模块安装与使用放各模块 README；新增/移动文档须同步索引与“什么时候看”。
 - 2026-12-06：门户加入 **Microsoft 正版登录**（授权码 + PKCE + Web 回调）与可选前置说明；新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
   统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
