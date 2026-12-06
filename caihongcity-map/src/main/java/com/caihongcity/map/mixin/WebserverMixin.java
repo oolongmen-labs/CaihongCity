@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>不重写资源分发：原 servlet 被包在 {@link ThemedMapServlet} 里做委托，
  * 我们只接管首页 HTML 文档；其它路径（JS/CSS/API）原样透传。</p>
  */
-@Mixin(targets = "org.mtr.core.servlet.Webserver", remap = false)
+@Mixin(value = org.mtr.core.servlet.Webserver.class, remap = false)
 public abstract class WebserverMixin {
 
     private static final Logger CAIHONG_LOGGER = LoggerFactory.getLogger("CaihongMap");
