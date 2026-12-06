@@ -50,6 +50,10 @@ public final class CaihongPortal implements ModInitializer {
                 LOGGER.warn("检测到集成服务器：网页门户与 /account 注册仅在专用服务端可用，已跳过网页启动");
                 return;
             }
+            if (!server.isOnlineMode() && !authlibDetected()) {
+                LOGGER.warn("服务器是离线模式且没有检测到 authlib-injector：游戏 UUID 与 LittleSkin/Yggdrasil 档案不一致，"
+                        + "浏览器验证会因 UUID 不匹配被拒绝。请用 authlib-injector 登录，或改配置里的验证方式。");
+            }
             if (server.isOnlineMode()) {
                 LOGGER.warn("服务器开启 online-mode，玩家 UUID 来自 Mojang；当前只实现 Yggdrasil 验证，"
                         + "注册会因 UUID 不匹配失败。微软 Provider 待 Azure client id。");
@@ -64,6 +68,18 @@ public final class CaihongPortal implements ModInitializer {
 
         LOGGER.info("彩虹市：网页门户已加载，配置 {}，端口 {}，验证方式 {}（{}）",
                 PortalConfig.path(), config.port(), provider.title(), provider.available() ? "可用" : "未配置");
+    }
+
+    private static boolean authlibDetected() {
+        if (System.getProperty("authlibinjector.yggdrasil.prefetched") != null) {
+            return true;
+        }
+        try {
+            return java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                    .anyMatch(a -> a.contains("authlib-injector"));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static VerificationProvider buildProvider(PortalConfig config) {

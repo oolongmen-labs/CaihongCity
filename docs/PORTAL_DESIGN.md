@@ -119,11 +119,12 @@ SessionStore.Session session = Portal.session(exchange);
 - 登录失败按 `IP + 账号名` 限速：5 次 / 5 分钟
 - 验证 token：24 字节随机、一次性、15 分钟、最多 5 次尝试
 - 响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: SAMEORIGIN`
-- `CommandGuard` 记录顶层命令文本，`/account` 在 `execute` 下直接拒绝，避免 `execute as` 冒充
+- `CommandGuard` 记录顶层命令文本，`/account` 在 `execute` / `function` 下直接拒绝，避免 `execute as` 冒充
 
 ## 9. 当前边界
 
 - 只支持专用服务端；集成服务器 / LAN 不启动网页，也不会注册注册入口
 - 微软验证未实现（缺 Azure client id）
+- 服务器必须真的用 Yggdrasil 登录（authlib-injector / LittleSkin）；离线模式下游戏 UUID 与皮肤站档案不同，验证会拒绝
 - 地图尚未迁入 `/map/`，聊天室尚未重建
 - 会话不落盘，重启后需重新登录
