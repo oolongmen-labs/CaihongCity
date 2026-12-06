@@ -74,7 +74,7 @@ Mixin 打在 core（`org.mtr.core`，jar 内未重定位，类名稳定）比打
 ## 三、文件夹与生效规则
 
 ```
-config/caihongcity-transit/map/
+config/caihongcity-map/map/
 ├── theme.css        # 存在则自动注入到官方页面末尾（改字体/配色/面板/背景/画布滤镜）
 ├── theme.js         # 存在则自动注入（可操作 DOM、给画布挂事件、埋自己的覆盖层）
 ├── index.html       # 存在则整页接管，官方页面不再使用
@@ -118,7 +118,7 @@ config/caihongcity-transit/map/
 
 - Mixin + 代理 servlet + 文件服务 + 路径安全：约 400 行 Java（真机验证 1~2 轮）
 - 主题注入（`</head>` 前插入 link/script）+ 缺省主题目录自动生成与 README：约 100 行
-- 构建：`caihongcity-transit` 子项目，`compileOnly maven.modrinth:minecraft-transit-railway`（需先验证 Modrinth maven 是否可解析到 4.0.5）
+- 构建：`caihongcity-map` 子项目，`compileOnly maven.modrinth:minecraft-transit-railway`（需先验证 Modrinth maven 是否可解析到 4.0.5）
 - 我们的 2D 线路图（二期）：独立前端工程，约 600~900 行 TS/原生 JS
 
 ## 七、需要你拍板的三点
@@ -135,12 +135,12 @@ config/caihongcity-transit/map/
 
 ## 九、落地实现（已上线，2026-12-03）
 
-按你选的「整页替换」实现，子项目 `caihongcity-transit`。
+按你选的「整页替换」实现，子项目 `caihongcity-map`。
 
 ### 结构
 
 ```
-caihongcity-transit/
+caihongcity-map/
 ├── build.gradle                              # fabric-loom，compileOnly libs/mtr-4.0.5.jar
 └── src/main/
     ├── java/com/caihongcity/transit/
@@ -151,8 +151,8 @@ caihongcity-transit/
     │       ├── ThemeAssetServlet.java        # /caihong/*：theme.css、theme.js、assets/、examples/
     │       └── ThemeFiles.java               # 主题目录读写 + 路径越界与大小校验
     └── resources/
-        ├── fabric.mod.json / caihongcity_transit.mixins.json
-        └── caihongcity_transit/examples/index.html
+        ├── fabric.mod.json / caihongcity_map.mixins.json
+        └── caihongcity_map/examples/index.html
 ```
 
 ### 和原方案的差异（重要）
@@ -165,7 +165,7 @@ caihongcity-transit/
 
 ### 主题目录
 
-`<游戏目录>/config/caihongcity-transit/map/`，首次启动自动创建（含 README.md，并把示例页面放到 `examples/index.html`，**不会**自动接管首页）：
+`<游戏目录>/config/caihongcity-map/map/`，首次启动自动创建（含 README.md，并把示例页面放到 `examples/index.html`，**不会**自动接管首页）：
 
 | 文件 | 作用 |
 | --- | --- |

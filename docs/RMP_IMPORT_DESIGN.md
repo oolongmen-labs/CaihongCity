@@ -1,7 +1,7 @@
 # RMP 线路图导入 · 设计说明
 
 > 目标：把 [railmapgen.org/?app=rmp](https://railmapgen.org/?app=rmp) 导出的 RMP 存档（JSON）
-> 自行渲染成二维线路图，并与游戏内 MTR 车站建立**车站级**绑定，作为「彩虹市：交通」
+> 自行渲染成二维线路图，并与游戏内 MTR 车站建立**车站级**绑定，作为「彩虹市：地图」
 > 内置页面的第二种视图。
 >
 > 本文只写「为什么这样做」与「契约是什么」。实现进度见文末「分期」。
@@ -83,7 +83,7 @@ RMP 存档是 graphology JSON，顶层：
 ### 目录布局
 
 ```
-config/caihongcity-transit/
+config/caihongcity-map/
 ├── config.json                    # 默认页、默认样式、端口、降级是否静默
 ├── map/
 │   ├── index.html                 # ① 整页替换（可选）
@@ -235,12 +235,12 @@ resolveStationVM(mode, stationKey) → {
 
 ### 6.1 打包形态（**不新建 Gradle 模块**）
 
-代码在 `caihongcity-transit/src/tool/java`，**只有一个产物**：`caihongcity-transit-<ver>.jar`。
+代码在 `caihongcity-map/src/tool/java`，**只有一个产物**：`caihongcity-map-<ver>.jar`。
 
 | 入口 | 说明 |
 | --- | --- |
 | 服务器控制台 `/caihongtransit ...` | 直接调 `ToolCli`，和离线是同一份类 |
-| `java -jar mods/caihongcity-transit-<ver>.jar ...` | jar 的 `Main-Class` 就是 `ToolCli`，离线可用 |
+| `java -jar mods/caihongcity-map-<ver>.jar ...` | jar 的 `Main-Class` 就是 `ToolCli`，离线可用 |
 
 不再有 `toolJar` 任务、不再往 `config/.../tools/` 释放子程序（2026-12-05 合并）。
 零外部依赖（自带极简 JSON 解析），所以整包一个类加载器就能跑。
@@ -256,8 +256,8 @@ resolveStationVM(mode, stationKey) → {
 /caihongtransit tool            # 起绑定工作台
 
 # 离线（同一个 jar，不需要额外程序）
-java -jar mods/caihongcity-transit-<ver>.jar --game-dir /srv/mc doctor
-java -jar mods/caihongcity-transit-<ver>.jar --game-dir /srv/mc import-rmp egg.json --id egg-city
+java -jar mods/caihongcity-map-<ver>.jar --game-dir /srv/mc doctor
+java -jar mods/caihongcity-map-<ver>.jar --game-dir /srv/mc import-rmp egg.json --id egg-city
 ```
 
 ### 6.3 工作台安全

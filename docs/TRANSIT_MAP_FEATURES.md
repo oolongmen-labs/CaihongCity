@@ -122,8 +122,8 @@
 
 ## 六、基础版页面（2026-12-03 已落地并真机验收）
 
-页面：`caihongcity-transit/src/main/resources/caihongcity_transit/examples/index.html`（单文件、内联 CSS/JS、无外部依赖）。
-装到 `config/caihongcity-transit/map/index.html` 后整页接管 `/`。
+页面：`caihongcity-map/src/main/resources/caihongcity_map/examples/index.html`（单文件、内联 CSS/JS、无外部依赖）。
+装到 `config/caihongcity-map/map/index.html` 后整页接管 `/`。
 
 ### 已实现
 

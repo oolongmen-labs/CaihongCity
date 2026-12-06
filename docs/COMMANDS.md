@@ -15,7 +15,8 @@
 | --- | --- | --- |
 | `caihongcity-currency` | `currency` | 已有物品，命令待补 |
 | `caihongcity-projector` | `projector` | 已有方块，命令待补 |
-| `caihongcity-transit`（规划） | `transit` | 未建 |
+| `caihongcity-map` | `map` | 已有 `/caihongmap`（`/caihongtransit` 为兼容别名） |
+| `caihongcity-transit` | `transit` | 骨架，命令待玩法落地 |
 
 - 为什么不用一模块一根命令：`/help` 能集中成一组、权限在一处声明、命令方块里前缀统一、i18n 前缀统一。
 
@@ -88,7 +89,7 @@
 
 ## 七、MTR 相关
 
-`caihongcity-transit` 基于 MTR 改，但 **MTR 自己的 `/mtr` 根命令不动**：我们的东西一律挂在 `/caihong transit` 下，避免和上游冲突、也方便上游升级时对账。
+`caihongcity-map` 基于 MTR 做线路图页面，但 **MTR 自己的 `/mtr` 根命令不动**：我们的东西一律挂在 `/caihong transit` 下，避免和上游冲突、也方便上游升级时对账。
 
 ## 八、已定命令表
 

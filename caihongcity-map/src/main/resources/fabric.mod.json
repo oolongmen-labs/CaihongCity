@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "caihongcity_map",
+  "version": "${version}",
+  "name": "彩虹市：地图",
+  "description": "MTR 线路图网页与渲染：把 HTML/CSS 放进 config/caihongcity-map/map/ 即可接管首页；自带 RMP 导入与两图车站绑定。",
+  "authors": [
+    "CaihongCity"
+  ],
+  "license": "MIT",
+  "icon": "assets/caihongcity_map/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.caihongcity.map.CaihongMap"
+    ]
+  },
+  "mixins": [
+    "caihongcity_map.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "fabric-api": "*",
+    "minecraft": "1.20.1",
+    "mtr": ">=4.0.5"
+  }
+}

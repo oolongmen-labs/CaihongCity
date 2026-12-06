@@ -7,8 +7,9 @@
 | 模块 | id | 职责 |
 | --- | --- | --- |
 | 货币 | `caihongcity-currency` | 彩虹币物品、钱包、面额与支付（可在其他整合包单独引用） |
-| 交通 | `caihongcity-transit` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
-| 线路图工具（OPanel 扩展） | `caihongcity-transit-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由主模组的独立端口提供同一套功能 |
+| 地图 | `caihongcity-map` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，含 RMP 导入与两图车站绑定，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
+| 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
+| 交通 | `caihongcity-map` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 
 后续模块（待建）：城市、商业。
 
@@ -27,23 +28,35 @@
 - 功能对齐钢云纪元：钱包右键打开 9×3 箱格界面（格子直接拖放、实时写回 NBT）、彩虹币/钱包物品提示框显示面额与内容物、彩虹币按面额分级贴图（越高越深）、创造标签页列出全部 6 种面额
 - 初始化顺序不保证：钢云先跑会读不到物品而跳过 CurrencySpec 注册。彩虹市为此在初始化末尾与 `SERVER_STARTING` 各补注册一次（`compat/SteelCloudCompat`，反射调用钢云公开 API，已存在则跳过）
 
-## 交通
+## 地图
 
-`caihongcity-transit` 是给 MTR 4.0.5（Fabric 1.20.1）做的附属模组，不是 fork：
+`caihongcity-map` 是给 MTR 4.0.5（Fabric 1.20.1）做的附属模组，不是 fork：
 
 - 访问 `http://<服务器>:8888/` 即由自定义页面接管，其余 MTR 网页资源与 API 不受影响
-- **装好即用**：不放任何文件时首页默认就是内置的彩虹市页面；`config/caihongcity-transit/config.json` 的 `default_page` 可切回 MTR 原版页
+- **装好即用**：不放任何文件时首页默认就是内置的彩虹市页面；`config/caihongcity-map/config.json` 的 `default_page` 可切回 MTR 原版页
 - 启动时自动生成自定义指引（`map/README.md`、`map/CUSTOMIZE.md`）与内置页面源文件（`map/examples/index.html`），并在控制台打印地址、当前来源与文件路径
 - 附带二维 SVG 线路图示例：四档线型可见性、换乘样式、深浅色、维度切换、搜索、站点面板（到站/经过线路）、线路面板
 - **不依赖 WebGL**，没有 GPU 的机器也能正常显示
-- 自定义方式（换肤 / 整页替换 / 改随包默认）见 [`caihongcity-transit/CUSTOMIZE.md`](caihongcity-transit/CUSTOMIZE.md)
+- 自定义方式（换肤 / 整页替换 / 改随包默认）见 [`caihongcity-map/CUSTOMIZE.md`](caihongcity-map/CUSTOMIZE.md)
 - 当前尚未实现：玩家层、方向规划；4.0.5 只有 8 种线路类型（无 bus，bus 为 4.1 预留）
+
+## 交通（骨架）
+
+`caihongcity-map` 从原「彩虹市：交通」里拆出来，**不依赖地图**，地图也不依赖它：
+
+- 只保留 `ModInitializer` 入口与独立配置目录 `config/caihongcity-map/`，装不装都不影响地图
+- 玩法（列车运行、票务、换乘等）后续按玩家操作链路逐条实现，先在模块内落地再接数据
+- 文件名不再冲突：地图是 `caihongcity-map-<ver>.jar`，交通是 `caihongcity-map-<ver>.jar`
+
+> 旧版 `caihongcity-map-0.1.0.jar`（改名前的整包）**已改名为地图**：升级时删掉旧 jar，装 `caihongcity-map`。
+> 首次启动会把 `config/caihongcity-map/`（含 `map/` 的旧目录）整体迁到 `config/caihongcity-map/`，
+> 绑定、页面、历史一步不丢；`/caihongtransit` 命令保留为 `/caihongmap` 的别名。
 
 ## 徽标
 
 | 子项目 | 图标 |
 | --- | --- |
-| 交通 `caihongcity-transit` | <img src="caihongcity-transit/src/main/resources/assets/caihongcity_transit/icon.png" width="72"> |
+| 地图 `caihongcity-map` | <img src="caihongcity-map/src/main/resources/assets/caihongcity_map/icon.png" width="72"> |
 | 货币 `caihongcity-currency` | <img src="caihongcity-currency/src/main/resources/assets/caihongcity-currency/icon.png" width="72"> |
 | 投影仪 `caihongcity-projector` | <img src="caihongcity-projector/src/main/resources/assets/caihongcity_projector/icon.png" width="72"> |
 
@@ -54,7 +67,9 @@
 ```bash
 ./gradlew build
 ./gradlew :caihongcity-currency:build
-./gradlew :caihongcity-transit:build
+./gradlew :caihongcity-map:build
+./gradlew :caihongcity-map-opanel:build
+./gradlew :caihongcity-map:build
 ```
 
 JDK 17；wrapper 用 Gradle 8.10 官方分发源。
@@ -82,11 +97,13 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 ## 许可
 
 - 仓库其余部分：**MIT**，见 [`LICENSE`](LICENSE)。
-- `caihongcity-transit-opanel` 子项目：**GPL-3.0**（因链接 GPL-3.0 的 `opanel-api`），
-  见 [`caihongcity-transit-opanel/LICENSE`](caihongcity-transit-opanel/LICENSE)。仅覆盖该目录产出的扩展 jar。
+- `caihongcity-map-opanel` 子项目：**GPL-3.0**（因链接 GPL-3.0 的 `opanel-api`），
+  见 [`caihongcity-map-opanel/LICENSE`](caihongcity-map-opanel/LICENSE)。仅覆盖该目录产出的扩展 jar。
 
 ## 变更记录
 
+- 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
+- 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
 - 2026-12-06：线路图页搜索按「为什么看不见」区分：种类被关掉的站**仍能搜到**，打开时自动打开相关种类并标提示；
   被铁路仪表板「在线路图上隐藏」的站不再出现在搜索结果里（两种混合时以能否恢复显示为准）。
 - 2026-12-06：图例元素（`legend: true` 或 `legend.json` 的 keys，减去 `disable`）彻底退出绑定候选：
@@ -95,11 +112,11 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
   与「局部」（线网超出可见范围，只实时计算/绘制视口内元素），删除所有「全量可见性计算」与旧的 `bands` 比例分档；
   缩放范围改为「最小＝整张图刚好占屏幕高/宽 2/3、最大＝精确 `maxZoom`（默认 6）」，滚轮/按钮/接口统一走同一套上下限；
   每次进入页面自动用「适中」比例（全览比例 × 1.6）；`window.CaihongMap` 补齐视图/缩放/可见性/维度/玩家等接口，
-  并提供 `window.M` 别名（固定维护在 `caihongcity-transit/CUSTOMIZE.md`）。
+  并提供 `window.M` 别名（固定维护在 `caihongcity-map/CUSTOMIZE.md`）。
 - 2026-12-06：交路绑定不再因「RMP 段比 MTR 段长」拒绝：按较短一段对位绑完，剩下的不绑定并在预览里列出站名。
 - 2026-12-06：线路图工具扩展在 **OPanel 2.2.13** 上真机装通：修正扩展类加载器看不到模组类的问题（沿类加载器链 + Fabric 模组路径兜底），
   修正扩展页在 `/panel/ext/…` 与 `/api/extension-res/…` 下的接口基址识别；实测侧边栏入口、状态接口 `host: ready`、绑定/时间线接口均正常。
-- 2026-12-06：新增 `caihongcity-transit-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
+- 2026-12-06：新增 `caihongcity-map-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
 - 2026-12-06：绑定历史改成**时间线 + 游标**：撤回只是把光标往回挪（不删记录），可 `重做`（`Ctrl+Shift+Z` / `Ctrl+Y`），
   也能在「绑定时间线」里跳到任意一步；只有在撤回状态下做新操作时才丢弃光标之后的记录。快捷键 `Ctrl+Z` 撤回。
 - 2026-12-06：交路绑定支持**自选起点与终点**（默认取交路首末站、绑到终点即止），RMP 段比 MTR 段长时直接报「绑定失败」
@@ -107,9 +124,9 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
   线路图页的可见性计算收敛为「跨档位边界整体算一次 + 每帧只算视口内车站」，缩放时不再全量重算。
 - 2026-12-06：绑定新增「按交路整条批量绑定」与「撤回（保留 32 条）」：RMP 侧按 `lineCode`+`color` 检测线路并拆成正/反向交路，MTR 侧用 `routes`；两侧各选起点后按下标逐站对位，预览通过后一次写入，可整条撤回。
 - 2026-12-06：线路图工具 M1/M2 完成：独立端口（`config/opanel.json` 的 `webServerPort`）、OPanel 同款密钥与哈希（内置 jBCrypt）、文件编辑/备份/回滚、车站一对一绑定、成品预览与自动刷新；`tool workbench`（8899）由新工具取代。
-- 2026-12-04：交通新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`，控制台 `/caihongtransit` 与离线 `java -jar` 共用同一份代码；工具随模组 jar 分发并在首启释放到 `config/caihongcity-transit/tools/`；支持导入 RMP 线路图（归一化 + 样式支持清单 + 校验）。设计见 `docs/RMP_IMPORT_DESIGN.md`。
+- 2026-12-04：交通新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`，控制台 `/caihongtransit` 与离线 `java -jar` 共用同一份代码；工具随模组 jar 分发并在首启释放到 `config/caihongcity-map/tools/`；支持导入 RMP 线路图（归一化 + 样式支持清单 + 校验）。设计见 `docs/RMP_IMPORT_DESIGN.md`。
 - 2026-12-04：交通默认使用内置页面（无自定义页时不再回落 MTR 原版页），新增 `config.json` 开关与启动时的指引/源文件自动生成 + 控制台提示。
-- 2026-12-04：三个子项目补齐模组图标（`assets/*/icon.png`，512×512，参考彩虹市市徽），写入 `fabric.mod.json`；交通新增中英双语发布文案 `caihongcity-transit/MODRINTH.md`。
+- 2026-12-04：三个子项目补齐模组图标（`assets/*/icon.png`，512×512，参考彩虹市市徽），写入 `fabric.mod.json`；交通新增中英双语发布文案 `caihongcity-map/MODRINTH.md`。
 
-- 2026-12-03：新增交通模块 `caihongcity-transit`（接管 MTR 线路图网页）；落地二维线路图基础版页面；新增自定义说明 `caihongcity-transit/CUSTOMIZE.md`。
+- 2026-12-03：新增交通模块 `caihongcity-map`（接管 MTR 线路图网页）；落地二维线路图基础版页面；新增自定义说明 `caihongcity-map/CUSTOMIZE.md`。
 - 2026-12-03：根 README 补上交通模块条目与本节的简介。

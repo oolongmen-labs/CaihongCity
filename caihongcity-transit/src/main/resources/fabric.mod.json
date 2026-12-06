@@ -3,19 +3,16 @@
   "id": "caihongcity_transit",
   "version": "${version}",
   "name": "彩虹市：交通",
-  "description": "MTR 线路图网页的可定制外观：把 HTML/CSS 放进 config/caihongcity-transit/map/ 即可接管首页。",
+  "description": "彩虹市的交通玩法（骨架）：与「彩虹市：地图」相互独立，配置在 config/caihongcity-transit/。",
   "authors": ["CaihongCity"],
   "license": "MIT",
-  "icon": "assets/caihongcity_transit/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["com.caihongcity.transit.CaihongTransit"]
   },
-  "mixins": ["caihongcity_transit.mixins.json"],
   "depends": {
     "fabricloader": ">=0.15.0",
     "fabric-api": "*",
-    "minecraft": "1.20.1",
-    "mtr": ">=4.0.5"
+    "minecraft": "1.20.1"
   }
 }

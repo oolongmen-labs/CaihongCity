@@ -1,0 +1,64 @@
+plugins {
+    id 'fabric-loom' version '1.7-SNAPSHOT'
+}
+
+base { archivesName = 'caihongcity-map' }
+
+repositories {
+    mavenCentral()
+    flatDir { dirs "${rootProject.rootDir}/libs" }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // MTR 4.0.5 (Fabric 1.20.1)。只在编译期需要：我们碰的都是 core / 被 shade 的 servlet 类，
+    // 运行时由 MTR 模组提供。jar 不入库，见 README 的下载命令。
+    compileOnly files("${rootProject.rootDir}/libs/mtr-4.0.5.jar")
+}
+
+// 工具代码与模组共用一份源码（src/tool/java），并且只产出一个 jar：
+// 控制台命令直接调同一份代码，离线时 `java -jar caihongcity-map-<ver>.jar ...` 也走它，
+// 不再单独打「工具 jar」、也不再往 config 里释放子程序。
+sourceSets {
+    main {
+        java {
+            srcDir 'src/tool/java'
+        }
+    }
+}
+
+// 整包就是唯一的可执行入口
+tasks.withType(Jar).configureEach {
+    manifest {
+        attributes(
+                'Main-Class': 'com.caihongcity.map.tool.ToolCli',
+                'Implementation-Title': 'CaihongCity Map',
+                'Implementation-Version': project.version
+        )
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    // 把自定义说明打进 jar，首次启动时复制到 config/caihongcity-map/map/CUSTOMIZE.md
+    from("CUSTOMIZE.md") {
+        into "caihongcity_map/examples"
+    }
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 17
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}

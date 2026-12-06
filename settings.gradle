@@ -10,5 +10,6 @@ rootProject.name = 'caihongcity'
 
 include 'caihongcity-currency'
 include 'caihongcity-projector'
+include 'caihongcity-map'
+include 'caihongcity-map-opanel'
 include 'caihongcity-transit'
-include 'caihongcity-transit-opanel'

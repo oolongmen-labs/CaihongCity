@@ -1,19 +1,16 @@
 package com.caihongcity.transit;
 
-import com.caihongcity.transit.command.TransitCommand;
-import com.caihongcity.transit.config.TransitConfig;
-import com.caihongcity.transit.web.ThemeFiles;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-
+/**
+ * 彩虹市：交通 —— 独立子模组骨架。
+ *
+ * <p>与「彩虹市：地图」互不依赖：本模组只管交通玩法，线路图的渲染、RMP 导入与两图绑定
+ * 都在 map 那边。当前还没有玩法实现，只保留入口、日志与配置目录约定
+ * （{@code config/caihongcity-transit/}），后续功能按玩家操作链路逐条加。</p>
+ */
 public final class CaihongTransit implements ModInitializer {
 
     public static final String MOD_ID = "caihongcity_transit";
@@ -21,61 +18,6 @@ public final class CaihongTransit implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        final TransitConfig config = TransitConfig.load();
-        final List<Path> created = new ArrayList<>(ThemeFiles.ensureDirectory());
-
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                TransitCommand.register(dispatcher));
-
-        // 线路图工具：装了 OPanel 就让位给扩展，否则自己监听 config/opanel.json 的端口
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> ToolBootstrap.start());
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> ToolBootstrap.stop());
-
-        if (config.printStartupInfo()) {
-            printStartupInfo(config, created);
-        }
-    }
-
-    private static void printStartupInfo(TransitConfig config, List<Path> created) {
-        final Path dir = ThemeFiles.directory();
-        final boolean hasCustom = ThemeFiles.exists("index.html");
-        final String source;
-        if (hasCustom) {
-            source = "自定义页面 " + dir.resolve("index.html");
-        } else if (config.defaultPage() == TransitConfig.DefaultPage.OFFICIAL) {
-            source = "MTR 原版页面（default_page = official）";
-        } else {
-            source = "彩虹市交通内置页面";
-        }
-
-        final Path rmpDir = dir.resolve("rmp");
-        final boolean hasNetwork = Files.isRegularFile(rmpDir.resolve("network.json"));
-        final boolean hasBindings = Files.isRegularFile(rmpDir.resolve("bindings.json"));
-
-        LOGGER.info("");
-        LOGGER.info("========== 彩虹市：交通 ==========");
-        LOGGER.info("线路图地址   http://localhost:8888/");
-        LOGGER.info("当前首页来源 {}", source);
-        LOGGER.info("配置文件     {}  (default_page = builtin | official)", TransitConfig.path());
-        LOGGER.info("主题目录     {}", dir);
-        LOGGER.info("自定义指引   {}", dir.resolve("README.md"));
-        LOGGER.info("详细说明     {}", dir.resolve("CUSTOMIZE.md"));
-        LOGGER.info("内置页面源码 {}", dir.resolve("examples").resolve("index.html"));
-        LOGGER.info("换成自己的页面：把任意 HTML 放到 {} 即可（支持 /caihong/assets/ 下的静态资源）", dir.resolve("index.html"));
-        LOGGER.info("只在原版页面上换肤：放 theme.css / theme.js，并把 default_page 设为 official");
-        LOGGER.info("--- 线路图工具（写盘只走这里，网页只读）---");
-        LOGGER.info("控制台用法   /caihongtransit doctor | import-page <文件> | import-rmp <文件> [名字] | tool | stop");
-        LOGGER.info("离线用法     java -jar mods/caihongcity-transit-{}.jar --game-dir <游戏目录> doctor（同一个 jar，无内置子程序）", "");
-        LOGGER.info("              静态资源：map/ 下放页面，map/rmp/ 下放 network.json / bindings.json，写盘只走控制台或上面的命令");
-        LOGGER.info("标准线路图   {}（{}）", rmpDir.resolve("network.json"), hasNetwork ? "已导入" : "未导入");
-        LOGGER.info("绑定文件     {}（{}）", rmpDir.resolve("bindings.json"), hasBindings ? "已有" : "无");
-        LOGGER.info("默认样式     {}，副方案 {}，降级提示 {}", config.rmpDefaultStyle(),
-                config.rmpDefaultFallback(), config.rmpSilentDowngrade() ? "静默" : "弹窗");
-        if (!created.isEmpty()) {
-            LOGGER.info("本次新生成：");
-            created.forEach(path -> LOGGER.info("  + {}", path));
-        }
-        LOGGER.info("=================================");
-        LOGGER.info("");
+        LOGGER.info("彩虹市：交通 {} 已加载（骨架版，暂无玩法实现）", MOD_ID);
     }
 }
