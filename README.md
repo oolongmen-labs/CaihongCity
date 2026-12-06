@@ -65,7 +65,7 @@
 - 门户**不强制**子模块登录：只提供 `Portal.session()` 与 `/login`，模块自己决定页面是否要求登录
 - 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256，随机盐）；网页登录默认 **30 天**（`session_days` 可改），会话只在内存，重启需重新登录
 - 验证方式二选一：`provider=yggdrasil`（LittleSkin / authlib-injector）或 `provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
-- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)
+- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)
 
 ## 徽标
 

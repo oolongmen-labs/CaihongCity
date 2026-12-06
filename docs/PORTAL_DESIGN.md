@@ -105,6 +105,7 @@
 - Azure 应用类型选“仅个人 Microsoft 账户”，授权端点用 `consumers`。
 - 运行时 scope：`XboxLive.signin offline_access`；不保存 refresh token。
 - 每个服主注册自己的 Azure 应用：回调域名不同，且 secret 不能分发给其他服主。
+- 完整操作步骤（Azure 注册、配置示例、排错）见 [`MICROSOFT_LOGIN_SETUP.md`](MICROSOFT_LOGIN_SETUP.md)。
 
 判断不出验证方式时**不允许静默降级成无验证注册**，而是直接拒绝 `/account create` 并在启动日志里提示配置。
 
