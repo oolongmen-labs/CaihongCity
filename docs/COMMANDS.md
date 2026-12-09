@@ -17,6 +17,7 @@
 | `caihongcity-projector` | `projector` | 已有方块，命令待补 |
 | `caihongcity-map` | `map` | 已有 `/caihongmap`（`/caihongtransit` 为兼容别名） |
 | `caihongcity-transit` | `transit` | 骨架，命令待玩法落地 |
+| `caihongcity-chatroom` | `chat` | 已有 `/caihong chat url`（显示聊天网页地址） |
 
 - 为什么不用一模块一根命令：`/help` 能集中成一组、权限在一处声明、命令方块里前缀统一、i18n 前缀统一。
 

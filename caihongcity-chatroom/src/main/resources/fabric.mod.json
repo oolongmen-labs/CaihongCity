@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "caihongcity_chatroom",
+  "version": "${version}",
+  "name": "彩虹市：聊天室",
+  "description": "网页侧聊天：游戏内玩家聊天会同步到网页并落盘（保留最近 1024 条）；网页发言不回传游戏。装了门户时复用门户账号，没装则用昵称登录。",
+  "authors": ["CaihongCity"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.caihongcity.chatroom.CaihongChatroom"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "fabric-api": "*",
+    "minecraft": "1.20.1"
+  },
+  "recommends": {
+    "caihongcity_portal": "*"
+  }
+}

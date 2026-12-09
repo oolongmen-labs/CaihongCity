@@ -11,8 +11,9 @@
 | 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | 网页门户 | `caihongcity-portal` | 专用服务端的统一网页入口：单端口、子页面注册、账号注册/登录/改密，供地图、聊天室等模块复用，见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
+| 聊天室 | `caihongcity-chatroom` | 网页侧聊天：游戏聊天同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
 
-后续模块（待建）：城市、商业、聊天室。
+后续模块（待建）：城市、商业。
 
 ## 彩虹币
 
@@ -135,6 +136,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
 | 门户模块 | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口 | 安装/运维门户 |
+| 聊天室模块 | `caihongcity-chatroom/README.md` | 聊天室两种模式、单向规则、配置、记录文件、接口与排错 | 部署聊天室、改记录上限或排查收发问题 |
 | OPanel 扩展 | `caihongcity-map-opanel/README.md` | OPanel 扩展安装、依赖与登录态 | 安装/升级 OPanel 扩展 |
 | 交通模块 | `caihongcity-transit/README.md` | 交通骨架边界、配置目录、构建 | 开发交通玩法 |
 | 投影仪模块 | `caihongcity-projector/README.md` | 投影仪用法、配方、资源包图片、白名单 | 安装/使用投影仪 |
@@ -158,6 +160,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+- 2026-12-09：新增 **彩虹市：聊天室**（`caihongcity-chatroom`，id `caihongcity_chatroom`）：游戏内玩家聊天实时同步到网页并落盘（`config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条），网页发言**不回传**游戏、不写服务端日志；装了门户时挂在门户 `/chat/` 并复用门户账号（可选前置），没装则自带 `8891` 端口用昵称登录；两种模式都允许匿名只读。
 - 2026-12-07：清理历史分支 `feat/texture-parity`（与 main 无共同祖先的旧快照，内容已被 main 取代）。
   其中唯一未进 main 的文件 `docs/VERSIONING.md` 已补到 main 并登记进文档索引；分支本身已删除。
 - - 2026-12-06：**修复投影仪挖了不掉 / 加载器口径统一**。
