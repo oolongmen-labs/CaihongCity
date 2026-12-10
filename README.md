@@ -133,6 +133,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 官方线路图功能研判 | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 官方页面功能清单、API 形状与证据 | 还原官方功能、核对接口行为 |
 | 线路图主题可行性 | `docs/TRANSIT_MAP_THEME.md` | 注入式改样式 vs 整页替换的边界与成本 | 决定主题方案、评估 CSS 能改什么 |
 | RMP 导入设计 | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON 契约、渲染、orphan、车站绑定与分期 | 导入/渲染 RMP，或改绑定规则 |
+| 链路状态 | `docs/STATUS.md` | 十条链路（门户/反代/地图/聊天室/交通/投影仪/货币/兼容/存档/构建）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
 | 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
@@ -152,6 +153,8 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 - 一个主题一个文档；跨模块契约放 `docs/`，模块安装/使用放模块 README。
 - 文档内容变更与代码同一次提交；README 的「变更记录」补一句。
 - 新增文档必须同时补本表，写明用途和“什么时候看”。
+- **更新日志（变更记录）固定放在文档末尾**，不插在正文中间；新条目加在最上面。
+- 变更记录只保留**最近 20 条**，多出的整段移到 [`docs/CHANGELOG_ARCHIVE.md`](docs/CHANGELOG_ARCHIVE.md)（按年份分段），由维护者或 AI 定期清理。
 
 ## 许可
 
@@ -161,47 +164,62 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 ## 变更记录
 
+
+- 2026-12-10：新增 **链路状态文档** `docs/STATUS.md`：按「产物 → 传输 → 消费端」拆出门户、地图反代、地图/线路图、聊天室、交通、投影仪、货币、跨仓库兼容、存档、构建共 10 条链路，逐环标 ✅/🟡/🟠/⛔，附 P0/P1/P2 实机清单与实测记录表；README 文档索引已加链接。同时统一文档机制：**更新日志固定放文档末尾**，只保留最近 20 条，多出的归档到 `docs/CHANGELOG_ARCHIVE.md`。
+
 - 2026-12-10：门户新增 **地图反代**：`dynmap`、`squaremap`、以及未装彩虹市地图时的 `MTR` 原版网页统一由门户端口以 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀对外，无需登录；配置见 `config/caihongcity-portal/proxy.json`，WebSocket 降级为轮询，门户首页新增「地图入口」。
+
 - 2026-12-09：新增 **彩虹市：聊天室**（`caihongcity-chatroom`，id `caihongcity_chatroom`）：游戏内玩家聊天实时同步到网页并落盘（`config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条），网页发言**不回传**游戏、不写服务端日志；装了门户时挂在门户 `/chat/` 并复用门户账号（可选前置），没装则自带 `8891` 端口用昵称登录；两种模式都允许匿名只读。
+
 - 2026-12-07：清理历史分支 `feat/texture-parity`（与 main 无共同祖先的旧快照，内容已被 main 取代）。
   其中唯一未进 main 的文件 `docs/VERSIONING.md` 已补到 main 并登记进文档索引；分支本身已删除。
+
 - - 2026-12-06：**修复投影仪挖了不掉 / 加载器口径统一**。
   `caihongcity-projector:projector` 硬度 20 却既不要求工具、也不在任何 `mineable` 标签里，徒手挖等于白挖；
   现在加 `requiresCorrectToolForDrops()` 并登记 `data/minecraft/tags/blocks/mineable/pickaxe.json`（任意镐，不设等级门槛），
   掉落表 `data/caihongcity_projector/loot_tables/blocks/projector.json` 原本正确、未改。
   同时五个模块的 `fabricloader` 下界与 `gradle.properties` 的 `loader_version` 统一为 **0.16.10**（原 0.15.0 / 0.15.11 混杂），与钢云纪元、BottleCapMod 对齐，一个 loader 版本即可装齐三个模组。
+
 - 2026-12-06：`caihongcity-map` 的 MTR 依赖从 `>=4.0.5` 收窄为 `>=4.0.5 <4.1.0`：`WebserverMixin` 打的是 MTR 内部类
   `org.mtr.core.servlet.Webserver#addServlet`（`defaultRequire: 1`），大版本换了内部结构就是启动崩服，不如让加载器前置报「依赖不满足」。
   同时把该 mixin 的 `@Mixin(targets = "...")` 改成 `@Mixin(value = Webserver.class, remap = false)`，消除「public 类应写在 value」的编译告警，行为不变。
+
 - 2026-12-06：建立文档索引：根 README 只做总索引，跨模块/契约/运维文档放 `docs/`，模块安装与使用放各模块 README；新增/移动文档须同步索引与“什么时候看”。
+
 - 2026-12-06：门户加入 **Microsoft 正版登录**（授权码 + PKCE + Web 回调）与可选前置说明；新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
   统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
   拦截 `execute` 冒充；微软验证走 Azure Web 应用授权码 + PKCE + HTTPS 回调，每个服主配置自己的 client id/secret。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
+
 - 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
+
 - 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
+
 - 2026-12-06：线路图页搜索按「为什么看不见」区分：种类被关掉的站**仍能搜到**，打开时自动打开相关种类并标提示；
   被铁路仪表板「在线路图上隐藏」的站不再出现在搜索结果里（两种混合时以能否恢复显示为准）。
+
 - 2026-12-06：图例元素（`legend: true` 或 `legend.json` 的 keys，减去 `disable`）彻底退出绑定候选：
   「线路图车站」下拉与「按站名重建」都不再出现图例节点（实测 116 → 104，13 个里 1 个已被 `disable` 放回）。
+
 - 2026-12-06：线路图页可见性彻底改成**两档**——「全览」（整张线网完整落在可见范围内，只显示最高优先级车站）
   与「局部」（线网超出可见范围，只实时计算/绘制视口内元素），删除所有「全量可见性计算」与旧的 `bands` 比例分档；
   缩放范围改为「最小＝整张图刚好占屏幕高/宽 2/3、最大＝精确 `maxZoom`（默认 6）」，滚轮/按钮/接口统一走同一套上下限；
   每次进入页面自动用「适中」比例（全览比例 × 1.6）；`window.CaihongMap` 补齐视图/缩放/可见性/维度/玩家等接口，
   并提供 `window.M` 别名（固定维护在 `caihongcity-map/CUSTOMIZE.md`）。
+
 - 2026-12-06：交路绑定不再因「RMP 段比 MTR 段长」拒绝：按较短一段对位绑完，剩下的不绑定并在预览里列出站名。
+
 - 2026-12-06：线路图工具扩展在 **OPanel 2.2.13** 上真机装通：修正扩展类加载器看不到模组类的问题（沿类加载器链 + Fabric 模组路径兜底），
   修正扩展页在 `/panel/ext/…` 与 `/api/extension-res/…` 下的接口基址识别；实测侧边栏入口、状态接口 `host: ready`、绑定/时间线接口均正常。
+
 - 2026-12-06：新增 `caihongcity-map-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
+
 - 2026-12-06：绑定历史改成**时间线 + 游标**：撤回只是把光标往回挪（不删记录），可 `重做`（`Ctrl+Shift+Z` / `Ctrl+Y`），
   也能在「绑定时间线」里跳到任意一步；只有在撤回状态下做新操作时才丢弃光标之后的记录。快捷键 `Ctrl+Z` 撤回。
+
 - 2026-12-06：交路绑定支持**自选起点与终点**（默认取交路首末站、绑到终点即止），RMP 段比 MTR 段长时直接报「绑定失败」
   并给出中文原因，MTR 段更长时列出不会被绑定的站名；两个页面（线路图页 8888 / 工具页 3000）的**所有下拉菜单都带搜索框**；
   线路图页的可见性计算收敛为「跨档位边界整体算一次 + 每帧只算视口内车站」，缩放时不再全量重算。
-- 2026-12-06：绑定新增「按交路整条批量绑定」与「撤回（保留 32 条）」：RMP 侧按 `lineCode`+`color` 检测线路并拆成正/反向交路，MTR 侧用 `routes`；两侧各选起点后按下标逐站对位，预览通过后一次写入，可整条撤回。
-- 2026-12-06：线路图工具 M1/M2 完成：独立端口（`config/opanel.json` 的 `webServerPort`）、OPanel 同款密钥与哈希（内置 jBCrypt）、文件编辑/备份/回滚、车站一对一绑定、成品预览与自动刷新；`tool workbench`（8899）由新工具取代。
-- 2026-12-04：交通新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`，控制台 `/caihongtransit` 与离线 `java -jar` 共用同一份代码；工具随模组 jar 分发并在首启释放到 `config/caihongcity-map/tools/`；支持导入 RMP 线路图（归一化 + 样式支持清单 + 校验）。设计见 `docs/RMP_IMPORT_DESIGN.md`。
-- 2026-12-04：交通默认使用内置页面（无自定义页时不再回落 MTR 原版页），新增 `config.json` 开关与启动时的指引/源文件自动生成 + 控制台提示。
-- 2026-12-04：三个子项目补齐模组图标（`assets/*/icon.png`，512×512，参考彩虹市市徽），写入 `fabric.mod.json`；交通新增中英双语发布文案 `caihongcity-map/MODRINTH.md`。
 
-- 2026-12-03：新增交通模块 `caihongcity-map`（接管 MTR 线路图网页）；落地二维线路图基础版页面；新增自定义说明 `caihongcity-map/CUSTOMIZE.md`。
-- 2026-12-03：根 README 补上交通模块条目与本节的简介。
+- 2026-12-06：绑定新增「按交路整条批量绑定」与「撤回（保留 32 条）」：RMP 侧按 `lineCode`+`color` 检测线路并拆成正/反向交路，MTR 侧用 `routes`；两侧各选起点后按下标逐站对位，预览通过后一次写入，可整条撤回。
+
+- 2026-12-06：线路图工具 M1/M2 完成：独立端口（`config/opanel.json` 的 `webServerPort`）、OPanel 同款密钥与哈希（内置 jBCrypt）、文件编辑/备份/回滚、车站一对一绑定、成品预览与自动刷新；`tool workbench`（8899）由新工具取代。
