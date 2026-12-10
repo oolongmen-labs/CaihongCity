@@ -12,6 +12,8 @@ import com.caihongcity.portal.auth.MicrosoftFlowStore;
 import com.caihongcity.portal.auth.PasswordVerificationProvider;
 import com.caihongcity.portal.auth.VerificationException;
 import com.caihongcity.portal.auth.VerificationProvider;
+import com.caihongcity.portal.proxy.ProxyTargets;
+import com.caihongcity.portal.proxy.ReverseProxy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -145,6 +147,11 @@ public final class PortalServer {
                 microsoftCallback(ex);
                 return;
             }
+            final ProxyTargets.Target proxy = ProxyTargets.match(path);
+            if (proxy != null) {
+                ReverseProxy.handle(ex, proxy);
+                return;
+            }
             final Portal.Registration module = Portal.match(path);
             if (module != null) {
                 module.handler().handle(ex, Portal.session(ex));
@@ -189,6 +196,15 @@ public final class PortalServer {
             arr.add(o);
         }
         out.add("modules", arr);
+        final JsonArray maps = new JsonArray();
+        for (ProxyTargets.Target t : ProxyTargets.all()) {
+            final JsonObject o = new JsonObject();
+            o.addProperty("id", t.id());
+            o.addProperty("title", t.title());
+            o.addProperty("path", t.prefix());
+            maps.add(o);
+        }
+        out.add("maps", maps);
         json(ex, 200, out);
     }
 

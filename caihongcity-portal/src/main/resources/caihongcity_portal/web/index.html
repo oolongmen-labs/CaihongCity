@@ -59,6 +59,12 @@
     <div class="row"><strong>子页面</strong><span class="badge" id="moduleCount">0</span></div>
     <div id="modules"><div class="empty">还没有接入的模块。</div></div>
   </section>
+
+  <section class="card" id="mapsCard" hidden>
+    <div class="row"><strong>地图入口</strong><span class="badge" id="mapCount">0</span></div>
+    <div class="hint">dynmap / squaremap / MTR 原版地图由门户统一转发，不需要登录。</div>
+    <div id="maps"></div>
+  </section>
 </main>
 <script>
 (async function () {
@@ -99,6 +105,25 @@
     }
   }
   $('moduleCount').textContent = state.modules.length;
+
+  const maps = state.maps || [];
+  if (maps.length) {
+    const box = $('maps');
+    box.innerHTML = '';
+    for (const m of maps) {
+      const row = document.createElement('div');
+      row.className = 'module';
+      const title = document.createElement('span');
+      title.textContent = m.title;
+      const link = document.createElement('a');
+      link.href = m.path;
+      link.textContent = '打开 →';
+      row.append(title, link);
+      box.append(row);
+    }
+    $('mapsCard').hidden = false;
+    $('mapCount').textContent = maps.length;
+  }
 
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();

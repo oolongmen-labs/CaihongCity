@@ -7,6 +7,7 @@ import com.caihongcity.portal.auth.MicrosoftProvider;
 import com.caihongcity.portal.auth.VerificationProvider;
 import com.caihongcity.portal.auth.YggdrasilProvider;
 import com.caihongcity.portal.command.AccountCommand;
+import com.caihongcity.portal.proxy.ProxyTargets;
 import com.caihongcity.portal.web.PortalServer;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
@@ -40,6 +41,7 @@ public final class CaihongPortal implements ModInitializer {
         final VerificationProvider provider = buildProvider(config);
         Portal.init(config, accounts, pending, sessions, provider);
 
+        ProxyTargets.init();
         final PortalServer web = new PortalServer(config, accounts, pending, sessions, provider);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
