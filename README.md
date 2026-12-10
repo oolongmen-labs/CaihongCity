@@ -2,6 +2,8 @@
 
 彩虹市：独立于钢云纪元的货币与城市玩法，多模块子母项目。
 
+> 本文件为双语：上半为中文，English version below；更新日志只保留中文，放在文件最末尾。
+
 ## 模块
 
 | 模块 | id | 职责 |
@@ -162,8 +164,181 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 - `caihongcity-map-opanel` 子项目：**GPL-3.0**（因链接 GPL-3.0 的 `opanel-api`），
   见 [`caihongcity-map-opanel/LICENSE`](caihongcity-map-opanel/LICENSE)。仅覆盖该目录产出的扩展 jar。
 
-## 变更记录
+---
 
+# CaihongCity (English)
+
+Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi-module parent project with sub-projects.
+
+> Chinese version above, English version here. Changelog is kept in Chinese only, at the end of this file.
+
+## Modules
+
+| Module | id | Responsibility |
+| --- | --- | --- |
+| Currency | `caihongcity-currency` | Rainbow currency item, wallet, denominations and payments (can be referenced standalone from other modpacks) |
+| Map | `caihongcity-map` | Add-on for MTR 4.0.5: replaces MTR's web map page with a customizable page, including RMP import and station binding between the two maps, see [`caihongcity-map/README.md`](caihongcity-map/README.md) |
+| Map · route tool (OPanel extension) | `caihongcity-map-opanel` | Mounts the route tool as a page inside the OPanel dashboard; without OPanel the map mod serves the same tool on its own port |
+| Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
+| Web portal | `caihongcity-portal` | Single web entry for dedicated servers: one port, sub-page registration, account register/login/change-password, reused by map, chatroom and others, see [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
+| Chatroom | `caihongcity-chatroom` | Web-side chat: in-game chat mirrored to the web and persisted (latest 1024 lines), web messages are never sent back into the game, see [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
+
+Planned modules (not created yet): city, commerce.
+
+## Rainbow currency
+
+- Item ID: `caihongcity:chb` (Minecraft's Identifier is lowercase-only, **never** `caihongcity:CHB`); the code constant is still named `CHB`
+- Denominations: **100 / 50 / 20 / 10 / 5 / 1**, a single item defaults to 100; the denomination lives in stack NBT `Denomination`, values outside the ladder are treated as 0
+- Namespace is fixed to `caihongcity`; Steelcloud Era's namespace is never borrowed
+
+## Compatibility with Steelcloud Era
+
+- Both sides share item id `caihongcity:chb`: with `caihongcity-currency` installed, Steelcloud Era skips registering the currency; CaihongCity also checks the registry first and reuses an existing registration
+- Denomination ladder, NBT key (`Denomination`) and Steelcloud's `RainbowCurrency` match value for value; a new denomination must be changed on both sides
+- Wallet entry format matches Steelcloud's `SteelWalletItem` (`Contents: [{currency, id, denom, count}]`), so both wallets can coexist with identical semantics
+- First-join grant: one wallet + 50×100 (= 5000) on first join, idempotent and recorded in the save; when Steelcloud Era is installed the grant is left to Steelcloud, never issued twice
+- Features aligned with Steelcloud Era: wallet opens a 9×3 chest-like grid on right click (drag and drop, written back to NBT immediately), currency and wallet tooltips show denomination and contents, currency textures are tiered by denomination (higher = darker), the creative tab lists all 6 denominations
+- Init order is not guaranteed: if Steelcloud runs first it may not see the item and skip `CurrencySpec` registration. CaihongCity therefore registers again at the end of init and on `SERVER_STARTING` (`compat/SteelCloudCompat`, reflecting into Steelcloud's public API, skipping when present)
+
+## Map
+
+`caihongcity-map` is an add-on for MTR 4.0.5 (Fabric 1.20.1), not a fork:
+
+- Visiting `http://<server>:8888/` is taken over by the custom page; other MTR web assets and APIs are untouched
+- **Works out of the box**: with no files added the landing page is already the built-in CaihongCity page; `default_page` in `config/caihongcity-map/config.json` switches back to MTR's original page
+- On startup it generates a customization guide (`map/README.md`, `map/CUSTOMIZE.md`) and the built-in page sources (`map/examples/index.html`), and prints the address, the current source and the file paths to the console
+- Ships a 2D SVG route map sample: four visibility tiers, transfer styling, light/dark themes, dimension switching, search, station panel (arrivals / lines served) and line panel
+- **No WebGL required**, so machines without a GPU still render it
+- Customization (reskin / full page replacement / bundled default) is documented in [`caihongcity-map/CUSTOMIZE.md`](caihongcity-map/CUSTOMIZE.md)
+- Not implemented yet: player layer and direction planning; MTR 4.0.5 has only 8 line types (no bus, bus is reserved for 4.1)
+
+## Transit (skeleton)
+
+`caihongcity-transit` was split out of the former "CaihongCity: Transit", and **neither side depends on the other**:
+
+- Only a `ModInitializer` entry and its own config directory `config/caihongcity-transit/`; installing it or not does not affect the map
+- Gameplay (train operation, ticketing, transfers, …) will be implemented link by link along the player's operation chain, inside the module first, then wired to data
+- File names no longer collide: the map is `caihongcity-map-<ver>.jar`, transit is `caihongcity-transit-<ver>.jar`
+
+> The old `caihongcity-transit-0.1.0.jar` (before the split) is actually the map: delete it when upgrading and install `caihongcity-map`.
+> On first start the old config directory (including `map/`) is migrated to `config/caihongcity-map/`, keeping bindings, pages and history intact;
+> the `/caihongtransit` command remains as an alias of `/caihongmap`. The new transit module is a standalone skeleton with config in `config/caihongcity-transit/`.
+
+## Web portal
+
+`caihongcity-portal` (id `caihongcity_portal`) is an **optional prerequisite** for modules that need a web page (map, chatroom), and **dedicated servers only**. Without the portal the map still runs its own `8888` page; the portal is never declared in the map's `depends`:
+
+- One web port (default `8890`) and one login state; each module mounts its own sub-path (`/map/`, `/chat/`) instead of opening ports of its own
+- Accounts are registered before login: a player without an account gets a bilingual hint in chat and runs `/account create <password>` to get a one-time verification link;
+  the browser verifies the identity the server actually uses (LittleSkin / authlib-injector / other Yggdrasil), and an account is only created when the UUID matches the in-game character
+- Password change `/account change <old> <new>` also requires browser verification; all web sessions of that account are invalidated immediately
+- `/account` can only be typed by the player in chat; console, command blocks and `execute as` are always rejected
+- The portal does **not** force sub-modules to require login: it only offers `Portal.session()` and `/login`, modules decide for their own pages
+- Accounts live in `config/caihongcity-portal/accounts.json` (PBKDF2-HMAC-SHA256, random salt); web login lasts **30 days** by default (`session_days`), sessions are memory-only, a restart requires logging in again
+- Two verification providers: `provider=yggdrasil` (LittleSkin / authlib-injector) or `provider=microsoft` (Azure Web App + public HTTPS callback + client secret); every server owner configures their own Azure app, steps in [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
+- Map reverse proxy: with `dynmap` / `squaremap` installed, or with `MTR` installed but **without** the CaihongCity map, the portal takes over their pages under `/dynmap/`, `/squaremap/` and `/mtr/`, **no login required**; switches and ports are in `config/caihongcity-portal/proxy.json` (auto-detected from installed mods by default, a manual `backend` wins). HTTP and SSE are forwarded in full, WebSocket degrades to polling (501 with a hint to connect to the backend port directly); dynmap's `%uXXXX` world-name encoding is converted to standard UTF-8 percent-encoding before forwarding
+- Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)
+
+## Logos
+
+| Sub-project | Icon |
+| --- | --- |
+| Map `caihongcity-map` | <img src="caihongcity-map/src/main/resources/assets/caihongcity_map/icon.png" width="72"> |
+| Currency `caihongcity-currency` | <img src="caihongcity-currency/src/main/resources/assets/caihongcity-currency/icon.png" width="72"> |
+| Projector `caihongcity-projector` | <img src="caihongcity-projector/src/main/resources/assets/caihongcity_projector/icon.png" width="72"> |
+
+All three icons belong to one "CaihongCity city emblem" family: a gradient double ring, a rainbow arch and a dark-grey city silhouette, each adding its own motif (suspension bridge and double track for transit, a gold coin with the character 彩 for currency, a rainbow light beam for the projector). 512×512 PNGs, already wired into each module's `icon` field in `fabric.mod.json`.
+
+## Build
+
+```bash
+./gradlew build
+./gradlew :caihongcity-currency:build
+./gradlew :caihongcity-map:build
+./gradlew :caihongcity-map-opanel:build
+./gradlew :caihongcity-transit:build
+./gradlew :caihongcity-portal:build
+```
+
+JDK 17; the wrapper uses the official Gradle 8.10 distribution.
+
+## Route tool (web)
+
+Moved "import a route page / bind stations between the two maps / preview the result" from local commands onto the web, admin-only:
+
+- **With OPanel**: appears as an extension page in the OPanel sidebar (`/panel/ext/caihongcity-tool/`), login handled by OPanel, no extra port.
+  Verified on a real install of **OPanel 2.2.13 + Fabric 1.20.1 (Loader 0.16.14)**: sidebar entry visible, extension page usable,
+  API under `/api/extension/caihongcity-tool/…`. Note OPanel 2.2.13 requires Fabric Loader ≥ 0.16.14.
+- **Without OPanel**: listens on `webServerPort` from `config/opanel.json` (default 3000),
+  with the same access key, hash algorithm and initial key file location as OPanel (`opanel/INITIAL_ACCESS_KEY.txt`),
+  so installing OPanel later can reuse the same key.
+- Startup: starts listening once the server is up; the console prints the address and where the key file is.
+- Key: a random 16-character string generated on first start, written in plain text to `opanel/INITIAL_ACCESS_KEY.txt`, deleted after the first login;
+  if it is lost, delete `accessKey` in `config/opanel.json` and restart to regenerate (same behaviour as OPanel).
+- Features: edit/roll back `index.html`, `theme.css`, `theme.js`, `rmp/render.js`, `priority.json`;
+  one-to-one station binding, cleanup of many-to-one, rebuild by station name; **whole-route batch binding** (pick the route and start/end on both sides, align by index, preview then write;
+  unequal lengths bind the shorter run and list the unbound stations);
+  **undo / redo** the last 32 binding steps (timeline plus cursor, undo never deletes records, `Ctrl+Z` / `Ctrl+Shift+Z`);
+  live preview of the finished page served by the MTR port on the right, auto-refresh within 3 seconds after saving.
+- Design, API contract and milestones: [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md).
+
+## Documentation index
+
+Docs live on two levels; the repository root keeps only this `README.md` as the master index:
+
+- **Cross-module / contracts / operations**: `docs/`
+- **Module install and usage**: each module's own `README.md`; customization docs that ship with the mod go into a fixed file inside the module (e.g. `caihongcity-map/CUSTOMIZE.md`)
+
+Whenever a doc is added, moved or deleted, this table must be updated with **when to read it**.
+
+| Doc | Location | Purpose | When to read |
+| --- | --- | --- | --- |
+| This file | `README.md` | Project overview: modules, features, build, compatibility, changelog | First time in the repo |
+| Versioning rules | `docs/VERSIONING.md` | Shared version format for parent and sub-projects, increments, cross-repo contract | Releasing, bumping versions, judging a breaking change |
+| Command spec | `docs/COMMANDS.md` | `/caihong <module>` naming, existing commands, the `/account` exception | Before adding or changing a command |
+| Currency API | `docs/CURRENCY_API.md` | Denomination ladder, NBT `Denomination`, wallet format, cross-mod currency contract | Changing currency items, denominations, wallet, or integrating other mods |
+| Map module | `caihongcity-map/README.md` | Map features, install, MTR compatibility, optional portal relationship | Installing/using the map, or deciding where a feature belongs |
+| Custom route page | `caihongcity-map/CUSTOMIZE.md` | Page sources, `config.json`, reskin / full replacement / bundled default | Editing the route page or debugging "my change did nothing" |
+| Map release copy | `caihongcity-map/MODRINTH.md` | Modrinth title, summary, categories, environment and licence text | Publishing or updating the Modrinth page |
+| Official map feature study | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 official page feature list, API shapes and evidence | Rebuilding official features, checking API behaviour |
+| Map theme feasibility | `docs/TRANSIT_MAP_THEME.md` | Injected restyling vs full page replacement: boundaries and cost | Choosing a theme approach, judging what CSS can change |
+| RMP import design | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON contract, rendering, orphans, station binding, phases | Importing/rendering RMP, or changing binding rules |
+| Link status | `docs/STATUS.md` | Ten links (portal/proxy/map/chatroom/transit/projector/currency/compat/save/build) stage by stage + live test checklist | **Before a release** to see what is still 🟡; fill in results after testing |
+| Route tool / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | Web tool, OPanel extension, port/key/login, API contract | Changing the tool page, OPanel integration or permissions |
+| Portal design | `docs/PORTAL_DESIGN.md` | Portal architecture, routing, account flow, module API, security boundary | Changing the portal, login, sessions or module integration |
+| Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
+| Portal module | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points | Installing/operating the portal |
+| Chatroom module | `caihongcity-chatroom/README.md` | Two chatroom modes, one-way rule, config, history file, API and troubleshooting | Deploying the chatroom, changing the history cap, debugging send/receive |
+| OPanel extension | `caihongcity-map-opanel/README.md` | Extension install, dependencies and login state | Installing/upgrading the OPanel extension |
+| Transit module | `caihongcity-transit/README.md` | Skeleton boundaries, config directory, build | Developing transit gameplay |
+| Projector module | `caihongcity-projector/README.md` | Projector usage, recipe, resource-pack images, whitelist | Installing/using the projector |
+| Bundled sample | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | File layout of the bundled route page and how to replace it | Editing the bundled default page |
+| Projector third-party licence | `caihongcity-projector/NOTICE.md` | Upstream source, change list, third-party library licences | Before distributing the projector jar |
+
+**Recommended reading order**: `README` → `COMMANDS` → the relevant module README → the matching `docs/` design before changing a contract → `MICROSOFT_LOGIN_SETUP` when deploying the portal.
+
+**Maintenance rules**:
+
+- Only this one `README.md` sits at the root as the index; no ad-hoc "notes.md" files.
+- One topic per doc; cross-module contracts go to `docs/`, module install/usage goes to the module README.
+- Doc changes ship in the same commit as the code; add a line to the README changelog.
+- A new doc must be registered in this table with its purpose and when to read it.
+- **The changelog always sits at the end of the document**, never in the middle; newest entry first.
+- The changelog keeps only the **latest 20 entries**; older ones move to [`docs/CHANGELOG_ARCHIVE.md`](docs/CHANGELOG_ARCHIVE.md) (split by year), cleaned up periodically by the maintainer or an AI.
+
+## Licence
+
+- The rest of the repository: **MIT**, see [`LICENSE`](LICENSE).
+- The `caihongcity-map-opanel` sub-project: **GPL-3.0** (because it links the GPL-3.0 `opanel-api`),
+  see [`caihongcity-map-opanel/LICENSE`](caihongcity-map-opanel/LICENSE). It covers only the extension jar produced from that directory.
+
+## Changelog
+
+The changelog is kept in Chinese only, in the last section of this file.
+
+---
+
+## 变更记录（仅中文）
 
 - 2026-12-10：新增 **链路状态文档** `docs/STATUS.md`：按「产物 → 传输 → 消费端」拆出门户、地图反代、地图/线路图、聊天室、交通、投影仪、货币、跨仓库兼容、存档、构建共 10 条链路，逐环标 ✅/🟡/🟠/⛔，附 P0/P1/P2 实机清单与实测记录表；README 文档索引已加链接。同时统一文档机制：**更新日志固定放文档末尾**，只保留最近 20 条，多出的归档到 `docs/CHANGELOG_ARCHIVE.md`。
 
