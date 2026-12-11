@@ -113,7 +113,8 @@
 
 | 路径 | 说明 | 是否要登录 |
 | --- | --- | --- |
-| `/` | 门户首页：登录表单 / 当前账号 / 模块入口 | 否 |
+| `/` `/lobby` | 大厅：模块入口、地图入口、登录按钮 / 当前账号 | 否 |
+| `/login?next=` | 登录页：账号密码表单，成功后回跳 `next` | 否 |
 | `/verify?token=…` | 注册/改密验证页 | 否（凭一次性 token） |
 | `/api/state` | 当前会话、Provider、模块列表 | 否 |
 | `/api/login` | 账号名 + 密码登录，下发 `cc_portal` cookie | 否 |
@@ -123,35 +124,52 @@
 | `/api/microsoft/start?token=` | 发起微软授权跳转 | 凭 token |
 | `/api/microsoft/callback` | 微软 OAuth 回调，完成验证 | 凭一次性 state |
 | `/map/…` | 地图模块（后续迁入；未装门户时地图仍用 8888） | 由模块决定 |
-| `/chat/…` | 聊天室模块（后续） | 由模块决定 |
+| `/chat/…` | 聊天室模块（`require_login_to_read` 为真时需登录） | 由模块决定 |
 
 地图迁入时，门户还需要把页面里用到的 `/mtr/api/*` 反代到 MTR 自己的 `8888`。
 
 ## 7. 给子模块的 API
 
 ```java
-// 注册一个子页面；handler 里的 session 可能为 null（匿名访问）
-Portal.registerModule("map", "彩虹市地图", "/map/", (exchange, session) -> {
-    if (session == null) {
-        // 模块自己决定要不要登录
-        redirect(exchange, Portal.loginUrl("/map/"));
-        return;
-    }
-    // session.uuid() / session.name()
-});
+// 匿名可访问
+Portal.registerModule("map", "彩虹市地图", "/map/", (exchange, session) -> handle(exchange, session));
+
+// 需要登录：门户自己在分发前拦截，未登录 302 到 /login?next=<原地址>，登录后自动回跳
+// 声明为 true 时，handler 拿到的 session 一定非空
+Portal.registerModule("chat", "聊天室", "/chat/", true, (exchange, session) -> handle(exchange, session));
+
+// 模块内部二次校验（例如只有某个子路径要登录）
+if (!Portal.ensureLogin(exchange)) {
+    return; // 已写好 302 响应
+}
 
 // 当前请求的登录会话
 SessionStore.Session session = Portal.session(exchange);
+
+// 登录页地址（next 必须是站内 / 开头路径，Portal.safeNext 会拦 //host）
+String url = Portal.loginUrl("/chat/");
 ```
 
-门户统一渲染导航与登录状态；模块不需要自己读 cookie、也不需要自己实现登录页。
+统一登录态的三个保证：
+
+1. 门户在分发子模块前检查 `requiresLogin`，未登录直接 302，模块不必重复判断；
+2. `next` 回跳地址由门户拼好并编码，登录页登录后 `location.href = next`；
+3. 所有页面共用一个 Cookie（`cc_portal`，`Path=/`），大厅、登录页、子页面看到的是同一份会话。
+
+## 7.1 大厅与登录页（整页替换）
+
+- 内置页：`lobby.html`（大厅）、`login.html`（登录页），路由 `/`、`/lobby`、`/login`。
+- 首启把内置页复制到 `config/caihongcity-portal/pages/`，服主直接改文件即可，**每次请求重读**，改完刷新生效；文件缺失回落 jar 内置页。
+- 服务端在 `</head>` 前注入 `<script id="cc-portal-data" type="application/json">`，内容与 `/api/state` 对齐（`loggedIn`/`name`/`modules`/`maps`/`provider`），自定义页可直接读取，也可以自己 fetch `/api/state`。
+- 注入时把 `<`、`>`、`&` 转成 `\u003c` 等，避免页面内容截断脚本标签。
 
 ## 8. 安全措施
 
 - Cookie：`HttpOnly`、`SameSite=Lax`、`Path=/`；`public_url` 为 HTTPS 时追加 `Secure`
 - 所有 POST 校验 `Origin` 与 `Host` 一致
-- 登录失败按 `IP + 账号名` 限速：5 次 / 5 分钟
-- 验证 token：24 字节随机、一次性、15 分钟、最多 5 次尝试
+- 登录失败按 `IP + 账号名` 限速：`login_max_attempts` 次 / `login_window_seconds` 秒（默认 5 次 / 5 分钟）
+- 验证 token：24 字节随机、一次性、`pending_minutes` 分钟、最多 `pending_max_attempts` 次尝试
+- 回跳地址 `next` 只接受站内 `/` 开头路径，`//host` 之类协议相对地址一律拒绝
 - 响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: SAMEORIGIN`
 - `CommandGuard` 记录顶层命令文本，`/account` 在 `execute` / `function` 下直接拒绝，避免 `execute as` 冒充
 

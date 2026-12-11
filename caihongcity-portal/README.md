@@ -9,8 +9,66 @@
 - 配置：`config/caihongcity-portal/config.json`
 - 账号：`config/caihongcity-portal/accounts.json`
 - 网页登录有效期：默认 30 天，配置 `session_days` 可改；会话在内存，重启需重新登录
+- 页面：大厅 `/lobby`（`/` 同）/ 登录 `/login`，两页都可**整页替换**，见下
 - 设计：见 [`../docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md)
 - 微软正版登录完整操作说明（Azure 注册、配置、排错）：见 [`../docs/MICROSOFT_LOGIN_SETUP.md`](../docs/MICROSOFT_LOGIN_SETUP.md)
+
+## 页面与登录
+
+| 路径 | 页面 | 是否要登录 |
+| --- | --- | --- |
+| `/` `/lobby` | 大厅：子页面入口、地图入口、登录按钮（已登录则显示账号与退出） | 否 |
+| `/login?next=` | 登录页：账号密码表单，登录成功后回到 `next` | 否 |
+| `/verify?token=` | 注册/改密验证页 | 凭一次性 token |
+| 子模块路径（如 `/chat/`） | 由模块注册时声明是否需要登录 | 视模块 |
+
+- **自动重定向**：注册时声明需要登录的子页面（`Portal.registerModule(..., true, handler)`），未登录打开会被门户统一跳到 `/login?next=<原地址>`，登录成功后自动回到原页面；`next` 只接受站内 `/` 开头路径，防开放重定向。
+- **共用登录态**：所有页面同一个 `cc_portal` Cookie，大厅、登录页、子页面看到的都是同一份会话。
+
+### 整页替换（自定义大厅与登录页）
+
+首次启动会把内置页面复制到：
+
+```text
+config/caihongcity-portal/pages/lobby.html
+config/caihongcity-portal/pages/login.html
+```
+
+直接改这两个文件即可，**刷新浏览器就生效**（每次请求重读，不用重启）。想放到别处就把配置里的 `pages.lobby` / `pages.login` 改成相对 `pages/` 的文件名或绝对路径。文件缺失时回落 jar 内置页，不会白屏。
+
+页面能拿到门户状态，两种方式二选一：
+
+```html
+<!-- 服务端注入在 <head> 里，直接用，不用再请求一次 -->
+<script id="cc-portal-data" type="application/json">{...}</script>
+```
+
+```js
+// 或者自己请求
+const state = await fetch('/api/state').then(r => r.json());
+// state.loggedIn / state.name / state.modules[{id,title,path}] / state.maps[{id,title,path}] / state.provider
+```
+
+提交登录可以直接 POST `/api/login`（`{name, password}`），成功后 `location.href = next || '/lobby'`。
+
+## 配置
+
+`config/caihongcity-portal/config.json`，首次启动生成；老版本升级时缺失的新键会自动补写进文件。改完重启生效（页面文件除外）。
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `port` | `8890` | 门户端口 |
+| `bind` | `0.0.0.0` | 监听地址 |
+| `public_url` | 空 | 对外地址（HTTPS 时 Cookie 加 `Secure`，也是验证链接前缀） |
+| `session_days` | `30` | 网页登录有效天数 |
+| `pending_minutes` | `15` | `/account` 验证链接有效分钟数 |
+| `pending_max_attempts` | `5` | 一条验证链接最多试几次 |
+| `login_max_attempts` | `5` | 同一 IP + 账号名在窗口内最多登录失败几次 |
+| `login_window_seconds` | `300` | 登录失败计数的窗口长度 |
+| `min_password_length` | `8` | 网页账号密码最短长度 |
+| `pages.lobby` | `lobby.html` | 大厅页面文件（相对 `pages/` 或绝对路径） |
+| `pages.login` | `login.html` | 登录页面文件（同上） |
+| `provider` / `yggdrasil` / `microsoft` | — | 身份验证方式，见下 |
 
 ## 命令
 

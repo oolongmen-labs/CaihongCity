@@ -126,13 +126,17 @@ OPanel 的 `ExtensionClassLoader` 以 `OPanelAPI.class.getClassLoader()` 为父�
 
 ```
 启动
-├─ 检测 OPanel（FabricLoader.isModLoaded("opanel") 或能加载 cn.opanel.api.OPanelAPI）
-│   ├─ 有 → 不监听端口；检查 opanel/extensions/ 下是否有本扩展
-│   │        ├─ 有 → 日志：工具已挂载到 OPanel
-│   │        └─ 无 → 日志：请把 caihongcity-map-opanel-<ver>.jar 放入该目录后重启
+├─ 检测 OPanel（FabricLoader.isModLoaded("opanel")）
+│   ├─ 有 → 不监听端口；扫描 opanel/extensions/ 下是否有 caihongcity-map-opanel*.jar
+│   │        ├─ 有 → 日志：工具已挂载到 OPanel（OpanelCompat.logStartupState）
+│   │        └─ 无 → WARN 横幅：缺少兼容扩展 + 后果 + 处理办法
 │   └─ 无 → 读/建 config/opanel.json → 监听 webServerPort
 │            └─ 端口被占 → 明确报错（打印占用端口与修改方法），不崩溃、不影响游戏
 ```
+
+**缺扩展时的提示（`OpanelCompat`）**：除了启动横幅，每次玩家进服都会重新检查一遍
+（管理员装完 jar 不用重启就能看到提示消失），只对有权限的玩家（权限等级 ≥ 2）发一条中英双语提示，
+普通玩家无感。检查只做文件名前缀匹配，不加载扩展 jar 本身。
 
 ## 9. 构建与发布
 

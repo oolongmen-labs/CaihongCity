@@ -13,10 +13,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 给依赖模组用的门面：注册子页面、取当前登录会话。
  *
- * <p><b>不强制登录</b>：门户只提供会话与登录页，子模块自己决定页面是否要求登录。
- * 需要登录时调用 {@link #session(HttpExchange)}，为空就跳 {@link #loginUrl(String)}。</p>
+ * <p>登录页固定为 {@code /login}，大厅为 {@code /lobby}（{@code /} 也指向大厅）。
+ * 子页面需要登录时调用 {@link #ensureLogin(HttpExchange, String)}：未登录就 302 到
+ * {@code /login?next=...}，登录成功后自动回到原地址。所有页面共用同一个会话 Cookie。</p>
  */
 public final class Portal {
+
+    /** 大厅地址。 */
+    public static final String LOBBY_PATH = "/lobby";
+    /** 登录地址。 */
+    public static final String LOGIN_PATH = "/login";
 
     /** 门户里展示的一个子模块。 */
     public record Module(String id, String title, String path) {
@@ -28,7 +34,8 @@ public final class Portal {
         void handle(HttpExchange exchange, SessionStore.Session session) throws IOException;
     }
 
-    public record Registration(String id, String title, String path, Handler handler) {
+    /** {@code requiresLogin} 为真时，未登录访问会被统一重定向到登录页，登录后回跳。 */
+    public record Registration(String id, String title, String path, boolean requiresLogin, Handler handler) {
     }
 
     private static final List<Registration> MODULES = new CopyOnWriteArrayList<>();
@@ -53,10 +60,20 @@ public final class Portal {
         Portal.provider = provider;
     }
 
-    /** 注册一个子页面。{@code path} 建议以 / 开头、结尾也带 /，例如 {@code /map/}。 */
+    /** 注册一个子页面，匿名可访问。{@code path} 建议以 / 开头、结尾也带 /，例如 {@code /map/}。 */
     public static void registerModule(String id, String title, String path, Handler handler) {
-        MODULES.add(new Registration(id, title, path, handler));
-        CaihongPortal.LOGGER.info("门户已注册子模块 {} → {}", id, path);
+        registerModule(id, title, path, false, handler);
+    }
+
+    /**
+     * 注册一个子页面。
+     *
+     * @param requiresLogin 为真时，未登录请求会被门户统一重定向到 {@code /login?next=<原地址>}，
+     *                      登录成功后自动回跳；处理器拿到的 session 一定非空
+     */
+    public static void registerModule(String id, String title, String path, boolean requiresLogin, Handler handler) {
+        MODULES.add(new Registration(id, title, path, requiresLogin, handler));
+        CaihongPortal.LOGGER.info("门户已注册子模块 {} → {}{}", id, path, requiresLogin ? "（需登录）" : "");
     }
 
     public static List<Module> modules() {
@@ -68,12 +85,34 @@ public final class Portal {
         return sessions == null ? null : sessions.get(cookie(exchange));
     }
 
-    /** 登录页地址，可带 next 回跳。 */
+    /** 登录页地址，带 next 回跳。next 只接受站内绝对路径。 */
     public static String loginUrl(String next) {
-        if (next == null || next.isBlank()) {
-            return "/";
+        if (!safeNext(next)) {
+            return LOGIN_PATH;
         }
-        return "/?next=" + java.net.URLEncoder.encode(next, java.nio.charset.StandardCharsets.UTF_8);
+        return LOGIN_PATH + "?next=" + java.net.URLEncoder.encode(next, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** 站内相对路径校验：必须是 {@code /} 开头，且不是 {@code //host} 这种协议相对地址。 */
+    public static boolean safeNext(String next) {
+        return next != null && next.startsWith("/") && !next.startsWith("//") && !next.contains("\r") && !next.contains("\n");
+    }
+
+    /**
+     * 需要登录的页面在入口调用一次：已登录返回 {@code true}；未登录时已写好 302 到登录页并回跳原地址，
+     * 返回 {@code false}，调用方直接返回即可。
+     */
+    public static boolean ensureLogin(HttpExchange exchange) throws IOException {
+        if (session(exchange) != null) {
+            return true;
+        }
+        final String rawPath = exchange.getRequestURI().getRawPath();
+        final String rawQuery = exchange.getRequestURI().getRawQuery();
+        final String next = rawQuery == null || rawQuery.isEmpty() ? rawPath : rawPath + "?" + rawQuery;
+        exchange.getResponseHeaders().set("Location", loginUrl(next));
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(302, -1);
+        return false;
     }
 
     public static String cookie(HttpExchange exchange) {

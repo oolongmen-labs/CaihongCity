@@ -37,7 +37,7 @@ final class StandaloneServer {
                 t.setDaemon(true);
                 return t;
             });
-            server = HttpServer.create(new InetSocketAddress(config.port()), 0);
+            server = HttpServer.create(new InetSocketAddress(config.bind(), config.port()), 0);
             server.setExecutor(executor);
             server.createContext("/", exchange -> webRef[0].handle(exchange));
             server.start();

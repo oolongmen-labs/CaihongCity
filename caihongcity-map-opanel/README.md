@@ -14,6 +14,12 @@
 
 扩展的页面与接口都在 OPanel 的登录态之下：未登录访问 `/api/extension/caihongcity-tool/state` 返回 401。
 
+## 忘记安装时的提示
+
+地图模组会自己检查：装了 OPanel 但 `opanel/extensions/` 下没有 `caihongcity-map-opanel-*.jar` 时，
+启动日志打 WARN 横幅，有权限的玩家（权限等级 ≥ 2）进服时收到一次中英双语提示。
+每次进服重新检查，装完 jar 直接重载扩展即可，不必重启服务器。
+
 ## 构建
 
 ```bash

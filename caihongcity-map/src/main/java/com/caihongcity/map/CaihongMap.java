@@ -28,6 +28,7 @@ public final class CaihongMap implements ModInitializer {
                 MapCommand.register(dispatcher));
 
         // 线路图工具：装了 OPanel 就让位给扩展，否则自己监听 config/opanel.json 的端口
+        OpanelCompat.registerJoinNotice();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> ToolBootstrap.start());
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> ToolBootstrap.stop());
 

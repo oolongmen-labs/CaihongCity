@@ -155,6 +155,7 @@ public final class ChatWeb {
         out.addProperty("cooldownMs", config.cooldownMs());
         out.addProperty("latest", service.latestSeq());
         out.addProperty("capacity", config.historySize());
+        out.addProperty("nicknameMaxLength", config.nicknameMaxLength());
         json(exchange, 200, out);
     }
 
@@ -221,8 +222,8 @@ public final class ChatWeb {
         final JsonObject body = body(exchange);
         final String raw = body.has("name") ? body.get("name").getAsString() : "";
         final String name = ChatService.clean(raw);
-        if (name.isEmpty() || name.length() > 16) {
-            json(exchange, 400, error("昵称需为 1–16 个字符"));
+        if (name.isEmpty() || name.length() > config.nicknameMaxLength()) {
+            json(exchange, 400, error("昵称需为 1–" + config.nicknameMaxLength() + " 个字符"));
             return;
         }
         final String token = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -246,12 +247,12 @@ public final class ChatWeb {
         exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
         exchange.sendResponseHeaders(200, 0);
 
-        final LinkedBlockingQueue<ChatStore.Entry> queue = new LinkedBlockingQueue<>(128);
+        final LinkedBlockingQueue<ChatStore.Entry> queue = new LinkedBlockingQueue<>(config.streamQueueSize());
         final Consumer<ChatStore.Entry> listener = entry -> queue.offer(entry);
         service.addListener(listener);
 
         try (OutputStream out = exchange.getResponseBody()) {
-            out.write("retry: 3000\n\n".getBytes(StandardCharsets.UTF_8));
+            out.write(("retry: " + config.sseRetryMs() + "\n\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
 
             // 补上连接建立到订阅之间可能漏掉的消息
@@ -261,7 +262,7 @@ public final class ChatWeb {
             out.flush();
 
             while (!Thread.currentThread().isInterrupted()) {
-                final ChatStore.Entry entry = queue.poll(15, TimeUnit.SECONDS);
+                final ChatStore.Entry entry = queue.poll(config.streamPingSeconds(), TimeUnit.SECONDS);
                 if (entry == null) {
                     out.write(": ping\n\n".getBytes(StandardCharsets.UTF_8));
                 } else {

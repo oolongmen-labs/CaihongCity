@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>彩虹市 · 网页门户</title>
+<title>彩虹市 · 登录</title>
 <style>
   :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#6ea8fe;--bad:#ff7b72}
   *{box-sizing:border-box}
   body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2436,var(--bg));color:var(--text);
        font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
-  main{max-width:760px;margin:0 auto;padding:56px 20px 80px}
-  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
-  .sub{color:var(--muted);margin-bottom:28px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
+  main{max-width:460px;margin:0 auto;padding:72px 20px 80px}
+  h1{font-size:24px;margin:0 0 6px}
+  .sub{color:var(--muted);margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
   label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
   input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:#0e1117;color:var(--text);font-size:15px}
   input:focus{outline:none;border-color:var(--accent)}
@@ -23,21 +23,22 @@
   .msg.bad{color:var(--bad)}
   .hint{color:var(--muted);font-size:13px;margin-top:14px}
   code{background:#0e1117;border:1px solid var(--line);padding:1px 6px;border-radius:6px;color:#bcd3ff}
+  a{color:var(--accent)}
   .row{display:flex;align-items:center;justify-content:space-between;gap:14px}
   .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:3px 9px;border-radius:999px}
-  a{color:var(--accent)}
-  .module{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
-  .module:first-of-type{border-top:0}
-  .empty{color:var(--muted);font-size:14px;padding:6px 0}
-  .logout{margin-top:16px;background:transparent;border:1px solid var(--line);color:var(--text);width:auto;padding:7px 14px}
 </style>
 </head>
 <body>
 <main>
-  <h1>彩虹市 · 网页门户</h1>
-  <div class="sub">CaihongCity Web Portal · 一个端口，集中登录</div>
+  <h1>登录</h1>
+  <div class="sub">彩虹市网页门户 · 一个账号，所有页面通用</div>
 
-  <section id="loggedOut" class="card" hidden>
+  <section class="card" id="loggedIn" hidden>
+    <div class="row"><strong>已登录：<span id="who"></span></strong><span class="badge">会话有效</span></div>
+    <div class="hint"><a id="backLink" href="/lobby">返回大厅</a></div>
+  </section>
+
+  <section class="card" id="loginCard" hidden>
     <div class="row"><strong>登录网页账户</strong><span class="badge" id="providerBadge">身份验证</span></div>
     <form id="loginForm">
       <label for="name">账号名（游戏角色名）</label>
@@ -48,81 +49,40 @@
       <div class="msg" id="loginMsg"></div>
     </form>
     <div class="hint">还没有账号？进入游戏，在聊天栏输入 <code>/account create 密码</code>，再到浏览器完成验证。</div>
-  </section>
-
-  <section id="loggedIn" class="card" hidden>
-    <div class="row"><strong>已登录：<span id="who"></span></strong><button class="logout" id="logoutBtn">退出</button></div>
-    <div class="hint">这里是统一入口；各子页面是否要求登录由对应模块自己决定。</div>
-  </section>
-
-  <section class="card">
-    <div class="row"><strong>子页面</strong><span class="badge" id="moduleCount">0</span></div>
-    <div id="modules"><div class="empty">还没有接入的模块。</div></div>
-  </section>
-
-  <section class="card" id="mapsCard" hidden>
-    <div class="row"><strong>地图入口</strong><span class="badge" id="mapCount">0</span></div>
-    <div class="hint">dynmap / squaremap / MTR 原版地图由门户统一转发，不需要登录。</div>
-    <div id="maps"></div>
+    <div class="hint"><a href="/lobby">返回大厅</a></div>
   </section>
 </main>
 <script>
 (async function () {
   const $ = (id) => document.getElementById(id);
-  const state = await fetch('/api/state', {cache:'no-store'}).then(r => r.json()).catch(() => null);
+  const next = new URLSearchParams(location.search).get('next');
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+
+  const el = document.getElementById('cc-portal-data');
+  let state = null;
+  try { state = el ? JSON.parse(el.textContent) : null; } catch (e) { state = null; }
+  if (!state) state = await fetch('/api/state', {cache:'no-store'}).then(r => r.json()).catch(() => null);
   if (!state || !state.ok) {
+    $('loginCard').hidden = false;
     $('loginMsg').textContent = '门户状态读取失败';
     $('loginMsg').className = 'msg bad';
-    $('loggedOut').hidden = false;
     return;
   }
+
+  if (state.loggedIn) {
+    $('loggedIn').hidden = false;
+    $('who').textContent = state.name;
+    if (target) location.replace(target);
+    return;
+  }
+
+  $('loginCard').hidden = false;
   $('providerBadge').textContent = state.provider.available
     ? '验证方式：' + state.provider.title
     : '验证方式未配置';
   if (!state.registrationEnabled) {
     $('loginMsg').textContent = '服务器尚未配置身份验证，暂时无法注册（已有账号仍可登录）';
     $('loginMsg').className = 'msg bad';
-  }
-  if (state.loggedIn) {
-    $('loggedIn').hidden = false;
-    $('who').textContent = state.name;
-  } else {
-    $('loggedOut').hidden = false;
-  }
-  const list = $('modules');
-  if (state.modules.length) {
-    list.innerHTML = '';
-    for (const m of state.modules) {
-      const row = document.createElement('div');
-      row.className = 'module';
-      const title = document.createElement('span');
-      title.textContent = m.title;
-      const link = document.createElement('a');
-      link.href = m.path;
-      link.textContent = '打开 →';
-      row.append(title, link);
-      list.append(row);
-    }
-  }
-  $('moduleCount').textContent = state.modules.length;
-
-  const maps = state.maps || [];
-  if (maps.length) {
-    const box = $('maps');
-    box.innerHTML = '';
-    for (const m of maps) {
-      const row = document.createElement('div');
-      row.className = 'module';
-      const title = document.createElement('span');
-      title.textContent = m.title;
-      const link = document.createElement('a');
-      link.href = m.path;
-      link.textContent = '打开 →';
-      row.append(title, link);
-      box.append(row);
-    }
-    $('mapsCard').hidden = false;
-    $('mapCount').textContent = maps.length;
   }
 
   $('loginForm').addEventListener('submit', async (e) => {
@@ -140,18 +100,12 @@
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || '登录失败');
-      const next = new URLSearchParams(location.search).get('next');
-      location.href = next && next.startsWith('/') ? next : location.pathname;
+      location.href = target || '/lobby';
     } catch (err) {
       msg.className = 'msg bad';
       msg.textContent = err.message;
       btn.disabled = false;
     }
-  });
-
-  $('logoutBtn').addEventListener('click', async () => {
-    await fetch('/api/logout', {method:'POST'});
-    location.reload();
   });
 })();
 </script>

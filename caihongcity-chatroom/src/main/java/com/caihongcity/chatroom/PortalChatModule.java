@@ -29,7 +29,9 @@ final class PortalChatModule {
             }
             return new Viewer(session.name(), session.uuid(), true, null);
         });
-        Portal.registerModule("chat", "聊天室", PATH, (exchange, session) -> web.handle(exchange));
+        // require_login_to_read=true 时，门户会在打开 /chat/ 前统一跳登录页，登录后自动回到 /chat/
+        Portal.registerModule("chat", "聊天室", PATH, config.requireLoginToRead(),
+                (exchange, session) -> web.handle(exchange));
     }
 
     static String pageUrl() {

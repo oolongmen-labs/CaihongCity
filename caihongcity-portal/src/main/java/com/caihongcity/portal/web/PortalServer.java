@@ -51,8 +51,6 @@ public final class PortalServer {
     private final MicrosoftFlowStore microsoftFlows = new MicrosoftFlowStore();
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
-    private final byte[] indexPage;
-    private final byte[] verifyPage;
     private HttpServer server;
     private ExecutorService pool;
     private volatile boolean running;
@@ -64,8 +62,6 @@ public final class PortalServer {
         this.pending = pending;
         this.sessions = sessions;
         this.provider = provider;
-        this.indexPage = loadPage("index.html");
-        this.verifyPage = loadPage("verify.html");
     }
 
     public synchronized void start() {
@@ -111,12 +107,17 @@ public final class PortalServer {
     private void route(HttpExchange ex) throws IOException {
         try {
             final String path = ex.getRequestURI().getPath();
-            if (path.equals("/") || path.equals("/index.html")) {
-                page(ex, indexPage);
+            if (path.equals("/") || path.equals("/index.html") || path.equals(Portal.LOBBY_PATH)
+                    || path.equals("/lobby.html")) {
+                lobby(ex);
+                return;
+            }
+            if (path.equals(Portal.LOGIN_PATH) || path.equals("/login.html")) {
+                loginPage(ex);
                 return;
             }
             if (path.equals("/verify") || path.equals("/verify.html")) {
-                page(ex, verifyPage);
+                page(ex, renderPage(null, "verify.html", Portal.session(ex)));
                 return;
             }
             if (path.equals("/api/state")) {
@@ -154,6 +155,12 @@ public final class PortalServer {
             }
             final Portal.Registration module = Portal.match(path);
             if (module != null) {
+                if (module.requiresLogin() && Portal.session(ex) == null) {
+                    final String rawQuery = ex.getRequestURI().getRawQuery();
+                    final String next = rawQuery == null || rawQuery.isEmpty() ? path : path + "?" + rawQuery;
+                    redirect(ex, Portal.loginUrl(next));
+                    return;
+                }
                 module.handler().handle(ex, Portal.session(ex));
                 return;
             }
@@ -223,7 +230,7 @@ public final class PortalServer {
         final String ip = ex.getRemoteAddress().getAddress().getHostAddress();
         final String key = ip + "|" + name.toLowerCase(java.util.Locale.ROOT);
         if (tooManyFails(key)) {
-            json(ex, 429, error("尝试次数太多，请 5 分钟后再试"));
+            json(ex, 429, error("尝试次数太多，请 " + retryHint() + "后再试"));
             return;
         }
         final var account = accounts.authenticate(name, password);
@@ -412,6 +419,84 @@ public final class PortalServer {
                 : "密码已修改，请重新登录");
     }
 
+    // ---------------- 大厅与登录页 ----------------
+
+    private void lobby(HttpExchange ex) throws IOException {
+        page(ex, renderPage(config.lobbyPageFile(), "lobby.html", Portal.session(ex)));
+    }
+
+    private void loginPage(HttpExchange ex) throws IOException {
+        page(ex, renderPage(config.loginPageFile(), "login.html", Portal.session(ex)));
+    }
+
+    /**
+     * 取页面：{@code config/caihongcity-portal/pages/} 下能读到就用它（每次请求重读，改完刷新即生效），
+     * 否则用 jar 内置的默认页。返回前把门户状态塞进 {@code <head>}，页面不必再请求一次。
+     */
+    private byte[] renderPage(java.nio.file.Path custom, String bundled, SessionStore.Session session) {
+        String html = null;
+        if (custom != null && java.nio.file.Files.isRegularFile(custom)) {
+            try {
+                html = java.nio.file.Files.readString(custom, StandardCharsets.UTF_8);
+            } catch (Exception e) {
+                CaihongPortal.LOGGER.warn("读取自定义页面 {} 失败，改用内置页面：{}", custom, e.toString());
+            }
+        }
+        if (html == null) {
+            html = readBundled(bundled);
+        }
+        final String data = "<script id=\"cc-portal-data\" type=\"application/json\">"
+                + escapeForScript(dataJson(session)) + "</script>";
+        final int head = html.lastIndexOf("</head>");
+        if (head >= 0) {
+            html = html.substring(0, head) + data + "\n" + html.substring(head);
+        } else {
+            html = data + "\n" + html;
+        }
+        return html.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** 页面可直接用的门户状态；字段与 /api/state 对齐，另加 next 与两个地址。 */
+    private String dataJson(SessionStore.Session me) {
+        final JsonObject out = new JsonObject();
+        out.addProperty("ok", true);
+        out.addProperty("loggedIn", me != null);
+        out.addProperty("name", me != null ? me.name() : "");
+        out.addProperty("lobbyUrl", Portal.LOBBY_PATH);
+        out.addProperty("loginUrl", Portal.LOGIN_PATH);
+        out.addProperty("verifyUrl", "/verify");
+        final JsonObject p = new JsonObject();
+        p.addProperty("id", provider.id());
+        p.addProperty("title", provider.title());
+        p.addProperty("available", provider.available());
+        p.addProperty("browserFlow", provider.browserFlow());
+        out.add("provider", p);
+        out.addProperty("registrationEnabled", provider.available());
+        final JsonArray modules = new JsonArray();
+        for (Portal.Module m : Portal.modules()) {
+            final JsonObject o = new JsonObject();
+            o.addProperty("id", m.id());
+            o.addProperty("title", m.title());
+            o.addProperty("path", m.path());
+            modules.add(o);
+        }
+        out.add("modules", modules);
+        final JsonArray maps = new JsonArray();
+        for (ProxyTargets.Target t : ProxyTargets.all()) {
+            final JsonObject o = new JsonObject();
+            o.addProperty("id", t.id());
+            o.addProperty("title", t.title());
+            o.addProperty("path", t.prefix());
+            maps.add(o);
+        }
+        out.add("maps", maps);
+        return gson.toJson(out);
+    }
+
+    private static String escapeForScript(String json) {
+        return json.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026");
+    }
+
     // ---------------- helpers ----------------
 
     private void redirect(HttpExchange ex, String location) throws IOException {
@@ -429,17 +514,22 @@ public final class PortalServer {
         if (f == null) {
             return false;
         }
-        if (System.currentTimeMillis() - f.windowStart() > 300_000L) {
+        if (System.currentTimeMillis() - f.windowStart() > config.loginWindowSeconds() * 1_000L) {
             loginFails.remove(key);
             return false;
         }
-        return f.count() >= 5;
+        return f.count() >= config.loginMaxAttempts();
+    }
+
+    private String retryHint() {
+        final int seconds = config.loginWindowSeconds();
+        return seconds % 60 == 0 ? (seconds / 60) + " 分钟" : seconds + " 秒";
     }
 
     private void recordFail(String key) {
         loginFails.compute(key, (k, old) -> {
             final long now = System.currentTimeMillis();
-            if (old == null || now - old.windowStart() > 300_000L) {
+            if (old == null || now - old.windowStart() > config.loginWindowSeconds() * 1_000L) {
                 return new Fail(1, now);
             }
             return new Fail(old.count() + 1, old.windowStart());
@@ -541,11 +631,14 @@ public final class PortalServer {
         return o;
     }
 
-    private static byte[] loadPage(String name) {
+    /** jar 内置的默认页面。 */
+    private static String readBundled(String name) {
         try (InputStream in = PortalServer.class.getResourceAsStream("/caihongcity_portal/web/" + name)) {
-            return in == null ? ("<h1>页面缺失：" + name + "</h1>").getBytes(StandardCharsets.UTF_8) : in.readAllBytes();
+            return in == null
+                    ? "<!doctype html><meta charset=\"utf-8\"><h1>页面缺失：" + name + "</h1>"
+                    : new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            return ("<h1>页面读取失败：" + name + "</h1>").getBytes(StandardCharsets.UTF_8);
+            return "<!doctype html><meta charset=\"utf-8\"><h1>页面读取失败：" + name + "</h1>";
         }
     }
 }

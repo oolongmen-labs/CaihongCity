@@ -44,7 +44,15 @@
 | `max_length` | `256` | 单条消息最大字符数，超出截断 |
 | `cooldown_ms` | `1000` | 同一账号两次发言的最小间隔 |
 | `standalone_port` | `8891` | 没装门户时的监听端口 |
+| `standalone_bind` | `0.0.0.0` | 独立模式监听地址，只给本机用可改 `127.0.0.1` |
 | `nickname_session_days` | `30` | 独立模式昵称登录的有效天数 |
+| `nickname_max_length` | `16` | 独立模式昵称长度上限 |
+| `stream_ping_seconds` | `15` | SSE 空闲心跳间隔，防代理掐断长连接 |
+| `stream_queue_size` | `128` | 每条 SSE 连接的待发队列长度，溢出丢弃最新 |
+| `sse_retry_ms` | `3000` | 浏览器断线后的重连间隔 |
+| `require_login_to_read` | `false` | 门户模式下打开 `/chat/` 是否必须登录；开启后未登录会先跳登录页，登录完自动回到聊天页 |
+
+老版本升级时，配置里缺的新键会自动补写进文件，不用手动加。
 
 ## 记录文件
 

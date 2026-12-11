@@ -25,14 +25,28 @@ public final class ChatroomConfig {
     private final int maxLength;
     private final int cooldownMs;
     private final int port;
+    private final String bind;
     private final int nicknameSessionDays;
+    private final int nicknameMaxLength;
+    private final int streamPingSeconds;
+    private final int streamQueueSize;
+    private final int sseRetryMs;
+    private final boolean requireLoginToRead;
 
-    private ChatroomConfig(int historySize, int maxLength, int cooldownMs, int port, int nicknameSessionDays) {
+    private ChatroomConfig(int historySize, int maxLength, int cooldownMs, int port, String bind,
+                           int nicknameSessionDays, int nicknameMaxLength, int streamPingSeconds,
+                           int streamQueueSize, int sseRetryMs, boolean requireLoginToRead) {
         this.historySize = historySize;
         this.maxLength = maxLength;
         this.cooldownMs = cooldownMs;
         this.port = port;
+        this.bind = bind;
         this.nicknameSessionDays = nicknameSessionDays;
+        this.nicknameMaxLength = nicknameMaxLength;
+        this.streamPingSeconds = streamPingSeconds;
+        this.streamQueueSize = streamQueueSize;
+        this.sseRetryMs = sseRetryMs;
+        this.requireLoginToRead = requireLoginToRead;
     }
 
     public static ChatroomConfig get() {
@@ -49,7 +63,13 @@ public final class ChatroomConfig {
         int maxLength = 256;
         int cooldown = 1000;
         int port = 8891;
+        String bind = "0.0.0.0";
         int nickDays = 30;
+        int nickMaxLength = 16;
+        int pingSeconds = 15;
+        int queueSize = 128;
+        int retryMs = 3000;
+        boolean requireLoginToRead = false;
         try {
             if (Files.exists(path)) {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -58,6 +78,36 @@ public final class ChatroomConfig {
                 cooldown = clamp(o, "cooldown_ms", cooldown, 0, 60_000);
                 port = clamp(o, "standalone_port", port, 1024, 65_535);
                 nickDays = clamp(o, "nickname_session_days", nickDays, 1, 365);
+                bind = str(o, "standalone_bind", bind);
+                nickMaxLength = clamp(o, "nickname_max_length", nickMaxLength, 1, 32);
+                pingSeconds = clamp(o, "stream_ping_seconds", pingSeconds, 5, 120);
+                queueSize = clamp(o, "stream_queue_size", queueSize, 8, 4096);
+                retryMs = clamp(o, "sse_retry_ms", retryMs, 500, 60_000);
+                requireLoginToRead = bool(o, "require_login_to_read", requireLoginToRead);
+
+                // 老配置里没有的新键补写进去，升级后能在文件里看到并直接改
+                final JsonObject defaults = new JsonObject();
+                defaults.addProperty("history_size", history);
+                defaults.addProperty("max_length", maxLength);
+                defaults.addProperty("cooldown_ms", cooldown);
+                defaults.addProperty("standalone_port", port);
+                defaults.addProperty("nickname_session_days", nickDays);
+                defaults.addProperty("standalone_bind", bind);
+                defaults.addProperty("nickname_max_length", nickMaxLength);
+                defaults.addProperty("stream_ping_seconds", pingSeconds);
+                defaults.addProperty("stream_queue_size", queueSize);
+                defaults.addProperty("sse_retry_ms", retryMs);
+                defaults.addProperty("require_login_to_read", requireLoginToRead);
+                boolean changed = false;
+                for (String key : defaults.keySet()) {
+                    if (!o.has(key)) {
+                        o.add(key, defaults.get(key));
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
+                }
             } else {
                 final JsonObject o = new JsonObject();
                 o.addProperty("history_size", history);
@@ -65,15 +115,45 @@ public final class ChatroomConfig {
                 o.addProperty("cooldown_ms", cooldown);
                 o.addProperty("standalone_port", port);
                 o.addProperty("nickname_session_days", nickDays);
+                o.addProperty("standalone_bind", bind);
+                o.addProperty("nickname_max_length", nickMaxLength);
+                o.addProperty("stream_ping_seconds", pingSeconds);
+                o.addProperty("stream_queue_size", queueSize);
+                o.addProperty("sse_retry_ms", retryMs);
+                o.addProperty("require_login_to_read", requireLoginToRead);
                 Files.createDirectories(path.getParent());
                 Files.writeString(path, GSON.toJson(o), StandardCharsets.UTF_8);
             }
         } catch (Exception e) {
             CaihongChatroom.LOGGER.warn("读取 {} 失败，使用默认配置：{}", RELATIVE, e.toString());
         }
-        final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown, port, nickDays);
+        final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown, port, bind, nickDays,
+                nickMaxLength, pingSeconds, queueSize, retryMs, requireLoginToRead);
         instance = config;
         return config;
+    }
+
+    private static String str(JsonObject o, String key, String def) {
+        if (!o.has(key) || o.get(key).isJsonNull()) {
+            return def;
+        }
+        try {
+            final String v = o.get(key).getAsString().trim();
+            return v.isEmpty() ? def : v;
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private static boolean bool(JsonObject o, String key, boolean def) {
+        if (!o.has(key) || o.get(key).isJsonNull()) {
+            return def;
+        }
+        try {
+            return o.get(key).getAsBoolean();
+        } catch (Exception e) {
+            return def;
+        }
     }
 
     private static int clamp(JsonObject o, String key, int def, int min, int max) {
@@ -100,5 +180,11 @@ public final class ChatroomConfig {
     public int maxLength() { return maxLength; }
     public int cooldownMs() { return cooldownMs; }
     public int port() { return port; }
+    public String bind() { return bind; }
     public int nicknameSessionDays() { return nicknameSessionDays; }
+    public int nicknameMaxLength() { return nicknameMaxLength; }
+    public int streamPingSeconds() { return streamPingSeconds; }
+    public int streamQueueSize() { return streamQueueSize; }
+    public int sseRetryMs() { return sseRetryMs; }
+    public boolean requireLoginToRead() { return requireLoginToRead; }
 }

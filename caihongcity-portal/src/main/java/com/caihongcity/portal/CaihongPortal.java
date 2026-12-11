@@ -36,7 +36,7 @@ public final class CaihongPortal implements ModInitializer {
         }
         final PortalConfig config = PortalConfig.get();
         final AccountStore accounts = new AccountStore();
-        final PendingStore pending = new PendingStore(config.pendingMinutes());
+        final PendingStore pending = new PendingStore(config.pendingMinutes(), config.pendingMaxAttempts());
         final SessionStore sessions = new SessionStore(config.sessionDays());
         final VerificationProvider provider = buildProvider(config);
         Portal.init(config, accounts, pending, sessions, provider);

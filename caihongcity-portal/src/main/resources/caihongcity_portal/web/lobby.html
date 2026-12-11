@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>彩虹市 · 大厅</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#6ea8fe;--bad:#ff7b72}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2436,var(--bg));color:var(--text);
+       font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
+  main{max-width:760px;margin:0 auto;padding:56px 20px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--muted);margin-bottom:28px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:3px 9px;border-radius:999px}
+  a{color:var(--accent)}
+  .btn{display:inline-block;padding:10px 18px;border-radius:9px;background:var(--accent);color:#08111f;
+       font-weight:600;text-decoration:none}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500;padding:7px 14px}
+  .hint{color:var(--muted);font-size:13px;margin-top:12px}
+  .module{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+  .module:first-of-type{border-top:0}
+  .empty{color:var(--muted);font-size:14px;padding:6px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>彩虹市 · 大厅</h1>
+  <div class="sub">CaihongCity Lobby · 从这里进入各子页面</div>
+
+  <section class="card" id="userCard">
+    <div class="row"><strong id="greeting">你好，访客</strong><span class="badge" id="userState">未登录</span></div>
+    <div class="row" style="margin-top:16px">
+      <a class="btn" id="loginBtn" href="/login">前往登录</a>
+      <button class="btn ghost" id="logoutBtn" hidden>退出登录</button>
+    </div>
+    <div class="hint">需要登录的页面会在打开时自动跳到登录页，登录成功后回到原页面。</div>
+  </section>
+
+  <section class="card">
+    <div class="row"><strong>子页面</strong><span class="badge" id="moduleCount">0</span></div>
+    <div id="modules"><div class="empty">还没有接入的模块。</div></div>
+  </section>
+
+  <section class="card" id="mapsCard" hidden>
+    <div class="row"><strong>地图入口</strong><span class="badge" id="mapCount">0</span></div>
+    <div class="hint">dynmap / squaremap / MTR 原版地图由门户统一转发，不需要登录。</div>
+    <div id="maps"></div>
+  </section>
+</main>
+<script>
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const el = document.getElementById('cc-portal-data');
+  let state = null;
+  try { state = el ? JSON.parse(el.textContent) : null; } catch (e) { state = null; }
+  if (!state) state = await fetch('/api/state', {cache:'no-store'}).then(r => r.json()).catch(() => null);
+  if (!state || !state.ok) {
+    $('greeting').textContent = '门户状态读取失败';
+    return;
+  }
+  if (state.loggedIn) {
+    $('greeting').textContent = '欢迎回来，' + state.name;
+    $('userState').textContent = '已登录';
+    $('loginBtn').hidden = true;
+    $('logoutBtn').hidden = false;
+  }
+  $('logoutBtn').addEventListener('click', async () => {
+    await fetch('/api/logout', {method:'POST'});
+    location.reload();
+  });
+
+  const list = $('modules');
+  if (state.modules && state.modules.length) {
+    list.innerHTML = '';
+    for (const m of state.modules) {
+      const row = document.createElement('div');
+      row.className = 'module';
+      const title = document.createElement('span');
+      title.textContent = m.title;
+      const link = document.createElement('a');
+      link.href = m.path;
+      link.textContent = '打开 →';
+      row.append(title, link);
+      list.append(row);
+    }
+  }
+  $('moduleCount').textContent = (state.modules || []).length;
+
+  const maps = state.maps || [];
+  if (maps.length) {
+    const box = $('maps');
+    box.innerHTML = '';
+    for (const m of maps) {
+      const row = document.createElement('div');
+      row.className = 'module';
+      const title = document.createElement('span');
+      title.textContent = m.title;
+      const link = document.createElement('a');
+      link.href = m.path;
+      link.textContent = '打开 →';
+      row.append(title, link);
+      box.append(row);
+    }
+    $('mapsCard').hidden = false;
+    $('mapCount').textContent = maps.length;
+  }
+})();
+</script>
+</body>
+</html>

@@ -7,7 +7,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 待验证的注册/改密请求：一次性的 token，默认 15 分钟过期，最多试 5 次。
+ * 待验证的注册/改密请求：一次性的 token，默认 15 分钟过期，最多试 {@code maxAttempts} 次
+ * （{@code config/caihongcity-portal/config.json} 的 {@code pending_minutes} / {@code pending_max_attempts}）。
  *
  * <p>只存内存：服务器重启后玩家重新执行命令即可。</p>
  */
@@ -19,13 +20,18 @@ public final class PendingStore {
                           PasswordHash.Record password, long expiresAt, int attempts) {
     }
 
-    private static final int MAX_ATTEMPTS = 5;
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
     private final int minutes;
+    private final int maxAttempts;
 
     public PendingStore(int minutes) {
+        this(minutes, 5);
+    }
+
+    public PendingStore(int minutes, int maxAttempts) {
         this.minutes = minutes;
+        this.maxAttempts = Math.max(1, maxAttempts);
     }
 
     public Pending create(Kind kind, UUID uuid, String name, PasswordHash.Record password) {
@@ -68,7 +74,7 @@ public final class PendingStore {
         if (p == null) {
             return;
         }
-        if (p.attempts() + 1 >= MAX_ATTEMPTS) {
+        if (p.attempts() + 1 >= maxAttempts) {
             pending.remove(token);
         } else {
             pending.put(token, new Pending(p.token(), p.kind(), p.uuid(), p.name(), p.password(),

@@ -65,8 +65,10 @@
   浏览器里用服务器实际使用的身份（LittleSkin / authlib-injector / 其他 Yggdrasil）验证，UUID 与游戏角色一致才建号
 - 改密 `/account change <旧密码> <新密码>`，同样要浏览器二次验证；改密后该账号所有网页会话立即失效
 - `/account` 只能由玩家本人在聊天栏直接输入；控制台、命令方块、`execute as` 一律拒绝
-- 门户**不强制**子模块登录：只提供 `Portal.session()` 与 `/login`，模块自己决定页面是否要求登录
+- **大厅 + 登录两页**：`/lobby`（大厅，`/` 同）给子页面与地图入口，带「前往登录」按钮；`/login` 是登录页。两页都可**整页替换**——首启把内置页复制到 `config/caihongcity-portal/pages/lobby.html` / `login.html`，直接改文件，刷新即生效（每次请求重读），删了回落内置页
+- **需要登录的页面自动跳登录**：模块注册时声明 `Portal.registerModule(id, title, path, true, handler)`，未登录打开就 302 到 `/login?next=<原地址>`，登录成功后自动回跳；`next` 只认站内 `/` 开头路径，挡开放重定向。所有页面共用同一个 `cc_portal` Cookie，登录态天然一致
 - 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256，随机盐）；网页登录默认 **30 天**（`session_days` 可改），会话只在内存，重启需重新登录
+- 登录限速、验证链接次数、页面路径等都在 `config/caihongcity-portal/config.json`：`login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages.lobby`、`pages.login`；老配置升级时缺失的新键会自动补写
 - 验证方式二选一：`provider=yggdrasil`（LittleSkin / authlib-injector）或 `provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - 地图反代：装了 `dynmap` / `squaremap`，或装了 `MTR` 但**没装**彩虹市地图时，门户接管它们的网页，统一走 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀，**不需要登录**；开关与端口在 `config/caihongcity-portal/proxy.json`（默认按已装模组自动探测，`backend` 手动指定优先级最高）。HTTP 与 SSE 全量转发，WebSocket 降级为轮询（返回 501 并提示直连后端端口）；dynmap 的 `%uXXXX` 世界名编码会在转发前转成标准 UTF-8 百分号编码。
 - 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)
@@ -101,6 +103,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 - **装了 OPanel**：作为扩展页出现在 OPanel 侧边栏（`/panel/ext/caihongcity-tool/`），登录态由 OPanel 把关，不额外占端口。
   已用 **OPanel 2.2.13 + Fabric 1.20.1（Loader 0.16.14）** 真机安装验证：侧边栏可见、扩展页可用、
   接口走 `/api/extension/caihongcity-tool/…`。注意 OPanel 2.2.13 要求 Fabric Loader ≥ 0.16.14。
+- **装了 OPanel 但没放兼容扩展**：地图模组会认出来，启动时打 WARN 横幅（缺少 `caihongcity-map-opanel-*.jar`、后果、怎么补），有权限的玩家进服时收到一次中英双语提示；每次进服重新检查，装完不用重启就消失。
 - **没装 OPanel**：独立监听 `config/opanel.json` 的 `webServerPort`（默认 3000），
   密钥、哈希算法、初始密钥文件位置全部与 OPanel 一致（`opanel/INITIAL_ACCESS_KEY.txt`），
   因此之后安装 OPanel 可以直接沿用同一把密钥。
@@ -233,8 +236,10 @@ Planned modules (not created yet): city, commerce.
   the browser verifies the identity the server actually uses (LittleSkin / authlib-injector / other Yggdrasil), and an account is only created when the UUID matches the in-game character
 - Password change `/account change <old> <new>` also requires browser verification; all web sessions of that account are invalidated immediately
 - `/account` can only be typed by the player in chat; console, command blocks and `execute as` are always rejected
-- The portal does **not** force sub-modules to require login: it only offers `Portal.session()` and `/login`, modules decide for their own pages
+- **Lobby and login pages**: `/lobby` (the lobby, also `/`) lists sub-pages and map entries with a "go to login" button, `/login` is the sign-in page. Both support **full-page replacement** — on first start the bundled pages are copied to `config/caihongcity-portal/pages/lobby.html` and `login.html`, edit them directly, a browser refresh picks it up (re-read on every request), and a missing file falls back to the bundled page
+- **Login-gated pages redirect automatically**: register with `Portal.registerModule(id, title, path, true, handler)` and an anonymous visit gets a 302 to `/login?next=<original url>`; after signing in the browser returns to that page. `next` only accepts same-site `/`-prefixed paths, blocking open redirects. Every page shares one `cc_portal` cookie, so the session is consistent everywhere
 - Accounts live in `config/caihongcity-portal/accounts.json` (PBKDF2-HMAC-SHA256, random salt); web login lasts **30 days** by default (`session_days`), sessions are memory-only, a restart requires logging in again
+- Login throttling, verification-link attempts and page paths are all in `config/caihongcity-portal/config.json`: `login_max_attempts`, `login_window_seconds`, `pending_max_attempts`, `pages.lobby`, `pages.login`; keys added in newer versions are written into an existing file automatically
 - Two verification providers: `provider=yggdrasil` (LittleSkin / authlib-injector) or `provider=microsoft` (Azure Web App + public HTTPS callback + client secret); every server owner configures their own Azure app, steps in [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - Map reverse proxy: with `dynmap` / `squaremap` installed, or with `MTR` installed but **without** the CaihongCity map, the portal takes over their pages under `/dynmap/`, `/squaremap/` and `/mtr/`, **no login required**; switches and ports are in `config/caihongcity-portal/proxy.json` (auto-detected from installed mods by default, a manual `backend` wins). HTTP and SSE are forwarded in full, WebSocket degrades to polling (501 with a hint to connect to the backend port directly); dynmap's `%uXXXX` world-name encoding is converted to standard UTF-8 percent-encoding before forwarding
 - Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)
@@ -269,6 +274,7 @@ Moved "import a route page / bind stations between the two maps / preview the re
 - **With OPanel**: appears as an extension page in the OPanel sidebar (`/panel/ext/caihongcity-tool/`), login handled by OPanel, no extra port.
   Verified on a real install of **OPanel 2.2.13 + Fabric 1.20.1 (Loader 0.16.14)**: sidebar entry visible, extension page usable,
   API under `/api/extension/caihongcity-tool/…`. Note OPanel 2.2.13 requires Fabric Loader ≥ 0.16.14.
+- **With OPanel but without the companion extension**: the map mod detects it, prints a WARN banner at startup (missing `caihongcity-map-opanel-*.jar`, what breaks, how to fix) and tells privileged players once on join; re-checked on every join, so the notice disappears without a restart once the jar is in place.
 - **Without OPanel**: listens on `webServerPort` from `config/opanel.json` (default 3000),
   with the same access key, hash algorithm and initial key file location as OPanel (`opanel/INITIAL_ACCESS_KEY.txt`),
   so installing OPanel later can reuse the same key.
@@ -340,6 +346,12 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-11：门户拆出**大厅 `/lobby` 与登录 `/login`** 两个页面，均支持整页替换（`config/caihongcity-portal/pages/*.html`，改完刷新即生效，缺失回落内置页）；新增 `Portal.registerModule(id, title, path, requiresLogin, handler)` 与 `Portal.ensureLogin()`，需登录页面统一 302 到 `/login?next=` 并在登录后回跳，`next` 只认站内路径；门户新增 `login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages` 配置，老配置自动补写新键。实机验证：大厅 → 聊天室 → 跳登录 → 登录 → 自动回到 `/chat/`，同一 Cookie 三页一致。
+
+- 2026-12-11：**用户可见数值全部进配置**（只走服务端配置文件，不加命令）：聊天室新增 `standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`；门户新增登录限速与验证链接次数；老配置缺失键自动补写。
+
+- 2026-12-11：地图模组新增 **OPanel 兼容检查**（`OpanelCompat`）：装了 OPanel 但 `opanel/extensions/` 里没有 `caihongcity-map-opanel-*.jar` 时，启动打 WARN 横幅、有权限玩家进服收到中英双语提示，每次进服重新检查。**不合并 OPanel 扩展进地图模块**（许可与类加载器隔离都不划算），继续以独立扩展 jar 分发。
+
 - 2026-12-10：新增 **链路状态文档** `docs/STATUS.md`：按「产物 → 传输 → 消费端」拆出门户、地图反代、地图/线路图、聊天室、交通、投影仪、货币、跨仓库兼容、存档、构建共 10 条链路，逐环标 ✅/🟡/🟠/⛔，附 P0/P1/P2 实机清单与实测记录表；README 文档索引已加链接。同时统一文档机制：**更新日志固定放文档末尾**，只保留最近 20 条，多出的归档到 `docs/CHANGELOG_ARCHIVE.md`。
 
 - 2026-12-10：门户新增 **地图反代**：`dynmap`、`squaremap`、以及未装彩虹市地图时的 `MTR` 原版网页统一由门户端口以 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀对外，无需登录；配置见 `config/caihongcity-portal/proxy.json`，WebSocket 降级为轮询，门户首页新增「地图入口」。
@@ -395,6 +407,4 @@ The changelog is kept in Chinese only, in the last section of this file.
   并给出中文原因，MTR 段更长时列出不会被绑定的站名；两个页面（线路图页 8888 / 工具页 3000）的**所有下拉菜单都带搜索框**；
   线路图页的可见性计算收敛为「跨档位边界整体算一次 + 每帧只算视口内车站」，缩放时不再全量重算。
 
-- 2026-12-06：绑定新增「按交路整条批量绑定」与「撤回（保留 32 条）」：RMP 侧按 `lineCode`+`color` 检测线路并拆成正/反向交路，MTR 侧用 `routes`；两侧各选起点后按下标逐站对位，预览通过后一次写入，可整条撤回。
 
-- 2026-12-06：线路图工具 M1/M2 完成：独立端口（`config/opanel.json` 的 `webServerPort`）、OPanel 同款密钥与哈希（内置 jBCrypt）、文件编辑/备份/回滚、车站一对一绑定、成品预览与自动刷新；`tool workbench`（8899）由新工具取代。

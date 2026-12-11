@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class ToolBootstrap {
 
-    private static final String OPANEL_MOD_ID = "opanel";
     private static boolean started;
 
     private ToolBootstrap() {
@@ -27,13 +26,13 @@ public final class ToolBootstrap {
             return;
         }
         final PrintStream out = new PrintStream(new LogStream(), true, StandardCharsets.UTF_8);
-        if (FabricLoader.getInstance().isModLoaded(OPANEL_MOD_ID)) {
+        if (OpanelCompat.opanelPresent()) {
             CaihongMap.LOGGER.info("");
             CaihongMap.LOGGER.info("========== 彩虹市：线路图工具 ==========");
             CaihongMap.LOGGER.info("检测到 OPanel：本模组不再监听独立端口");
-            CaihongMap.LOGGER.info("工具已作为 OPanel 扩展提供；请确认 opanel/extensions/ 下存在 caihongcity-map-opanel-*.jar");
             CaihongMap.LOGGER.info("密钥与端口由 OPanel 管理：config/opanel.json");
             CaihongMap.LOGGER.info("=======================================");
+            OpanelCompat.logStartupState();
             started = true;
             return;
         }

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,11 +22,20 @@ public final class PortalConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static volatile PortalConfig instance;
 
+    /** 页面整页替换：放在 {@code config/caihongcity-portal/pages/} 下，首启自动生成可改副本。 */
+    public static final String DEFAULT_LOBBY_PAGE = "lobby.html";
+    public static final String DEFAULT_LOGIN_PAGE = "login.html";
+
     private final int port;
     private final String bind;
     private final String publicUrl;
     private final int sessionDays;
     private final int pendingMinutes;
+    private final int loginMaxAttempts;
+    private final int loginWindowSeconds;
+    private final int pendingMaxAttempts;
+    private final String lobbyPage;
+    private final String loginPage;
     private final int minPasswordLength;
     private final String provider;
     private final String yggdrasilApiRoot;
@@ -36,6 +46,8 @@ public final class PortalConfig {
     private final String microsoftTenant;
 
     private PortalConfig(int port, String bind, String publicUrl, int sessionDays, int pendingMinutes,
+                         int loginMaxAttempts, int loginWindowSeconds, int pendingMaxAttempts,
+                         String lobbyPage, String loginPage,
                          int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
                          String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
                          String microsoftTenant) {
@@ -44,6 +56,11 @@ public final class PortalConfig {
         this.publicUrl = publicUrl;
         this.sessionDays = sessionDays;
         this.pendingMinutes = pendingMinutes;
+        this.loginMaxAttempts = loginMaxAttempts;
+        this.loginWindowSeconds = loginWindowSeconds;
+        this.pendingMaxAttempts = pendingMaxAttempts;
+        this.lobbyPage = lobbyPage;
+        this.loginPage = loginPage;
         this.minPasswordLength = minPasswordLength;
         this.provider = provider;
         this.yggdrasilApiRoot = yggdrasilApiRoot;
@@ -69,6 +86,11 @@ public final class PortalConfig {
         String publicUrl = "";
         int sessionDays = 30;
         int pendingMinutes = 15;
+        int loginMaxAttempts = 5;
+        int loginWindowSeconds = 300;
+        int pendingMaxAttempts = 5;
+        String lobbyPage = DEFAULT_LOBBY_PAGE;
+        String loginPage = DEFAULT_LOGIN_PAGE;
         int minPassword = 8;
         String provider = "yggdrasil";
         String apiRoot = "https://littleskin.cn/api/yggdrasil";
@@ -87,7 +109,14 @@ public final class PortalConfig {
                 def.addProperty("public_url", "");
                 def.addProperty("session_days", sessionDays);
                 def.addProperty("pending_minutes", pendingMinutes);
+                def.addProperty("login_max_attempts", loginMaxAttempts);
+                def.addProperty("login_window_seconds", loginWindowSeconds);
+                def.addProperty("pending_max_attempts", pendingMaxAttempts);
                 def.addProperty("min_password_length", minPassword);
+                final JsonObject pages = new JsonObject();
+                pages.addProperty("lobby", lobbyPage);
+                pages.addProperty("login", loginPage);
+                def.add("pages", pages);
                 def.addProperty("provider", provider);
                 final JsonObject ygg = new JsonObject();
                 ygg.addProperty("api_root", apiRoot);
@@ -107,6 +136,34 @@ public final class PortalConfig {
                 publicUrl = str(o, "public_url", publicUrl);
                 sessionDays = clamp(o, "session_days", sessionDays, 1, 365);
                 pendingMinutes = clamp(o, "pending_minutes", pendingMinutes, 1, 120);
+                loginMaxAttempts = clamp(o, "login_max_attempts", loginMaxAttempts, 1, 100);
+                loginWindowSeconds = clamp(o, "login_window_seconds", loginWindowSeconds, 10, 86_400);
+                pendingMaxAttempts = clamp(o, "pending_max_attempts", pendingMaxAttempts, 1, 20);
+                if (o.has("pages") && o.get("pages").isJsonObject()) {
+                    final JsonObject pages = o.getAsJsonObject("pages");
+                    lobbyPage = str(pages, "lobby", lobbyPage);
+                    loginPage = str(pages, "login", loginPage);
+                }
+
+                // 老配置里没有的新键补写进去，升级后能在文件里看到并直接改
+                final JsonObject defaults = new JsonObject();
+                defaults.addProperty("login_max_attempts", loginMaxAttempts);
+                defaults.addProperty("login_window_seconds", loginWindowSeconds);
+                defaults.addProperty("pending_max_attempts", pendingMaxAttempts);
+                final JsonObject pagesDefault = new JsonObject();
+                pagesDefault.addProperty("lobby", lobbyPage);
+                pagesDefault.addProperty("login", loginPage);
+                defaults.add("pages", pagesDefault);
+                boolean changed = false;
+                for (String key : defaults.keySet()) {
+                    if (!o.has(key)) {
+                        o.add(key, defaults.get(key));
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
+                }
                 minPassword = clamp(o, "min_password_length", minPassword, 6, 64);
                 provider = str(o, "provider", provider);
                 if (o.has("yggdrasil") && o.get("yggdrasil").isJsonObject()) {
@@ -129,9 +186,42 @@ public final class PortalConfig {
         if (envSecret != null && !envSecret.isBlank()) {
             msClientSecret = envSecret;
         }
-        instance = new PortalConfig(port, bind, publicUrl, sessionDays, pendingMinutes, minPassword, provider, apiRoot, title,
+        instance = new PortalConfig(port, bind, publicUrl, sessionDays, pendingMinutes,
+                loginMaxAttempts, loginWindowSeconds, pendingMaxAttempts, lobbyPage, loginPage,
+                minPassword, provider, apiRoot, title,
                 msClientId, msClientSecret, msRedirectUri, msTenant);
+        preparePages(instance);
         return instance;
+    }
+
+    /**
+     * 准备整页替换目录：把内置页面复制成 {@code pages/lobby.html}、{@code pages/login.html}，
+     * 已存在就不覆盖（服主改过的内容不会被升级冲掉）。
+     */
+    private static void preparePages(PortalConfig config) {
+        try {
+            final Path dir = pagesDir();
+            Files.createDirectories(dir);
+            copyIfMissing(dir.resolve(config.lobbyPage()), "/caihongcity_portal/web/lobby.html");
+            copyIfMissing(dir.resolve(config.loginPage()), "/caihongcity_portal/web/login.html");
+        } catch (Exception e) {
+            CaihongPortal.LOGGER.warn("准备门户页面目录失败：{}", e.toString());
+        }
+    }
+
+    private static void copyIfMissing(Path target, String resource) throws IOException {
+        if (Files.exists(target)) {
+            return;
+        }
+        try (var in = PortalConfig.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                return;
+            }
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.write(target, in.readAllBytes());
+        }
     }
 
     private static int clamp(JsonObject o, String key, int def, int min, int max) {
@@ -165,6 +255,34 @@ public final class PortalConfig {
         return path().getParent();
     }
 
+    /** 整页替换目录：{@code config/caihongcity-portal/pages/}。 */
+    public static Path pagesDir() {
+        return configDir().resolve("pages");
+    }
+
+    /** 大厅页面文件（相对 pages 目录或绝对路径）。 */
+    public String lobbyPage() {
+        return lobbyPage;
+    }
+
+    public String loginPage() {
+        return loginPage;
+    }
+
+    public Path lobbyPageFile() {
+        return resolvePage(lobbyPage);
+    }
+
+    /** 登录页面文件（相对 pages 目录或绝对路径）。 */
+    public Path loginPageFile() {
+        return resolvePage(loginPage);
+    }
+
+    private static Path resolvePage(String name) {
+        final Path p = Path.of(name);
+        return p.isAbsolute() ? p.normalize() : pagesDir().resolve(name).normalize();
+    }
+
     /** 聊天里展示给玩家、供浏览器打开的地址；没配就用本机端口。 */
     public String baseUrl() {
         if (!publicUrl.isEmpty()) {
@@ -177,6 +295,9 @@ public final class PortalConfig {
     public String bind() { return bind; }
     public int sessionDays() { return sessionDays; }
     public int pendingMinutes() { return pendingMinutes; }
+    public int loginMaxAttempts() { return loginMaxAttempts; }
+    public int loginWindowSeconds() { return loginWindowSeconds; }
+    public int pendingMaxAttempts() { return pendingMaxAttempts; }
     public int minPasswordLength() { return minPasswordLength; }
     public String provider() { return provider; }
     public String yggdrasilApiRoot() { return yggdrasilApiRoot; }
