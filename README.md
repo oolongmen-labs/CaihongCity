@@ -131,6 +131,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | --- | --- | --- | --- |
 | 本文件 | `README.md` | 项目总览：模块、功能、构建、兼容关系、变更记录 | 第一次进仓库 |
 | 版本号规则 | `docs/VERSIONING.md` | 母项目与子项目共用版本号的格式、递增与跨仓库契约 | 发版、改版本号或判断是否算不兼容改动 |
+| 命令总表 | `docs/COMMANDS_REFERENCE.md` | **已经实现**的每条命令：端（客户端/服务端）、权限、参数、执行后的效果、被拒的情况 | 想知道「有没有命令」「这条命令到底干什么」 |
 | 命令规范 | `docs/COMMANDS.md` | `/caihong <module>` 命名规则、现有命令、`/account` 例外 | 新增/修改命令之前 |
 | 货币 API | `docs/CURRENCY_API.md` | 面额阶梯、NBT `Denomination`、钱包格式、跨模组货币契约 | 改货币物品、面额、钱包或对接其他模组 |
 | 地图模块 | `caihongcity-map/README.md` | 地图功能、安装、MTR 兼容、门户可选关系 | 安装/使用地图，或判断功能归属 |
@@ -308,6 +309,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | --- | --- | --- | --- |
 | This file | `README.md` | Project overview: modules, features, build, compatibility, changelog | First time in the repo |
 | Versioning rules | `docs/VERSIONING.md` | Shared version format for parent and sub-projects, increments, cross-repo contract | Releasing, bumping versions, judging a breaking change |
+| Command reference | `docs/COMMANDS_REFERENCE.md` | Every command that actually exists: side, permission, arguments, effects, rejection cases | Checking whether a command exists and what it does |
 | Command spec | `docs/COMMANDS.md` | `/caihong <module>` naming, existing commands, the `/account` exception | Before adding or changing a command |
 | Currency API | `docs/CURRENCY_API.md` | Denomination ladder, NBT `Denomination`, wallet format, cross-mod currency contract | Changing currency items, denominations, wallet, or integrating other mods |
 | Map module | `caihongcity-map/README.md` | Map features, install, MTR compatibility, optional portal relationship | Installing/using the map, or deciding where a feature belongs |
@@ -358,6 +360,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-12：新增 [`docs/COMMANDS_REFERENCE.md`](docs/COMMANDS_REFERENCE.md) **命令总表**：`/account create|change`、`/caihong chat url`（`/chc` 别名）、`/caihongmap`（`/caihongtransit` 别名，7 个子命令 + 仅 CLI 的 `bind` 系列）、客户端 `/caihong assets[ sync]`，逐条写清端、权限、参数、效果与拒绝条件；并标注 `currency`/`projector`/`debug`/`caihong transit` 尚未实现。测试服实测 `/caihongmap help`、`/chc chat url`、未实现命令报错行为与 `pending_minutes=15`、`min_password_length=8` 默认值。
+
 - 2026-12-12：对齐 **serverlang `0f0554c`**（它这次改了查找顺序、新增 `translateIn`、修了两参 `translate` 误绑）：我们的 `register(key, language, pattern)` 签名未变，代码无需改动；复验 `en_us` / `zh_cn` 双向通过、`serverlang missing` 无本模组 key。已知差异：控制台选 `zh_tw` 会落到 `en_us` 兜底（要繁体需补一张 `zh_tw.json`）。细节见 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md) 第 7 节。
 
 - 2026-12-12：三个服务端模块（门户 / 聊天室 / 地图）**兼容 ServerLang（汉化控制台）**：命令回执改成 `L10n.t(key, 中文兜底, args)`，装了 ServerLang 时反射注册 `en_us` / `zh_cn` 语言表（`assets/<modid>/serverlang/*.json`），控制台按 `/serverlang set` 输出；没装则照旧显示中文。`fabric.mod.json` 只写 `recommends`，不硬依赖。踩到的坑写进 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md)：语言表若放 `assets/<modid>/lang/`，Fabric 专用服务端会把它并入服务器语言表，导致没装 ServerLang 也全变英文。测试服实测 `zh_cn` / `en_us` 双向通过、`serverlang missing` 无本模组 key。
@@ -407,5 +411,3 @@ The changelog is kept in Chinese only, in the last section of this file.
   拦截 `execute` 冒充；微软验证走 Azure Web 应用授权码 + PKCE + HTTPS 回调，每个服主配置自己的 client id/secret。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
 
 - 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
-
-- 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
