@@ -214,9 +214,11 @@ public final class PortalServer {
             o.addProperty("id", m.id());
             o.addProperty("title", m.title());
             o.addProperty("path", m.path());
+            o.addProperty("requiresLogin", m.requiresLogin());
             arr.add(o);
         }
         out.add("modules", arr);
+        out.add("links", linksJson());
         final JsonArray maps = new JsonArray();
         for (ProxyTargets.Target t : ProxyTargets.all()) {
             final JsonObject o = new JsonObject();
@@ -227,6 +229,21 @@ public final class PortalServer {
         }
         out.add("maps", maps);
         json(ex, 200, out);
+    }
+
+    /** 首页入口：外部链接与站内路径统一成 {id,title,url,description,external}。 */
+    private JsonArray linksJson() {
+        final JsonArray arr = new JsonArray();
+        for (Portal.Link l : Portal.links()) {
+            final JsonObject o = new JsonObject();
+            o.addProperty("id", l.id());
+            o.addProperty("title", l.title());
+            o.addProperty("url", l.url());
+            o.addProperty("description", l.description());
+            o.addProperty("external", l.external());
+            arr.add(o);
+        }
+        return arr;
     }
 
     private void login(HttpExchange ex) throws IOException {
@@ -653,9 +670,11 @@ public final class PortalServer {
             o.addProperty("id", m.id());
             o.addProperty("title", m.title());
             o.addProperty("path", m.path());
+            o.addProperty("requiresLogin", m.requiresLogin());
             modules.add(o);
         }
         out.add("modules", modules);
+        out.add("links", linksJson());
         final JsonArray maps = new JsonArray();
         for (ProxyTargets.Target t : ProxyTargets.all()) {
             final JsonObject o = new JsonObject();

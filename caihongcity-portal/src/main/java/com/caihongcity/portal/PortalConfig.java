@@ -2,6 +2,8 @@ package com.caihongcity.portal;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
@@ -48,6 +50,8 @@ public final class PortalConfig {
     private final String connectTitle;
     private final String connectDiscoveryUrl;
     private final String connectScopes;
+    /** 配置里手写的首页入口，启动时注册到门户。 */
+    private final java.util.List<String[]> extraLinks;
 
     private PortalConfig(int port, String bind, String publicUrl, int sessionDays, int pendingMinutes,
                          int loginMaxAttempts, int loginWindowSeconds, int pendingMaxAttempts,
@@ -55,7 +59,8 @@ public final class PortalConfig {
                          int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
                          String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
                          String microsoftTenant, String connectClientId, String connectTitle,
-                         String connectDiscoveryUrl, String connectScopes) {
+                         String connectDiscoveryUrl, String connectScopes,
+                         java.util.List<String[]> extraLinks) {
         this.port = port;
         this.bind = bind;
         this.publicUrl = publicUrl;
@@ -78,6 +83,7 @@ public final class PortalConfig {
         this.connectTitle = connectTitle;
         this.connectDiscoveryUrl = connectDiscoveryUrl;
         this.connectScopes = connectScopes;
+        this.extraLinks = java.util.List.copyOf(extraLinks);
     }
 
     public static PortalConfig get() {
@@ -112,6 +118,7 @@ public final class PortalConfig {
         String connectTitle = "LittleSkin";
         String connectDiscoveryUrl = "https://open.littleskin.cn/.well-known/openid-configuration";
         String connectScopes = "openid Yggdrasil.PlayerProfiles.Select";
+        final java.util.List<String[]> extraLinks = new java.util.ArrayList<>();
 
         try {
             if (!Files.isRegularFile(path)) {
@@ -143,6 +150,7 @@ public final class PortalConfig {
                 def.add("microsoft", ms);
                 def.add("yggdrasil_connect", connectDefaults(connectClientId, connectTitle,
                         connectDiscoveryUrl, connectScopes));
+                def.add("links", new JsonArray());
                 Files.writeString(path, GSON.toJson(def) + System.lineSeparator(), StandardCharsets.UTF_8);
             } else {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -185,6 +193,25 @@ public final class PortalConfig {
                     final JsonObject ygg = o.getAsJsonObject("yggdrasil");
                     apiRoot = str(ygg, "api_root", apiRoot);
                     title = str(ygg, "title", title);
+                }
+                // 首页入口：手写的 [{id,title,url,description}]，例如指向独立端口的线路图工具
+                if (o.has("links") && o.get("links").isJsonArray()) {
+                    for (JsonElement element : o.getAsJsonArray("links")) {
+                        if (!element.isJsonObject()) {
+                            continue;
+                        }
+                        final JsonObject l = element.getAsJsonObject();
+                        final String id = str(l, "id", "");
+                        final String linkTitle = str(l, "title", "");
+                        final String url = str(l, "url", "");
+                        if (!id.isBlank() && !linkTitle.isBlank() && !url.isBlank()) {
+                            extraLinks.add(new String[]{id, linkTitle, url, str(l, "description", "")});
+                        }
+                    }
+                }
+                if (!o.has("links")) {
+                    o.add("links", new JsonArray());
+                    Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
                 }
                 if (o.has("microsoft") && o.get("microsoft").isJsonObject()) {
                     final JsonObject ms = o.getAsJsonObject("microsoft");
@@ -230,38 +257,79 @@ public final class PortalConfig {
                 loginMaxAttempts, loginWindowSeconds, pendingMaxAttempts, lobbyPage, loginPage,
                 minPassword, provider, apiRoot, title,
                 msClientId, msClientSecret, msRedirectUri, msTenant,
-                connectClientId, connectTitle, connectDiscoveryUrl, connectScopes);
+                connectClientId, connectTitle, connectDiscoveryUrl, connectScopes, extraLinks);
         preparePages(instance);
         return instance;
     }
 
     /**
-     * 准备整页替换目录：把内置页面复制成 {@code pages/lobby.html}、{@code pages/login.html}，
-     * 已存在就不覆盖（服主改过的内容不会被升级冲掉）。
+     * 准备整页替换目录：把内置页面复制成 {@code pages/lobby.html}、{@code pages/login.html}。
+     *
+     * <p>升级时只在服主<strong>没改过</strong>的情况下覆盖：每次写出内置页时把内容哈希记到
+     * {@code pages/.<文件名>.bundled}；下次启动如果当前文件哈希与记录一致，说明还是我们写的那份，
+     * 直接换成新版；一旦服主动过，哈希对不上，就保留他的文件、只打一行提示。</p>
      */
     private static void preparePages(PortalConfig config) {
         try {
             final Path dir = pagesDir();
             Files.createDirectories(dir);
-            copyIfMissing(dir.resolve(config.lobbyPage()), "/caihongcity_portal/web/lobby.html");
-            copyIfMissing(dir.resolve(config.loginPage()), "/caihongcity_portal/web/login.html");
+            // 第二参数是以前随包发过的大厅页哈希：老版本升级上来的目录没有 .bundled 记录，
+            // 只要内容与旧内置页一致，就认为服主没改过，可以安全换新版。
+            syncBundledPage(dir.resolve(config.lobbyPage()), "/caihongcity_portal/web/lobby.html",
+                    "0b78f8f39fd1a9b9b11045b9ddd7cf0473ffbb8de54fe6c81feb8ac6dab3bdbf");
+            syncBundledPage(dir.resolve(config.loginPage()), "/caihongcity_portal/web/login.html");
         } catch (Exception e) {
             CaihongPortal.LOGGER.warn("准备门户页面目录失败：{}", e.toString());
         }
     }
 
-    private static void copyIfMissing(Path target, String resource) throws IOException {
-        if (Files.exists(target)) {
-            return;
-        }
+    private static void syncBundledPage(Path target, String resource, String... legacyHashes) throws IOException {
+        final byte[] bundled;
         try (var in = PortalConfig.class.getResourceAsStream(resource)) {
             if (in == null) {
                 return;
             }
-            if (target.getParent() != null) {
-                Files.createDirectories(target.getParent());
+            bundled = in.readAllBytes();
+        }
+        final Path stamp = target.resolveSibling("." + target.getFileName() + ".bundled");
+        final String bundledHash = hash(bundled);
+        if (!Files.exists(target)) {
+            Files.write(target, bundled);
+            Files.writeString(stamp, bundledHash + System.lineSeparator(), StandardCharsets.UTF_8);
+            return;
+        }
+        final String recorded = Files.isRegularFile(stamp) ? Files.readString(stamp, StandardCharsets.UTF_8).trim() : "";
+        final String current = hash(Files.readAllBytes(target));
+        if (bundledHash.equals(current)) {
+            // 已经是新版，补一次记录即可
+            if (!bundledHash.equals(recorded)) {
+                Files.writeString(stamp, bundledHash + System.lineSeparator(), StandardCharsets.UTF_8);
             }
-            Files.write(target, in.readAllBytes());
+            return;
+        }
+        boolean untouched = !recorded.isEmpty() && recorded.equals(current);
+        for (String legacy : legacyHashes) {
+            if (legacy != null && legacy.equals(current)) {
+                untouched = true;
+            }
+        }
+        if (untouched) {
+            // 还是我们上次写的那份，服主没动过 → 升级成新版
+            Files.write(target, bundled);
+            Files.writeString(stamp, bundledHash + System.lineSeparator(), StandardCharsets.UTF_8);
+            CaihongPortal.LOGGER.info("门户内置页面 {} 已升级到新版（服主未修改过）", target.getFileName());
+            return;
+        }
+        CaihongPortal.LOGGER.info("门户页面 {} 已被自定义，保留不动；想用新版内置页请先备份后删除它",
+                target.getFileName());
+    }
+
+    private static String hash(byte[] data) {
+        try {
+            final byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -357,6 +425,9 @@ public final class PortalConfig {
         return connectDiscoveryUrl.isBlank()
                 ? "https://open.littleskin.cn/.well-known/openid-configuration" : connectDiscoveryUrl;
     }
+    /** 配置里的首页入口：{id, title, url, description}。 */
+    public java.util.List<String[]> extraLinks() { return extraLinks; }
+
     public String connectScopes() {
         return connectScopes.isBlank() ? "openid Yggdrasil.PlayerProfiles.Select" : connectScopes;
     }

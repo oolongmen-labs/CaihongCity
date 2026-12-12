@@ -48,6 +48,10 @@ public final class CaihongPortal implements ModInitializer {
         Portal.init(config, accounts, pending, sessions, provider);
 
         ProxyTargets.init();
+        // 配置里手写的首页入口（例如独立端口的线路图工具）
+        for (String[] link : config.extraLinks()) {
+            Portal.registerLink(link[0], link[1], link[2], link[3]);
+        }
         final PortalServer web = new PortalServer(config, accounts, pending, sessions, provider);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->

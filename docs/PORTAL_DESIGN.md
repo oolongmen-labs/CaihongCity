@@ -184,7 +184,19 @@ SessionStore.Session session = Portal.session(exchange);
 
 // 登录页地址（next 必须是站内 / 开头路径，Portal.safeNext 会拦 //host）
 String url = Portal.loginUrl("/chat/");
+
+// 首页加一个按钮，指向本模组自己的网址（不需要挂在门户前缀下）
+Portal.registerLink("tool", "线路图工具", "http://你的域名:8888/", "独立端口的编辑工具");
+Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路径也行
 ```
+
+`registerLink` 的边界：
+
+- 只接受 `http://` / `https://` 绝对地址或站内 `/` 开头路径；`javascript:`、`//host`、相对路径一律拒绝并记 WARN，
+  避免把首页变成跳板。
+- 同一个 `id` 重复注册时后注册的生效（方便配置覆盖代码注册）。
+- 外部地址在大厅里新标签打开（`target="_blank" rel="noopener"`），站内路径走同标签。
+- 不经过门户反代、不共享登录态：模组自己的页面如果也要认门户账号，需要它自己校验 `Portal.session(exchange)`。
 
 统一登录态的三个保证：
 
@@ -196,7 +208,10 @@ String url = Portal.loginUrl("/chat/");
 
 - 内置页：`lobby.html`（大厅）、`login.html`（登录页），路由 `/`、`/lobby`、`/login`。
 - 首启把内置页复制到 `config/caihongcity-portal/pages/`，服主直接改文件即可，**每次请求重读**，改完刷新生效；文件缺失回落 jar 内置页。
-- 服务端在 `</head>` 前注入 `<script id="cc-portal-data" type="application/json">`，内容与 `/api/state` 对齐（`loggedIn`/`name`/`modules`/`maps`/`provider`），自定义页可直接读取，也可以自己 fetch `/api/state`。
+- 服务端在 `</head>` 前注入 `<script id="cc-portal-data" type="application/json">`，内容与 `/api/state` 对齐（`loggedIn`/`name`/`modules`/`maps`/`links`/`provider`），自定义页可直接读取，也可以自己 fetch `/api/state`。
+- 大厅首页是三组**按钮卡片**：子页面（`modules`，带「需登录 / 无需登录」角标）、地图入口（`maps`）、其他入口（`links`，外部地址带 ↗）。
+- 内置页升级：首次写出时把内容哈希记到 `pages/.<文件名>.bundled`；下次启动若当前文件哈希与记录一致（服主没改过），
+  自动换成新版；一旦改过就保留并记一行日志。老版本升级上来的目录没有记录文件，用「旧内置页哈希白名单」判定。
 - 注入时把 `<`、`>`、`&` 转成 `\u003c` 等，避免页面内容截断脚本标签。
 
 ## 8. 安全措施
@@ -208,6 +223,21 @@ String url = Portal.loginUrl("/chat/");
 - 回跳地址 `next` 只接受站内 `/` 开头路径，`//host` 之类协议相对地址一律拒绝
 - 响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: SAMEORIGIN`
 - `CommandGuard` 记录顶层命令文本，`/account` 在 `execute` / `function` 下直接拒绝，避免 `execute as` 冒充
+
+## 8.1 首页入口一览（装齐模块与兼容模组时）
+
+| 页面 | 路由 | 来源 |
+| --- | --- | --- |
+| 大厅 | `/`、`/lobby` | 门户内置 |
+| 登录 | `/login` | 门户内置 |
+| 身份验证 | `/verify` | 门户内置，链接由游戏内 `/account` 生成 |
+| 聊天室 | `/chat/` | `caihongcity-chatroom` 注册的模块 |
+| Dynmap | `/dynmap/` | 反代（装了 dynmap 才出现） |
+| Squaremap | `/squaremap/` | 反代（装了 squaremap 才出现） |
+| MTR 原版 | `/mtr/` | 反代（装了 MTR 且**没装**彩虹市地图才出现） |
+| 其他入口 | 由 `registerLink` 或配置 `links` 决定 | 第三方模组 / 服主 |
+
+线路图工具（`8888` 或 OPanel）不在门户里，需要的话用配置 `links` 指过去。
 
 ## 9. 当前边界
 

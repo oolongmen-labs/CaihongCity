@@ -46,6 +46,9 @@
 | 会话有效期可配（`session_days`，默认 30 天） | ✅ 已实现 | Cookie `Max-Age` 与服务端 `expiresAt` 同源，1–365 天；到期必须重新登录 |
 | 会话落盘、重启不掉登录 | 🟡 部分实测 | `config/caihongcity-portal/sessions.json`（`600`）；类级自测通过（写盘/重启读回/吊销/过期过滤），**未在真实登录后重启服务端验证** |
 | 服务端硬编码数值进配置 | ✅ 已实现 | 端口、会话天数、验证链接有效期、聊天记录上限等均在 `config/caihongcity-portal/config.json` 与各模块配置里 |
+| 首页按钮：子页面 / 地图入口 / 其他入口 | ✅ 已实现 | 大厅按 `modules`/`maps`/`links` 渲染按钮卡片；子页面带需登录角标，外部链接新标签打开；实机见过 5 个入口（聊天室 + 3 地图 + 1 外部） |
+| 第三方模组提供网址 → 首页按钮 | ✅ 已实现 | `Portal.registerLink(id,title,url[,description])`；只收 `http(s)://` 或站内 `/` 路径，`javascript:`/`//host`/相对路径被拒并 WARN；同 id 后注册覆盖；服主也可在配置 `links` 手写 |
+| 内置页按哈希智能升级 | ✅ 已自测 | 首次写 `pages/.<名>.bundled`；未改过自动升级（测试服日志「已升级到新版」），改过则保留并提示；旧版大厅页哈希在兼容白名单里 |
 | 大厅/登录页视觉与窄屏表现 | 🟡 待实机 | 已交付模板与截图验证过一遍，仍需真机看字号、按钮位置与手机宽度 |
 
 ### 2. 地图反代：门户统一接管端口
@@ -250,6 +253,7 @@
 |---|---|---|---|
 | 2026-12-10 | 测试服：门户 + dynmap 3.7 + squaremap 1.2 + MTR 4.0.5，无彩虹市地图 | 通过 | 三个前缀 200；squaremap 出图；dynmap 待全量渲染 |
 | 2026-12-12 | 测试服：门户 + 聊天室 + 地图 + serverlang 0f0554c | 通过 | `/lobby`、`/login`、302 回跳、`/chat/` 页面均 200；控制台 `zh_cn`/`en_us` 双语通过 |
+| 2026-12-12 | 测试服：门户 + 聊天室 + 三张地图 | 通过 | 大厅渲染 5 个按钮（聊天室、Dynmap、Squaremap、MTR、外部「线路图工具」）；配置 `links` 中 `javascript:` 项被拒绝并 WARN；旧版 `pages/lobby.html` 被识别为未修改并自动升级；「退出登录」在未登录时正确隐藏 |
 | 2026-12-12 | 门户长轮询 + 会话持久化（类级自测 + 测试服启动） | 通过 | 会话写盘/重启读回/吊销/过期过滤均正确；设备码过期条目被清理；测试服 `provider=yggdrasil` 启动正常、`/api/device/poll` 立即返回不挂起；MTR loot table 报错与本次无关 |
 | 2026-12-12 | 测试服：门户 `provider=yggdrasil_connect`（假 `client_id`） | 部分通过 | `/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面含设备码界面；无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。真实授权页未测（无真实 OAuth 应用） |
 | | | | |

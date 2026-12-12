@@ -13,6 +13,38 @@
 - 设计：见 [`../docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md)
 - 微软正版登录完整操作说明（Azure 注册、配置、排错）：见 [`../docs/MICROSOFT_LOGIN_SETUP.md`](../docs/MICROSOFT_LOGIN_SETUP.md)
 
+## 页面一览
+
+装齐模块与兼容模组时，门户里会出现这些页面：
+
+| 页面 | 路由 | 出现条件 |
+| --- | --- | --- |
+| 大厅（首页） | `/`、`/lobby` | 总是 |
+| 登录 | `/login` | 总是 |
+| 身份验证 | `/verify` | 总是（链接由游戏内 `/account` 生成） |
+| 聊天室 | `/chat/` | 装了 `caihongcity-chatroom` |
+| Dynmap | `/dynmap/` | 装了 dynmap |
+| Squaremap | `/squaremap/` | 装了 squaremap |
+| MTR 原版地图 | `/mtr/` | 装了 MTR 且**没装**彩虹市地图 |
+| 其他入口 | 配置 `links` 或 `registerLink` 指定 | 第三方模组或服主自己加 |
+
+大厅首页用按钮卡片列出这些入口：子页面带「需登录 / 无需登录」角标，外部地址带 ↗ 并在新标签打开。
+线路图工具（独立端口 `8888` 或 OPanel）不在门户里，想放上首页就写进配置：
+
+```json
+"links": [
+  { "id": "tool", "title": "线路图工具", "url": "http://你的域名:8888/", "description": "独立端口的编辑工具" }
+]
+```
+
+其它模组要加按钮，直接调 API（不需要挂门户前缀）：
+
+```java
+Portal.registerLink("tool", "线路图工具", "http://你的域名:8888/", "说明文字");
+```
+
+只接受 `http(s)://` 绝对地址或站内 `/` 开头路径，其它形式会被拒绝并记 WARN。
+
 ## 页面与登录
 
 | 路径 | 页面 | 是否要登录 |
@@ -69,6 +101,7 @@ const state = await fetch('/api/state').then(r => r.json());
 | `pages.lobby` | `lobby.html` | 大厅页面文件（相对 `pages/` 或绝对路径） |
 | `pages.login` | `login.html` | 登录页面文件（同上） |
 | `provider` / `yggdrasil` / `yggdrasil_connect` / `microsoft` | — | 身份验证方式，见下 |
+| `links` | `[]` | 首页「其他入口」按钮：`[{id,title,url,description}]`，地址只收 `http(s)://` 或站内 `/` 路径 |
 
 ## 会话与登录有效期
 

@@ -5,24 +5,32 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>彩虹市 · 大厅</title>
 <style>
-  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#6ea8fe;--bad:#ff7b72}
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#6ea8fe;--bad:#ff7b72;--good:#5ddc9a}
   *{box-sizing:border-box}
   body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2436,var(--bg));color:var(--text);
        font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
-  main{max-width:760px;margin:0 auto;padding:56px 20px 80px}
+  main{max-width:860px;margin:0 auto;padding:56px 20px 80px}
   h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
   .sub{color:var(--muted);margin-bottom:28px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
   .row{display:flex;align-items:center;justify-content:space-between;gap:14px}
-  .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:3px 9px;border-radius:999px}
+  .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:3px 9px;border-radius:999px;white-space:nowrap}
   a{color:var(--accent)}
   .btn{display:inline-block;padding:10px 18px;border-radius:9px;background:var(--accent);color:#08111f;
        font-weight:600;text-decoration:none}
   .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500;padding:7px 14px}
   .hint{color:var(--muted);font-size:13px;margin-top:12px}
-  .module{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
-  .module:first-of-type{border-top:0}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:16px}
+  .tile{display:block;background:#0e1117;border:1px solid var(--line);border-radius:11px;padding:14px 16px;
+        text-decoration:none;color:var(--text);transition:border-color .15s,transform .15s}
+  .tile:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .tile .t{font-weight:600;font-size:15px;color:#dce6f8}
+  .tile .d{color:var(--muted);font-size:12.5px;margin-top:4px;word-break:break-all}
+  .tile .b{display:inline-block;font-size:11px;color:var(--muted);border:1px solid var(--line);
+           border-radius:999px;padding:1px 7px;margin-top:8px}
+  .tile .b.lock{color:#ffd479;border-color:#4a3c1e}
   .empty{color:var(--muted);font-size:14px;padding:6px 0}
+  [hidden]{display:none !important}
 </style>
 </head>
 <body>
@@ -41,13 +49,19 @@
 
   <section class="card">
     <div class="row"><strong>子页面</strong><span class="badge" id="moduleCount">0</span></div>
-    <div id="modules"><div class="empty">还没有接入的模块。</div></div>
+    <div class="tiles" id="modules"><div class="empty">还没有接入的模块。</div></div>
   </section>
 
   <section class="card" id="mapsCard" hidden>
     <div class="row"><strong>地图入口</strong><span class="badge" id="mapCount">0</span></div>
     <div class="hint">dynmap / squaremap / MTR 原版地图由门户统一转发，不需要登录。</div>
-    <div id="maps"></div>
+    <div class="tiles" id="maps"></div>
+  </section>
+
+  <section class="card" id="linksCard" hidden>
+    <div class="row"><strong>其他入口</strong><span class="badge" id="linkCount">0</span></div>
+    <div class="hint">由其他模组或服主注册的页面；带 ↗ 的会新标签打开。</div>
+    <div class="tiles" id="links"></div>
   </section>
 </main>
 <script>
@@ -72,40 +86,66 @@
     location.reload();
   });
 
-  const list = $('modules');
-  if (state.modules && state.modules.length) {
-    list.innerHTML = '';
-    for (const m of state.modules) {
-      const row = document.createElement('div');
-      row.className = 'module';
-      const title = document.createElement('span');
-      title.textContent = m.title;
-      const link = document.createElement('a');
-      link.href = m.path;
-      link.textContent = '打开 →';
-      row.append(title, link);
-      list.append(row);
+  // 一个入口按钮：标题 + 说明 + 角标
+  function tile(entry, opts) {
+    const a = document.createElement('a');
+    a.className = 'tile';
+    a.href = entry.path || entry.url;
+    if (opts.external) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+    }
+    const t = document.createElement('div');
+    t.className = 't';
+    t.textContent = entry.title + (opts.external ? ' ↗' : '');
+    a.append(t);
+    const desc = entry.description || opts.description || entry.path || entry.url;
+    if (desc) {
+      const d = document.createElement('div');
+      d.className = 'd';
+      d.textContent = desc;
+      a.append(d);
+    }
+    if (opts.locked) {
+      const b = document.createElement('span');
+      b.className = 'b lock';
+      b.textContent = '需登录';
+      a.append(b);
+    } else if (opts.badge) {
+      const b = document.createElement('span');
+      b.className = 'b';
+      b.textContent = opts.badge;
+      a.append(b);
+    }
+    return a;
+  }
+
+  const modules = state.modules || [];
+  if (modules.length) {
+    const box = $('modules');
+    box.innerHTML = '';
+    for (const m of modules) {
+      box.append(tile(m, {locked: !!m.requiresLogin, external: false, badge: m.requiresLogin ? '' : '无需登录'}));
     }
   }
-  $('moduleCount').textContent = (state.modules || []).length;
+  $('moduleCount').textContent = modules.length;
 
   const maps = state.maps || [];
   if (maps.length) {
     const box = $('maps');
     box.innerHTML = '';
-    for (const m of maps) {
-      const row = document.createElement('div');
-      row.className = 'module';
-      const title = document.createElement('span');
-      title.textContent = m.title;
-      const link = document.createElement('a');
-      link.href = m.path;
-      link.textContent = '打开 →';
-      row.append(title, link);
-      box.append(row);
-    }
+    for (const m of maps) box.append(tile(m, {external: false, description: m.path}));
     $('mapsCard').hidden = false;
     $('mapCount').textContent = maps.length;
+  }
+
+  const links = state.links || [];
+  if (links.length) {
+    const box = $('links');
+    box.innerHTML = '';
+    for (const l of links) box.append(tile(l, {external: !!l.external, description: l.description || l.url}));
+    $('linksCard').hidden = false;
+    $('linkCount').textContent = links.length;
   }
 })();
 </script>

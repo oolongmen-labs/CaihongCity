@@ -24,8 +24,18 @@ public final class Portal {
     /** 登录地址。 */
     public static final String LOGIN_PATH = "/login";
 
-    /** 门户里展示的一个子模块。 */
-    public record Module(String id, String title, String path) {
+    /** 门户里展示的一个子模块。{@code requiresLogin} 只用于页面上的「需登录」标记。 */
+    public record Module(String id, String title, String path, boolean requiresLogin) {
+    }
+
+    /**
+     * 门户首页上的一个外部入口：给「不挂在门户前缀下」的页面用，比如另一个模组自己监听的端口、
+     * 或者完全外部的站点。
+     *
+     * @param url      {@code https://…} 绝对地址，或以 {@code /} 开头的站内路径
+     * @param external 绝对地址为 true，页面会新标签打开
+     */
+    public record Link(String id, String title, String url, String description, boolean external) {
     }
 
     /** 子模块的请求处理器；session 可能为 null（匿名访问）。 */
@@ -39,6 +49,7 @@ public final class Portal {
     }
 
     private static final List<Registration> MODULES = new CopyOnWriteArrayList<>();
+    private static final List<Link> LINKS = new CopyOnWriteArrayList<>();
 
     static PortalConfig config;
     static AccountStore accounts;
@@ -77,7 +88,43 @@ public final class Portal {
     }
 
     public static List<Module> modules() {
-        return MODULES.stream().map(m -> new Module(m.id(), m.title(), m.path())).toList();
+        return MODULES.stream().map(m -> new Module(m.id(), m.title(), m.path(), m.requiresLogin())).toList();
+    }
+
+    /**
+     * 在门户首页加一个按钮，指向本模组自己的网址。适用于页面不在门户前缀下的情况
+     * （例如模组自己监听的 {@code http://host:8888/}）。
+     *
+     * <p>只接受 {@code http://} / {@code https://} 绝对地址或站内 {@code /} 开头路径；
+     * 其它形式（{@code javascript:}、{@code //host}、相对路径）一律拒绝并记 WARN，
+     * 避免把门户首页变成跳板。同一个 {@code id} 重复注册时后注册的生效。</p>
+     */
+    public static void registerLink(String id, String title, String url) {
+        registerLink(id, title, url, "");
+    }
+
+    public static void registerLink(String id, String title, String url, String description) {
+        if (id == null || id.isBlank() || title == null || title.isBlank()) {
+            CaihongPortal.LOGGER.warn("门户入口注册失败：id/title 不能为空");
+            return;
+        }
+        final String target = url == null ? "" : url.trim();
+        final boolean external;
+        if (target.startsWith("https://") || target.startsWith("http://")) {
+            external = true;
+        } else if (target.startsWith("/") && !target.startsWith("//")) {
+            external = false;
+        } else {
+            CaihongPortal.LOGGER.warn("门户入口 {} 的地址不合法，已忽略：{}", id, target);
+            return;
+        }
+        LINKS.removeIf(l -> l.id().equals(id));
+        LINKS.add(new Link(id, title, target, description == null ? "" : description, external));
+        CaihongPortal.LOGGER.info("门户已注册入口 {} → {}{}", id, target, external ? "（外部）" : "");
+    }
+
+    public static List<Link> links() {
+        return List.copyOf(LINKS);
     }
 
     /** 当前请求的登录会话，未登录返回 null。 */
