@@ -31,6 +31,16 @@
    网络中断保留 .part、最多重试 3 次（退避 0.6s/1.2s）；mods/ 有改动 → 结束提示需重启
 ```
 
+## 2.1 可配置项（全部可在配置文件或《模组菜单》/设置页改）
+
+| 组 | 项 |
+| --- | --- |
+| 常用 | `manifest_url`、`public_key`、`root`、`startup_mode`（只拉清单/拉清单并比对/都不做）、`language` |
+| 网络与下载 | `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`、`cleanup_part`、`part_keep_days` |
+| 安全与界面 | `allowed_dirs`、`allowed_extensions`、`allow_mods`、`open_key`、`show_same`、`show_skipped`、`max_rows` |
+
+设计约束：**界面上出现的每一个数字、开关、文案都来自配置或 {@code Lang}，不在 Screen 里写死**。
+
 ## 3. 清单契约
 
 ```json
@@ -60,7 +70,7 @@
 | 面 | 处理 |
 | --- | --- |
 | 路径穿越 | `..`、前导 `/`、含 `:` 一律拒绝；`root.resolve(target).normalize()` 后再 `startsWith(root)` 校验 |
-| 任意目录写入 | `allowed_dirs` 白名单（默认 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`），不在表内标 `BLOCKED` |
+| 任意目录写入 | `allowed_dirs` 白名单（默认 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`）+ `allowed_extensions` 后缀白名单 + `allow_mods` 独立开关，任一不满足即 `BLOCKED` |
 | 半成品文件 | 只写 `.part`，校验通过才替换；失败删 `.part` |
 | 覆盖丢失 | 默认先备份 `.bak` |
 | 清单被篡改 | **已支持 Ed25519 签名**：`public_key` 非空即强制验签，`.sig` 缺失或验不过整份拒绝；留空则不验（兼容旧配置，日志会警告） |

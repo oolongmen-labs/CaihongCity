@@ -6,8 +6,9 @@ import com.caihongcity.assets.manifest.Manifest;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import com.caihongcity.assets.Net;
+
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -115,7 +116,8 @@ public final class SyncJob {
 
         final Path part = target.resolveSibling(target.getFileName() + ".part");
         Exception last = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        final int maxAttempts = Math.max(1, config.maxRetries());
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 fetchInto(entry, part);
                 last = null;
@@ -126,8 +128,8 @@ public final class SyncJob {
                 if (e instanceof IntegrityException) {
                     Files.deleteIfExists(part);
                 }
-                if (attempt < MAX_ATTEMPTS) {
-                    Thread.sleep(Math.min(4000L, 600L * attempt));
+                if (attempt < maxAttempts) {
+                    Thread.sleep(Math.min(10000L, (long) config.retryBackoffMs() * attempt));
                 }
             }
         }
@@ -136,10 +138,7 @@ public final class SyncJob {
         }
 
         verify(entry, part);
-        if (config.backupBeforeOverwrite() && Files.isRegularFile(target)) {
-            Files.copy(target, target.resolveSibling(target.getFileName() + ".bak"),
-                    StandardCopyOption.REPLACE_EXISTING);
-        }
+        backup(config, target);
         try {
             Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
@@ -165,10 +164,7 @@ public final class SyncJob {
             return; // 上次已经下完，只差校验，交给 verify
         }
 
-        final HttpURLConnection conn = (HttpURLConnection) new URL(entry.url()).openConnection();
-        conn.setConnectTimeout(config.timeoutSeconds() * 1000);
-        conn.setReadTimeout(config.timeoutSeconds() * 1000);
-        conn.setRequestProperty("User-Agent", "CaihongCity-Assets/" + CaihongAssets.VERSION);
+        final HttpURLConnection conn = Net.open(entry.url(), config);
         if (have > 0) {
             CaihongAssets.LOGGER.info("从 {} 字节处续传：{}", have, entry.target());
             conn.setRequestProperty("Range", "bytes=" + have + "-");
@@ -245,6 +241,40 @@ public final class SyncJob {
     private static final class IntegrityException extends Exception {
         IntegrityException(String message) {
             super(message);
+        }
+    }
+
+    /**
+     * 覆盖前备份：{@code backup_keep<=1} 时写单个 {@code .bak}；大于 1 时写带时间戳的
+     * {@code .bak.20261212-153000}，并按配置只留最近 N 份。
+     */
+    private static void backup(AssetsConfig config, Path target) throws Exception {
+        if (!config.backupBeforeOverwrite() || config.backupKeep() <= 0 || !Files.isRegularFile(target)) {
+            return;
+        }
+        final String stamp = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        final Path bak = target.resolveSibling(target.getFileName() + (config.backupKeep() <= 1
+                ? ".bak" : ".bak." + stamp));
+        Files.copy(target, bak, StandardCopyOption.REPLACE_EXISTING);
+        if (config.backupKeep() > 1) {
+            prune(target, config.backupKeep());
+        }
+    }
+
+    /** 只保留最近 {@code keep} 份 {@code .bak.*}。 */
+    private static void prune(Path target, int keep) {
+        try (var stream = Files.list(target.getParent())) {
+            final List<Path> baks = stream
+                    .filter(f -> f.getFileName().toString().startsWith(target.getFileName() + ".bak."))
+                    .sorted(java.util.Comparator.comparing(
+                            (Path f) -> f.getFileName().toString()).reversed())
+                    .toList();
+            for (int i = keep; i < baks.size(); i++) {
+                Files.deleteIfExists(baks.get(i));
+            }
+        } catch (Exception ignored) {
+            // 清理失败不影响主流程
         }
     }
 

@@ -25,7 +25,7 @@ public final class SyncPlan {
         CHANGED,
         /** 已经一致，不用动。 */
         SAME,
-        /** 目标路径不在配置的白名单目录里，拒绝写入。 */
+        /** 目标路径不在白名单目录/后缀里，拒绝写入。 */
         BLOCKED,
         /** 该条目不适配本机的游戏版本，跳过。 */
         SKIPPED
@@ -57,7 +57,7 @@ public final class SyncPlan {
                 items.add(new Item(e, State.SKIPPED, target, null, -1L));
                 continue;
             }
-            if (!config.isAllowedTarget(target)) {
+            if (!config.isAllowedExtension(target) || !config.isAllowedTarget(target)) {
                 items.add(new Item(e, State.BLOCKED, target, null, -1L));
                 continue;
             }

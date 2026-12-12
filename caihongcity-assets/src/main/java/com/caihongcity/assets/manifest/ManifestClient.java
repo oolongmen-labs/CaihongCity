@@ -4,8 +4,9 @@ import com.caihongcity.assets.AssetsConfig;
 import com.caihongcity.assets.CaihongAssets;
 
 import java.io.InputStream;
+import com.caihongcity.assets.Net;
+
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 
@@ -51,10 +52,7 @@ public final class ManifestClient {
     }
 
     private static byte[] get(String url, AssetsConfig config, String accept) throws Exception {
-        final HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(config.timeoutSeconds() * 1000);
-        conn.setReadTimeout(config.timeoutSeconds() * 1000);
-        conn.setRequestProperty("User-Agent", "CaihongCity-Assets/" + CaihongAssets.VERSION);
+        final HttpURLConnection conn = Net.open(url, config);
         conn.setRequestProperty("Accept", accept);
         try {
             final int code = conn.getResponseCode();

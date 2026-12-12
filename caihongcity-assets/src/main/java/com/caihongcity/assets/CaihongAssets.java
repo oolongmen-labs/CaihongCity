@@ -10,6 +10,9 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -41,6 +44,7 @@ public final class CaihongAssets implements ClientModInitializer {
     private static volatile String manifestError;
     private static volatile long manifestFetchedAt;
     private static KeyBinding openKey;
+    private static volatile com.caihongcity.assets.sync.SyncPlan lastPlan;
 
     @Override
     public void onInitializeClient() {
@@ -49,7 +53,7 @@ public final class CaihongAssets implements ClientModInitializer {
                 config.manifestUrl().isBlank() ? "未配置" : config.manifestUrl());
 
         openKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                KEY_OPEN, InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, KEY_CATEGORY));
+                KEY_OPEN, InputUtil.Type.KEYSYM, keyCodeOf(config.openKey()), KEY_CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openKey.wasPressed()) {
@@ -57,15 +61,67 @@ public final class CaihongAssets implements ClientModInitializer {
             }
         });
 
-        // 启动即拉清单：只拿索引，不动任何资源文件
+        // 启动动作按配置：只拉清单 / 拉清单并自动比对（不下载）/ 什么都不做
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
-            if (AssetsConfig.get().autoCheckOnStart()) {
-                refreshManifestAsync(false);
+            final AssetsConfig cfg = AssetsConfig.get();
+            if (cfg.startup() == AssetsConfig.Startup.MANUAL) {
+                return;
             }
+            if (cfg.cleanupPart()) {
+                cleanupStaleParts(cfg);
+            }
+            refreshManifestAsync(false);
         });
 
         if (config.manifestUrl().isBlank()) {
             LOGGER.warn("manifest_url 为空：资源助手不会下载任何东西，先在 {} 里填清单地址", AssetsConfig.RELATIVE);
+        }
+    }
+
+    /**
+     * 把配置里的按键名解析成 GLFW 键码：{@code K}、{@code F7}、{@code right_shift}、{@code escape} 都行，
+     * 空或认不出来的返回 {@code GLFW_KEY_UNKNOWN}（＝未绑定，玩家可在原版按键绑定里自选）。
+     */
+    public static int keyCodeOf(String name) {
+        if (name == null || name.isBlank()) {
+            return GLFW.GLFW_KEY_UNKNOWN;
+        }
+        String n = name.trim().toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+        if (n.startsWith("key.keyboard.")) {
+            n = n.substring("key.keyboard.".length());
+        }
+        try {
+            final InputUtil.Key key = InputUtil.fromTranslationKey("key.keyboard." + n);
+            return key.getCode();
+        } catch (Exception e) {
+            LOGGER.warn("按键名无法识别：{}（改为未绑定）", name);
+            return GLFW.GLFW_KEY_UNKNOWN;
+        }
+    }
+
+    /** 启动时清掉过期残留的 {@code .part}（默认保留 7 天，0 天＝全部清掉）。 */
+    private static void cleanupStaleParts(AssetsConfig config) {
+        final Path root = config.rootDir();
+        final long cutoff = System.currentTimeMillis() - (long) config.partKeepDays() * 24L * 3600L * 1000L;
+        final int[] removed = {0};
+        try (var walk = Files.walk(root, 6)) {
+            walk.filter(Files::isRegularFile)
+                    .filter(f -> f.getFileName().toString().endsWith(".part"))
+                    .forEach(f -> {
+                        try {
+                            if (Files.getLastModifiedTime(f).toMillis() < cutoff) {
+                                Files.deleteIfExists(f);
+                                removed[0]++;
+                            }
+                        } catch (Exception ignored) {
+                            // 单个文件失败不影响启动
+                        }
+                    });
+        } catch (Exception e) {
+            LOGGER.debug("清理残留 .part 时出错：{}", e.toString());
+        }
+        if (removed[0] > 0) {
+            LOGGER.info("已清理 {} 个过期 .part", removed[0]);
         }
     }
 
@@ -83,6 +139,16 @@ public final class CaihongAssets implements ClientModInitializer {
             manifest = m;
             manifestFetchedAt = System.currentTimeMillis();
             LOGGER.info("资源清单已就绪：版本 {}，{} 个文件", m.version(), m.files().size());
+            if (AssetsConfig.get().startup() == AssetsConfig.Startup.CHECK_ONLY) {
+                // 只比对不下载：算一遍哈希，把结果留给界面直接看
+                new Thread(() -> {
+                    final com.caihongcity.assets.sync.SyncPlan plan =
+                            com.caihongcity.assets.sync.SyncPlan.build(m, AssetsConfig.get());
+                    lastPlan = plan;
+                    LOGGER.info("启动比对完成：共 {} 个，已一致 {} 个，待下载 {} 个",
+                            plan.total(), plan.sameCount(), plan.pending().size());
+                }, "caihong-assets-startup-check").start();
+            }
         });
     }
 
@@ -92,6 +158,14 @@ public final class CaihongAssets implements ClientModInitializer {
 
     public static String manifestError() {
         return manifestError;
+    }
+
+    public static com.caihongcity.assets.sync.SyncPlan lastPlan() {
+        return lastPlan;
+    }
+
+    public static void setLastPlan(com.caihongcity.assets.sync.SyncPlan plan) {
+        lastPlan = plan;
     }
 
     public static long manifestFetchedAt() {
