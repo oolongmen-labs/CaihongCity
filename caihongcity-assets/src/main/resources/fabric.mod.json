@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "caihongcity_assets",
+  "version": "${version}",
+  "name": "彩虹市：资源助手",
+  "description": "启动时拉取远端资源清单，玩家按按钮一键补齐缺失或已变更的资源文件（资源包、配置等）。仅客户端安装，对比用哈希，不覆盖未变更的文件。",
+  "authors": ["CaihongCity"],
+  "contact": {
+    "homepage": "https://github.com/oolongmen-labs/CaihongCity",
+    "sources": "https://github.com/oolongmen-labs/CaihongCity"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.caihongcity.assets.CaihongAssets"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "fabric-api": "*",
+    "minecraft": "1.20.1"
+  }
+}
