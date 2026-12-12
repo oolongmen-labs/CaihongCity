@@ -81,6 +81,12 @@
 | POST | `/api/nick` | 仅独立模式：`{"name":"…"}` 设置昵称 |
 | POST | `/api/logout` | 独立模式清昵称；门户模式用门户的 `/api/logout` |
 
+## 控制台汉化（ServerLang）
+
+命令回执改成「key + 中文兜底」：装了 ServerLang 时注册 `en_us` / `zh_cn` 语言表，控制台跟着
+`/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理命令输出链）。
+新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
+
 ## 排错
 
 - **网页 404**：确认门户已启动，且 `/api/state` 的 `modules` 里有 `chat`

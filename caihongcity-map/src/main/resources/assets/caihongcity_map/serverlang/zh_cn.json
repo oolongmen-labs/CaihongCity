@@ -1,0 +1,4 @@
+{
+  "caihongcity.map.cmd.failed": "执行失败：%s",
+  "caihongcity.map.cmd.exitCode": "退出码 %s（详情见上方输出）"
+}

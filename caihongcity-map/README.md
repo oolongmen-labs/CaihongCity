@@ -163,6 +163,12 @@ CSS 改不动线宽、圆角与配色，最多给 canvas 加 `filter` 粗调。�
   其它请求（`main-*.js`、API、字体）照旧走 `WebserverResources`。
 - 任何异常都只打日志、不取消原注册，**MTR 起不来地图也不会因为本模组崩服**。
 
+## 控制台汉化（ServerLang）
+
+命令回执改成「key + 中文兜底」：装了 ServerLang 时注册 `en_us` / `zh_cn` 语言表，控制台跟着
+`/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理命令输出链）。
+新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
+
 ## 构建
 
 MTR 4.0.5 不在公共 maven（Modrinth maven 在本机代理下不可用），编译期用本地 jar：

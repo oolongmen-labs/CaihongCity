@@ -1,0 +1,16 @@
+{
+  "caihongcity.portal.acct.exists": "You already have a web account; use /account change <old> <new> to change the password",
+  "caihongcity.portal.acct.pending": "There is already a pending verification; finish it in the browser or wait for it to expire",
+  "caihongcity.portal.acct.oldWrong": "Old password is incorrect",
+  "caihongcity.portal.acct.noWrapper": "Do not run this through execute / function; type it yourself in the chat bar",
+  "caihongcity.portal.acct.playerOnly": "This command can only be run in game by the player themselves (prevents execute spoofing)",
+  "caihongcity.portal.acct.dedicatedOnly": "Web accounts are only available on a dedicated server",
+  "caihongcity.portal.acct.providerMissing": "No verification provider is configured (yggdrasil.api_root in config/caihongcity-portal/config.json)",
+  "caihongcity.portal.acct.passwordLength": "Password must be between %s and 64 characters",
+  "caihongcity.portal.acct.passwordSameAsName": "Password must not be the same as your player name",
+  "caihongcity.portal.acct.linkHover": "Click to open in the browser",
+  "caihongcity.portal.acct.linkTitleCreate": "[Creating a web account] Open the link below within %s minutes and verify with %s:",
+  "caihongcity.portal.acct.linkTitleChange": "[Changing the web password] Open the link below within %s minutes and verify with %s:",
+  "caihongcity.portal.acct.linkNoteCreate": "The account is created only after verification; the link is single-use and expires.",
+  "caihongcity.portal.acct.linkNoteChange": "The new password takes effect only after verification; the link is single-use and expires."
+}

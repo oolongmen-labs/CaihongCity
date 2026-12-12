@@ -143,6 +143,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
 | 资源助手设计 | `docs/ASSETS_HELPER_DESIGN.md` | 入口、勾选、哈希比对、增量下载、签名、硬边界 | 改资源助手，或部署清单托管 |
+| 控制台汉化兼容 | `docs/SERVERLANG_COMPAT.md` | 命令文案的 key + 兜底机制、语言表放哪、覆盖与不覆盖范围、加新文案步骤、复验命令 | 装/升级 serverlang、控制台语言不对、想加新文案 |
 | 资源助手测试 | `docs/ASSETS_HELPER_TESTING.md` | 服务端自测命令、12 条客户端用例、判据速查、排错表 | **发版前**、第一次部署、排查「没生效」 |
 | 资源助手模块 | `caihongcity-assets/README.md` | 配置项、清单格式、使用步骤、边界 | 安装/配置客户端资源助手 |
 | 资源托管工具 | `tools/assets-host/README.md` | `scan` 生成清单 / `serve` 内嵌 HTTP、目录约定、参数、安全提醒 | 在服务器上托管清单与资源文件 |
@@ -319,6 +320,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Route tool / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | Web tool, OPanel extension, port/key/login, API contract | Changing the tool page, OPanel integration or permissions |
 | Portal design | `docs/PORTAL_DESIGN.md` | Portal architecture, routing, account flow, module API, security boundary | Changing the portal, login, sessions or module integration |
 | Assets helper design | `docs/ASSETS_HELPER_DESIGN.md` | Entry points, selection, hash compare, incremental download, signing, hard boundaries | Changing the helper, or hosting the manifest |
+| ServerLang compatibility | `docs/SERVERLANG_COMPAT.md` | Key + fallback mechanism for command text, where the language tables live, what is covered, how to add a message, how to re-verify | Installing/upgrading serverlang, wrong console language, adding a message |
 | Assets helper testing | `docs/ASSETS_HELPER_TESTING.md` | Server-side self-check commands, 12 client cases, evidence table, troubleshooting | **Before a release**, first deployment, debugging "it did nothing" |
 | Assets helper module | `caihongcity-assets/README.md` | Config keys, manifest format, usage, boundaries | Installing or configuring the client helper |
 | Assets hosting tool | `tools/assets-host/README.md` | `scan` to build a manifest / `serve` embedded HTTP, layout, options, safety notes | Hosting the manifest and files on a server |
@@ -355,6 +357,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 ---
 
 ## 变更记录（仅中文）
+
+- 2026-12-12：三个服务端模块（门户 / 聊天室 / 地图）**兼容 ServerLang（汉化控制台）**：命令回执改成 `L10n.t(key, 中文兜底, args)`，装了 ServerLang 时反射注册 `en_us` / `zh_cn` 语言表（`assets/<modid>/serverlang/*.json`），控制台按 `/serverlang set` 输出；没装则照旧显示中文。`fabric.mod.json` 只写 `recommends`，不硬依赖。踩到的坑写进 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md)：语言表若放 `assets/<modid>/lang/`，Fabric 专用服务端会把它并入服务器语言表，导致没装 ServerLang 也全变英文。测试服实测 `zh_cn` / `en_us` 双向通过、`serverlang missing` 无本模组 key。
 
 - 2026-12-12：补**资源助手测试文档** [`docs/ASSETS_HELPER_TESTING.md`](docs/ASSETS_HELPER_TESTING.md)：服务端 `curl` 自测（两次 scan 哈希一致、`Range` 206、越界 404、签名验签）、12 条客户端用例（清单加载/三入口/默认勾选/落盘/SHA 一致/幂等/变更只下一条/断点续传/签名四种场景/越界拒绝/不合规仅提示/版本过滤/设置生效）、判据速查与排错表；仓库内置 `tools/assets-host/example/`（两个小文件 + 清单）供五分钟冒烟；`docs/STATUS.md` 新增第 11 条「资源助手」链路，`docs/COMMANDS.md` 记录 `/caihong assets` 为客户端命令。
 
@@ -406,14 +410,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 - 2026-12-06：线路图页搜索按「为什么看不见」区分：种类被关掉的站**仍能搜到**，打开时自动打开相关种类并标提示；
   被铁路仪表板「在线路图上隐藏」的站不再出现在搜索结果里（两种混合时以能否恢复显示为准）。
-
-- 2026-12-06：图例元素（`legend: true` 或 `legend.json` 的 keys，减去 `disable`）彻底退出绑定候选：
-  「线路图车站」下拉与「按站名重建」都不再出现图例节点（实测 116 → 104，13 个里 1 个已被 `disable` 放回）。
-
-- 2026-12-06：线路图页可见性彻底改成**两档**——「全览」（整张线网完整落在可见范围内，只显示最高优先级车站）
-  与「局部」（线网超出可见范围，只实时计算/绘制视口内元素），删除所有「全量可见性计算」与旧的 `bands` 比例分档；
-  缩放范围改为「最小＝整张图刚好占屏幕高/宽 2/3、最大＝精确 `maxZoom`（默认 6）」，滚轮/按钮/接口统一走同一套上下限；
-  每次进入页面自动用「适中」比例（全览比例 × 1.6）；`window.CaihongMap` 补齐视图/缩放/可见性/维度/玩家等接口，
-  并提供 `window.M` 别名（固定维护在 `caihongcity-map/CUSTOMIZE.md`）。
-
-

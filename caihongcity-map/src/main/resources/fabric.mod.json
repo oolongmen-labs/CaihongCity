@@ -25,6 +25,7 @@
     "mtr": ">=4.0.5 <4.1.0"
   },
   "recommends": {
-    "caihongcity_portal": "*"
+    "caihongcity_portal": "*",
+    "serverlang": "*"
   }
 }

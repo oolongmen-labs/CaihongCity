@@ -1,5 +1,6 @@
 package com.caihongcity.map.command;
 
+import com.caihongcity.map.L10n;
 import com.caihongcity.map.tool.ToolCli;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -126,7 +127,7 @@ public final class MapCommand {
             code = new ToolCli().run(full.toArray(new String[0]), stream);
         } catch (Throwable t) {
             LOGGER.error("执行 /caihongtransit {} 失败", String.join(" ", args), t);
-            context.getSource().sendError(Text.literal("执行失败：" + t.getMessage()));
+            context.getSource().sendError(L10n.t("cmd.failed", "执行失败：%s", t.getMessage()));
             return 0;
         }
         stream.flush();
@@ -141,7 +142,7 @@ public final class MapCommand {
             context.getSource().sendFeedback(() -> Text.literal(output), false);
         }
         if (echo && code != 0) {
-            context.getSource().sendError(Text.literal("退出码 " + code + "（详情见上方输出）"));
+            context.getSource().sendError(L10n.t("cmd.exitCode", "退出码 %s（详情见上方输出）", code));
         }
         return code == 0 ? 1 : 0;
     }

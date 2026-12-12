@@ -1,0 +1,4 @@
+{
+  "caihongcity.map.cmd.failed": "Failed: %s",
+  "caihongcity.map.cmd.exitCode": "Exit code %s (see the output above)"
+}

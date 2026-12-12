@@ -192,6 +192,18 @@ const state = await fetch('/api/state').then(r => r.json());
 
 安全边界：门户不接触微软密码，不保存微软 access token / refresh token；只保留验证结果与 Minecraft UUID。`client_secret` 只放服务端配置或环境变量，不写日志、不进 jar。
 
+## 控制台汉化（ServerLang）
+
+命令回执改成「key + 中文兜底」：装了 [ServerLang](../docs/SERVERLANG_COMPAT.md) 时注册 `en_us` / `zh_cn`
+语言表，控制台跟着 `/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理
+命令输出链）。新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
+
+## 控制台汉化（ServerLang）
+
+命令回执改成「key + 中文兜底」：装了 ServerLang 时注册 `en_us` / `zh_cn` 语言表，控制台跟着
+`/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理命令输出链）。
+新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
+
 ## 构建
 
 ```bash

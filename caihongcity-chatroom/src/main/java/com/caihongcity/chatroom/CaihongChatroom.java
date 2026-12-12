@@ -32,6 +32,7 @@ public final class CaihongChatroom implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        L10n.registerIntoServerLang();
         config = ChatroomConfig.get();
         final ChatStore store = new ChatStore(ChatroomConfig.dir().resolve("history.jsonl"), config.historySize());
         service = new ChatService(store, config);

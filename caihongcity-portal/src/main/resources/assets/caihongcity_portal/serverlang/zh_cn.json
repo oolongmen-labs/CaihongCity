@@ -1,0 +1,16 @@
+{
+  "caihongcity.portal.acct.exists": "你已经注册过网页账号；改密请用 /account change <旧密码> <新密码>",
+  "caihongcity.portal.acct.pending": "已经有一个待验证请求了，请先在浏览器完成，或等它过期",
+  "caihongcity.portal.acct.oldWrong": "旧密码不正确",
+  "caihongcity.portal.acct.noWrapper": "不要通过 execute / function 执行该命令；请玩家本人在聊天栏直接输入",
+  "caihongcity.portal.acct.playerOnly": "该命令只能在游戏内由玩家本人执行（防止 execute 冒充）",
+  "caihongcity.portal.acct.dedicatedOnly": "网页账户只在专用服务器上可用",
+  "caihongcity.portal.acct.providerMissing": "服务器还没有配置身份验证方式（config/caihongcity-portal/config.json 的 yggdrasil.api_root）",
+  "caihongcity.portal.acct.passwordLength": "密码长度需要在 %s–64 个字符之间",
+  "caihongcity.portal.acct.passwordSameAsName": "密码不能和角色名相同",
+  "caihongcity.portal.acct.linkHover": "点击在浏览器打开",
+  "caihongcity.portal.acct.linkTitleCreate": "[创建网页账号] 请在 %s 分钟内打开下面的链接，用 %s 验证身份：",
+  "caihongcity.portal.acct.linkTitleChange": "[修改网页密码] 请在 %s 分钟内打开下面的链接，用 %s 验证身份：",
+  "caihongcity.portal.acct.linkNoteCreate": "验证通过后，创建网页账号才会生效；链接一次性、过期作废。",
+  "caihongcity.portal.acct.linkNoteChange": "验证通过后，重新设置密码才会生效；链接一次性、过期作废。"
+}

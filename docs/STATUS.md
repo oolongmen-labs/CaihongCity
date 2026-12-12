@@ -157,6 +157,20 @@
 
 > 逐条用例、预期与排错见 [`ASSETS_HELPER_TESTING.md`](ASSETS_HELPER_TESTING.md)。
 
+### 12. 控制台汉化（ServerLang 兼容）
+
+| 环节 | 状态 | 说明 / 证据 |
+|---|---|---|
+| 三个服务端模块的命令文案改 key + 兜底 | ✅ 已实现 | 门户 14 条、聊天室 1 条、地图 2 条 |
+| 反射注册语言表（不硬依赖） | ✅ 已实现 | `fabric.mod.json` 只写 `recommends`；未装时返回 0 |
+| 未装 ServerLang 回退中文 | ✅ 实测 | 测试服控制台 `caihong chat url` → `聊天室：http://localhost:8890/chat/` |
+| 装 ServerLang 切 `en_us` / `zh_cn` | ✅ 实测 | `Chatroom: http://…` 与 `聊天室：http://…` 双向通过 |
+| `serverlang missing` 不含本模组 key | ✅ 实测 | 切语言后无 `caihongcity.*` 缺失记录 |
+| 日志行（`LOGGER.info`）跟随控制台语言 | ⛔ 不做 | ServerLang 只钩命令输出链，SLF4J 日志不在其范围 |
+| 玩家客户端显示英文 | ⛔ 不做 | 玩家一般不装服务端模组，按兜底显示中文，与原行为一致 |
+
+> 详细说明与复验命令见 [`SERVERLANG_COMPAT.md`](SERVERLANG_COMPAT.md)。
+
 ---
 
 ## 二、实机测试清单
@@ -196,6 +210,7 @@
 - [ ] 彩虹币各面额贴图与钱包界面
 - [ ] 中文世界名（如「蛋市」）在三个地图页都能正常出图
 - [ ] 资源助手：清单加载、勾选下载、断点续传、越界拒绝（详见 `ASSETS_HELPER_TESTING.md`）
+- [ ] 玩家执行 `/account`、`/caihong chat url` 看到中文（兜底生效）；控制台装 ServerLang 后切英文仍正常
 
 ---
 

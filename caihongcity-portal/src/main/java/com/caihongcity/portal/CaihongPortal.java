@@ -34,6 +34,10 @@ public final class CaihongPortal implements ModInitializer {
             LOGGER.error("网页门户只支持专用服务端，当前环境不是 server，已禁用");
             return;
         }
+        final int serverLangKeys = L10n.registerIntoServerLang();
+        if (serverLangKeys > 0) {
+            LOGGER.info("已接入 ServerLang（汉化控制台）：{} 条文案", serverLangKeys);
+        }
         final PortalConfig config = PortalConfig.get();
         final AccountStore accounts = new AccountStore();
         final PendingStore pending = new PendingStore(config.pendingMinutes(), config.pendingMaxAttempts());

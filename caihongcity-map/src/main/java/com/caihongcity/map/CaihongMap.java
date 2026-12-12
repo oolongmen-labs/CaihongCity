@@ -21,6 +21,7 @@ public final class CaihongMap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        L10n.registerIntoServerLang();
         final MapConfig config = MapConfig.load();
         final List<Path> created = new ArrayList<>(ThemeFiles.ensureDirectory());
 
