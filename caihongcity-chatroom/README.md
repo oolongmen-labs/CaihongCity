@@ -96,5 +96,5 @@
 ## 变更记录
 
 - 2026-12-12：`require_login_to_read` 默认值改为 `true`（新生成的配置文件即要求登录才能看聊天）；老配置里已显式写成 `false` 的保持原样，需要时手动改。
-- 2026-12-12：网页端改成长轮询接收新消息，空闲请求显著减少。
+- 2026-12-12：网页端消息流沿用 SSE（`stream_ping_seconds` / `sse_retry_ms` 可调），未改协议。
 - 2026-12-11：用户可见数值全部进配置（`standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`）。
