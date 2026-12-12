@@ -10,10 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 比对结果：把清单和本地文件对一遍，只留下「缺失」和「内容不同」的项。
+ * 比对结果：把清单和本地文件对一遍，给出「缺 / 不同 / 一致」以及是否合规。
  *
- * <p>两道闸：条目 {@code mc} 与本机版本不匹配直接跳过；目标路径不在白名单里标 {@link State#BLOCKED}，
- * 不下载也不删，只在界面上告诉玩家。不删本地多出来的文件——误删玩家自己放的东西代价太大。</p>
+ * <p>硬边界只有一条：目标必须落在当前版本文件夹内（{@code rootDir()}），越界直接判 {@link State#ESCAPED}，
+ * 不下载、不给选项。合规性（目录/后缀/是否允许 mods）只是提示——不合规也能下，界面会标出来。</p>
  */
 public final class SyncPlan {
 
@@ -25,16 +25,23 @@ public final class SyncPlan {
         CHANGED,
         /** 已经一致，不用动。 */
         SAME,
-        /** 目标路径不在白名单目录/后缀里，拒绝写入。 */
-        BLOCKED,
         /** 该条目不适配本机的游戏版本，跳过。 */
-        SKIPPED
+        SKIPPED,
+        /** 目标跑出了版本文件夹（`..`、绝对路径等），硬性拒绝。 */
+        ESCAPED
     }
 
-    /** 计划里的一项。 */
-    public record Item(Manifest.Entry entry, State state, String target, String localSha1, long localSize) {
+    /** 计划里的一项。{@code compliant=false} 表示不合规，仅作提示。 */
+    public record Item(Manifest.Entry entry, State state, String target, boolean compliant,
+                       String localSha1, long localSize) {
+
         public boolean needsDownload() {
             return state == State.MISSING || state == State.CHANGED;
+        }
+
+        /** 默认勾选：合规 + 本地没有。 */
+        public boolean defaultSelected() {
+            return compliant && state == State.MISSING;
         }
     }
 
@@ -54,16 +61,18 @@ public final class SyncPlan {
         for (Manifest.Entry e : manifest.files()) {
             final String target = e.target();
             if (!e.appliesTo(gameVersion)) {
-                items.add(new Item(e, State.SKIPPED, target, null, -1L));
+                items.add(new Item(e, State.SKIPPED, target, config.isCompliant(target), null, -1L));
                 continue;
             }
-            if (!config.isAllowedExtension(target) || !config.isAllowedTarget(target)) {
-                items.add(new Item(e, State.BLOCKED, target, null, -1L));
+            final Path file;
+            try {
+                file = root.resolve(target).normalize();
+            } catch (Exception ex) {
+                items.add(new Item(e, State.ESCAPED, target, false, null, -1L));
                 continue;
             }
-            final Path file = root.resolve(target).normalize();
             if (!file.startsWith(root)) {
-                items.add(new Item(e, State.BLOCKED, target, null, -1L));
+                items.add(new Item(e, State.ESCAPED, target, false, null, -1L));
                 continue;
             }
             String local = null;
@@ -84,7 +93,7 @@ public final class SyncPlan {
             } else {
                 state = State.SAME;
             }
-            items.add(new Item(e, state, target, local, size));
+            items.add(new Item(e, state, target, config.isCompliant(target), local, size));
         }
         return new SyncPlan(items);
     }
@@ -105,7 +114,16 @@ public final class SyncPlan {
         return (int) items.stream().filter(i -> i.state() == State.SAME).count();
     }
 
-    public int blockedCount() {
-        return (int) items.stream().filter(i -> i.state() == State.BLOCKED).count();
+    public int escapedCount() {
+        return (int) items.stream().filter(i -> i.state() == State.ESCAPED).count();
+    }
+
+    public int nonCompliantCount() {
+        return (int) items.stream().filter(i -> !i.compliant()).count();
+    }
+
+    /** 默认勾选项：合规且本地不存在。 */
+    public int defaultSelectedCount() {
+        return (int) items.stream().filter(Item::defaultSelected).count();
     }
 }

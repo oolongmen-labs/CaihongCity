@@ -31,7 +31,7 @@ public final class SyncJob {
     private static final int MAX_ATTEMPTS = 3;
 
     /** 单次任务的结果。 */
-    public record Result(int downloaded, int skipped, int failed, List<String> errors, boolean restartRequired) {
+    public record Result(int downloaded, int failed, List<String> errors, boolean restartRequired) {
     }
 
     /** 进度回调；全部在后台线程调用，界面侧自己切回主线程。 */
@@ -42,13 +42,19 @@ public final class SyncJob {
     }
 
     private final AssetsConfig config;
-    private final SyncPlan plan;
+    private final List<SyncPlan.Item> items;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicInteger done = new AtomicInteger();
 
+    /** 只下载计划里需要下载的项。 */
     public SyncJob(AssetsConfig config, SyncPlan plan) {
+        this(config, plan.pending());
+    }
+
+    /** 只下载指定的一批项（界面上勾选出来的那些）。 */
+    public SyncJob(AssetsConfig config, List<SyncPlan.Item> items) {
         this.config = config;
-        this.plan = plan;
+        this.items = List.copyOf(items);
     }
 
     public boolean running() {
@@ -60,7 +66,7 @@ public final class SyncJob {
         if (!running.compareAndSet(false, true)) {
             return;
         }
-        final List<SyncPlan.Item> pending = plan.pending();
+        final List<SyncPlan.Item> pending = this.items;
         final int total = pending.size();
         final AtomicInteger failed = new AtomicInteger();
         final AtomicBoolean restartRequired = new AtomicBoolean(false);
@@ -98,7 +104,7 @@ public final class SyncJob {
                 }
             }
             running.set(false);
-            listener.onFinished(new Result(total - failed.get(), plan.sameCount(), failed.get(),
+            listener.onFinished(new Result(total - failed.get(), failed.get(),
                     List.copyOf(errors), restartRequired.get()));
         }, "caihong-assets-waiter");
         waiter.setDaemon(true);
@@ -286,7 +292,7 @@ public final class SyncJob {
     /** 给界面用的「预计下载字节数」。 */
     public long pendingBytes() {
         long sum = 0;
-        for (SyncPlan.Item i : plan.pending()) {
+        for (SyncPlan.Item i : items) {
             if (i.entry().size() > 0) {
                 sum += i.entry().size();
             }
@@ -294,7 +300,7 @@ public final class SyncJob {
         return sum;
     }
 
-    public SyncPlan plan() {
-        return plan;
+    public List<SyncPlan.Item> items() {
+        return items;
     }
 }

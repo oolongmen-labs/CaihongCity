@@ -14,6 +14,11 @@ public final class Lang {
 
     static {
         put("screen.assets", "彩虹市 · 资源助手", "CaihongCity · Assets");
+        put("screen.download", "彩虹市 · 下载文件", "CaihongCity · Download files");
+        put("btn.titleEntry", "资源助手", "Assets");
+        put("btn.selectAll", "全选", "Select all");
+        put("btn.clearSel", "清空", "Clear");
+        put("btn.download", "下载所选", "Download selected");
         put("screen.config", "彩虹市 · 资源助手设置", "CaihongCity · Assets settings");
         put("btn.rescan", "重新拉取清单", "Reload manifest");
         put("btn.sync", "同步资源", "Sync assets");
@@ -27,7 +32,6 @@ public final class Lang {
         put("cfg.page", "第 %d/%d 页", "Page %d/%d");
         put("cfg.manifest", "清单地址（指向 manifest.json）", "Manifest URL (points at manifest.json)");
         put("cfg.key", "签名公钥（留空＝不验签）", "Signing public key (empty = no verification)");
-        put("cfg.root", "落盘根目录（“.”＝当前游戏目录）", "Install root (“.” = game directory)");
         put("cfg.threads", "并发", "Threads");
         put("cfg.timeout", "超时(秒)", "Timeout (s)");
         put("cfg.retries", "重试次数", "Retries");
@@ -35,8 +39,8 @@ public final class Lang {
         put("cfg.proxy", "HTTP 代理（如 http://127.0.0.1:7890，空＝直连）", "HTTP proxy (e.g. http://127.0.0.1:7890, empty = direct)");
         put("cfg.startup", "启动时", "On startup");
         put("cfg.language", "界面语言", "Language");
-        put("cfg.dirs", "允许写入的目录（逗号分隔，保留结尾 /）", "Allowed directories (comma separated, keep trailing /)");
-        put("cfg.exts", "允许的后缀（逗号分隔，空＝不限制）", "Allowed extensions (comma separated, empty = any)");
+        put("cfg.dirs", "合规目录（逗号分隔，空＝整个版本文件夹）", "Compliant directories (comma separated, empty = whole version folder)");
+        put("cfg.exts", "合规后缀（逗号分隔，空＝不限制）", "Compliant extensions (comma separated, empty = any)");
         put("cfg.allowMods", "允许写入 mods/", "Allow writing mods/");
         put("cfg.backup", "覆盖前备份", "Back up before overwrite");
         put("cfg.backupKeep", "备份保留份数", "Backups to keep");
@@ -60,7 +64,13 @@ public final class Lang {
         put("status.progress", "进度 %d/%d", "Progress %d/%d");
         put("status.current", "当前：%s", "Current: %s");
         put("status.alreadyNew", "已经是最新，无需下载。", "Already up to date, nothing to fetch.");
-        put("status.result", "下载 %d 个，跳过 %d 个，失败 %d 个", "Fetched %d, skipped %d, failed %d");
+        put("status.result", "下载 %d 个，失败 %d 个", "Fetched %d, failed %d");
+        put("status.selected", "已选 %d 个 / 待下载 %d 个", "%d selected / %d to download");
+        put("status.escaped", "另有 %d 条越过版本文件夹的条目已被拒绝", "%d entries escaped the version folder and were rejected");
+        put("hint.nonCompliant", "「%s」不在合规范围内（目录/后缀/mods 开关），仍可下载", "“%s” is outside the compliant range (dir/extension/mods), still downloadable");
+        put("hint.noneSelected", "没有勾选任何文件。", "Nothing selected.");
+        put("cmd.opened", "已打开资源助手下载界面", "Opened the assets download screen");
+        put("cmd.disabled", "清单还没加载好，稍后再试", "Manifest not ready yet, try again shortly");
         put("status.restart", "；mods/ 下有新文件，需重启游戏生效", "; new files under mods/ need a game restart");
         put("status.header", "路径（相对 %s）", "Path (relative to %s)");
         put("status.more", "… 还有 %d 个", "… %d more");

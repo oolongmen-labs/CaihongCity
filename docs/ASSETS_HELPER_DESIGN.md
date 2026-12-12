@@ -37,7 +37,11 @@
 | --- | --- |
 | 常用 | `manifest_url`、`public_key`、`root`、`startup_mode`（只拉清单/拉清单并比对/都不做）、`language` |
 | 网络与下载 | `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`、`cleanup_part`、`part_keep_days` |
-| 安全与界面 | `allowed_dirs`、`allowed_extensions`、`allow_mods`、`open_key`、`show_same`、`show_skipped`、`max_rows` |
+| 安全与界面 | `allowed_dirs`、`allowed_extensions`、`allow_mods`（以上三项只管「合规提示」，默认空＝全合规）、`open_key`、`show_same`、`show_skipped`、`max_rows` |
+
+**不可配置的硬边界**：落盘根永远等于当前游戏目录（版本隔离开启时即 `versions/<版本>/`）；
+`..`、绝对路径、盘符一律拒绝；`root.resolve(target).normalize()` 后必须 `startsWith(root)`。
+这三条没有开关，写代码时也不留绕过的分支。
 
 设计约束：**界面上出现的每一个数字、开关、文案都来自配置或 {@code Lang}，不在 Screen 里写死**。
 
@@ -70,11 +74,23 @@
 | 面 | 处理 |
 | --- | --- |
 | 路径穿越 | `..`、前导 `/`、含 `:` 一律拒绝；`root.resolve(target).normalize()` 后再 `startsWith(root)` 校验 |
-| 任意目录写入 | `allowed_dirs` 白名单（默认 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`）+ `allowed_extensions` 后缀白名单 + `allow_mods` 独立开关，任一不满足即 `BLOCKED` |
+| 写到版本文件夹外 | 硬拒绝：`path` 归一化后必须仍在 `rootDir()` 内，否则判 `ESCAPED`，不进列表、不可勾选、不落盘 |
+| 任意目录/后缀 | 合规性（`allowed_dirs` / `allowed_extensions` / `allow_mods`）只做提示与默认勾选，**不阻止下载**；默认三者都是「全放开」 |
 | 半成品文件 | 只写 `.part`，校验通过才替换；失败删 `.part` |
 | 覆盖丢失 | 默认先备份 `.bak` |
 | 清单被篡改 | **已支持 Ed25519 签名**：`public_key` 非空即强制验签，`.sig` 缺失或验不过整份拒绝；留空则不验（兼容旧配置，日志会警告） |
 | 远程代码 | `mods/` 可写等于可远程投喂 jar。缓解：不自动下载、要玩家点按钮、哈希校验、界面逐条列出目标路径 |
+
+## 4.1 入口与勾选
+
+| 入口 | 实现 |
+| --- | --- |
+| 标题屏幕 / 物品栏 | `fabric-screen-api-v1` 的 `ScreenEvents.AFTER_INIT`，在左下角加一个 80×20 的「资源助手」按钮（不用 Mixin，界面重建时自然重建） |
+| 命令 | `ClientCommandRegistrationCallback`：`/caihong assets` 打开界面，`/caihong assets sync` 打开并立即下载默认勾选项（纯客户端命令，不需要权限） |
+| 按键 | `open_key` 配置项，默认未绑定 |
+
+勾选规则：默认只勾「合规 + 本地不存在」；「全选」勾所有待下载项；点到不合规项时状态行提示，但不拦。
+下载只处理勾选项（`SyncJob` 现在接受任意 `List<Item>`，不再固定整份计划）。
 
 ## 5. 托管工具
 

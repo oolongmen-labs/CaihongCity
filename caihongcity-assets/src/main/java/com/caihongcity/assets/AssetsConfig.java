@@ -28,13 +28,15 @@ public final class AssetsConfig {
     public static final String RELATIVE = "config/caihongcity-assets/config.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
-    /** 默认目录白名单：只准往这些目录写。 */
-    public static final List<String> DEFAULT_ALLOWED = List.of(
-            "resourcepacks/", "shaderpacks/", "config/", "defaultconfigs/", "mods/");
+    /**
+     * 合规范围的默认值：**空列表＝不限制**，即「所有文件种类、所有文件目录」都算合规。
+     * 合规与否只影响界面提示与默认勾选，不影响能不能下载——真正的硬边界是
+     * 「必须落在当前版本文件夹内」，那条永远成立、不可配置。
+     */
+    public static final List<String> DEFAULT_ALLOWED = List.of();
 
-    /** 默认后缀白名单；第一条是空串即为「不限制」的语义占位，由 {@link #allowedExtensions()} 处理。 */
-    public static final List<String> DEFAULT_EXTENSIONS = List.of(
-            ".jar", ".zip", ".json", ".toml", ".cfg", ".txt", ".properties", ".nbt", ".dat", ".png", ".mcmeta", ".lang");
+    /** 同上：空列表＝所有后缀都合规。 */
+    public static final List<String> DEFAULT_EXTENSIONS = List.of();
 
     /** 启动时机。 */
     public enum Startup {
@@ -50,7 +52,6 @@ public final class AssetsConfig {
 
     private String manifestUrl = "";
     private String publicKey = "";
-    private String root = ".";
 
     private int timeoutSeconds = 20;
     private int threads = 3;
@@ -96,7 +97,6 @@ public final class AssetsConfig {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
                 c.manifestUrl = str(o, "manifest_url", c.manifestUrl);
                 c.publicKey = str(o, "public_key", c.publicKey);
-                c.root = str(o, "root", c.root);
                 c.timeoutSeconds = clamp(o, "timeout_seconds", c.timeoutSeconds, 5, 600);
                 c.threads = clamp(o, "threads", c.threads, 1, 8);
                 c.maxRetries = clamp(o, "max_retries", c.maxRetries, 1, 10);
@@ -128,7 +128,6 @@ public final class AssetsConfig {
         final JsonObject o = new JsonObject();
         o.addProperty("manifest_url", manifestUrl);
         o.addProperty("public_key", publicKey);
-        o.addProperty("root", root);
         o.addProperty("timeout_seconds", timeoutSeconds);
         o.addProperty("threads", threads);
         o.addProperty("max_retries", maxRetries);
@@ -169,44 +168,52 @@ public final class AssetsConfig {
     }
 
     /**
-     * 落盘根目录：默认就是「当前游戏目录」，版本隔离开启时它本身已经是 {@code versions/<版本>/}，
-     * 所以清单里的 {@code path} 直接相对它就行。
+     * 落盘根目录：**永远是当前游戏目录**，版本隔离开启时它本身已经是 {@code versions/<版本>/}。
+     *
+     * <p>这一条不可配置：写不到版本文件夹外面，任何清单都改不了这个事实。</p>
      */
     public Path rootDir() {
-        final Path p = Path.of(root);
-        return (p.isAbsolute() ? p : FabricLoader.getInstance().getGameDir().resolve(root)).normalize();
+        return FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
     }
 
-    /** 目标路径是否落在白名单目录内；{@code mods/} 还受 {@link #allowMods()} 单独约束。 */
-    public boolean isAllowedTarget(String target) {
+    /**
+     * 是否合规：只用于提示和默认勾选，不用于拦截下载。
+     *
+     * <p>{@code allowed_dirs} 为空＝所有目录都合规；{@code allowed_extensions} 为空＝所有后缀都合规；
+     * {@code allow_mods=false} 时 {@code mods/} 一律标为不合规。</p>
+     */
+    public boolean isCompliant(String target) {
         if (!allowMods && target.startsWith("mods/")) {
             return false;
         }
-        for (String d : allowedDirs) {
-            if (target.startsWith(d)) {
-                return true;
+        if (!allowedDirs.isEmpty()) {
+            boolean hit = false;
+            for (String d : allowedDirs) {
+                if (target.startsWith(d)) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                return false;
             }
         }
-        return false;
-    }
-
-    /** 后缀白名单；返回空列表表示不限制。 */
-    public boolean isAllowedExtension(String target) {
-        if (allowedExtensions.isEmpty()) {
-            return true;
-        }
-        final String lower = target.toLowerCase(Locale.ROOT);
-        for (String ext : allowedExtensions) {
-            if (lower.endsWith(ext)) {
-                return true;
+        if (!allowedExtensions.isEmpty()) {
+            final String lower = target.toLowerCase(Locale.ROOT);
+            boolean hit = false;
+            for (String ext : allowedExtensions) {
+                if (lower.endsWith(ext)) {
+                    hit = true;
+                    break;
+                }
             }
+            return hit;
         }
-        return false;
+        return true;
     }
 
     public String manifestUrl() { return manifestUrl; }
     public String publicKey() { return publicKey; }
-    public String rootRaw() { return root; }
     public int timeoutSeconds() { return timeoutSeconds; }
     public int threads() { return threads; }
     public int maxRetries() { return maxRetries; }
@@ -228,7 +235,6 @@ public final class AssetsConfig {
 
     public void setManifestUrl(String v) { this.manifestUrl = v == null ? "" : v.trim(); }
     public void setPublicKey(String v) { this.publicKey = v == null ? "" : v.trim(); }
-    public void setRoot(String v) { this.root = v == null || v.isBlank() ? "." : v.trim(); }
     public void setThreads(int v) { this.threads = Math.max(1, Math.min(8, v)); }
     public void setTimeoutSeconds(int v) { this.timeoutSeconds = Math.max(5, Math.min(600, v)); }
     public void setMaxRetries(int v) { this.maxRetries = Math.max(1, Math.min(10, v)); }
@@ -309,7 +315,7 @@ public final class AssetsConfig {
                 }
             }
         }
-        return out.isEmpty() ? new ArrayList<>(def) : out;
+        return out;
     }
 
     private static List<String> extensions(JsonObject o) {
@@ -322,8 +328,6 @@ public final class AssetsConfig {
                 }
                 out.add(e.startsWith(".") ? e : "." + e);
             }
-        } else {
-            out.addAll(DEFAULT_EXTENSIONS);
         }
         return out;
     }

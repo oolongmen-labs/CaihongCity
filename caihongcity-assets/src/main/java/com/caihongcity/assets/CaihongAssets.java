@@ -45,12 +45,15 @@ public final class CaihongAssets implements ClientModInitializer {
     private static volatile long manifestFetchedAt;
     private static KeyBinding openKey;
     private static volatile com.caihongcity.assets.sync.SyncPlan lastPlan;
+    private static volatile boolean autoSyncRequested;
 
     @Override
     public void onInitializeClient() {
         AssetsConfig config = AssetsConfig.load();
         LOGGER.info("彩虹市：资源助手已加载，配置 {}，清单 {}", AssetsConfig.RELATIVE,
                 config.manifestUrl().isBlank() ? "未配置" : config.manifestUrl());
+
+        com.caihongcity.assets.client.EntryPoints.register();
 
         openKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 KEY_OPEN, InputUtil.Type.KEYSYM, keyCodeOf(config.openKey()), KEY_CATEGORY));
@@ -158,6 +161,18 @@ public final class CaihongAssets implements ClientModInitializer {
 
     public static String manifestError() {
         return manifestError;
+    }
+
+    /** 命令 {@code /caihong assets sync} 用：打开界面后自动开始下载默认勾选项。 */
+    public static void requestAutoSync() {
+        autoSyncRequested = true;
+    }
+
+    /** 界面初始化时取一次，取完即清。 */
+    public static boolean consumeAutoSync() {
+        final boolean v = autoSyncRequested;
+        autoSyncRequested = false;
+        return v;
     }
 
     public static com.caihongcity.assets.sync.SyncPlan lastPlan() {

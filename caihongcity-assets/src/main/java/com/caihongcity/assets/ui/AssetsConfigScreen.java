@@ -31,7 +31,6 @@ public final class AssetsConfigScreen extends Screen {
     // 草稿
     private String url;
     private String key;
-    private String root;
     private String proxy;
     private String dirs;
     private String exts;
@@ -66,7 +65,6 @@ public final class AssetsConfigScreen extends Screen {
         final AssetsConfig c = AssetsConfig.get();
         this.url = c.manifestUrl();
         this.key = c.publicKey();
-        this.root = c.rootRaw();
         this.proxy = c.proxyUrl();
         this.dirs = String.join(", ", c.allowedDirs());
         this.exts = String.join(", ", c.allowedExtensions());
@@ -103,8 +101,6 @@ public final class AssetsConfigScreen extends Screen {
                 f1 = field(left, y, 300, url);
                 y += 34;
                 f2 = field(left, y, 300, key);
-                y += 34;
-                f3 = field(left, y, 300, root);
                 y += 34;
                 addDrawableChild(ButtonWidget.builder(startupLabel(), b -> {
                     startupIndex = (startupIndex + 1) % 3;
@@ -192,7 +188,6 @@ public final class AssetsConfigScreen extends Screen {
             case 0 -> {
                 url = f1.getText().trim();
                 key = f2.getText();
-                root = f3.getText().trim();
             }
             case 1 -> {
                 threads = parseInt(f1, threads);
@@ -237,7 +232,6 @@ public final class AssetsConfigScreen extends Screen {
         final AssetsConfig c = AssetsConfig.get();
         c.setManifestUrl(url);
         c.setPublicKey(cleanKey);
-        c.setRoot(root);
         c.setStartup(switch (startupIndex) {
             case 1 -> AssetsConfig.Startup.CHECK_ONLY;
             case 2 -> AssetsConfig.Startup.MANUAL;
@@ -342,7 +336,6 @@ public final class AssetsConfigScreen extends Screen {
             case 0 -> {
                 label(ctx, Lang.t("cfg.manifest"), left, 36);
                 label(ctx, Lang.t("cfg.key"), left, 70);
-                label(ctx, Lang.t("cfg.root"), left, 104);
             }
             case 1 -> {
                 label(ctx, Lang.t("cfg.threads"), left, 36);
