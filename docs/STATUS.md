@@ -37,7 +37,12 @@
 | 只允许玩家本人在聊天栏输入 | ✅ 已实现 | 控制台 / 命令方块 / `execute as` 一律拒绝 |
 | 身份验证：Yggdrasil | 🟡 待实机 | LittleSkin / authlib-injector 需真实账号跑一次 |
 | 身份验证：Microsoft 正版 | 🟡 待实机 | Azure 应用 + 公网 HTTPS 回调，见 `docs/MICROSOFT_LOGIN_SETUP.md` |
-| 门户首页模块卡片 | 🟡 待实机 | 样式与窄屏表现需人看 |
+| 大厅页 `/lobby`（`/` 也指向大厅）整页可替换 | ✅ 已实现 | `PortalConfig` 的 `pages.lobby`；模板 `caihongcity_portal/web/lobby.html`；大厅列出已挂子页面与地图入口，带「前往登录」按钮 |
+| 登录页 `/login` 整页可替换 | ✅ 已实现 | `pages.login`；样式与文案全在模板里，换文件即可改 |
+| 需登录页未登录自动 302 到 `/login?next=` | ✅ 已实现 | `Portal.ensureLogin`：写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
+| 登录态全局共用 | ✅ 已实现 | 一个会话 Cookie 贯穿大厅、聊天室、地图工具等所有门户子页面，不各建一套 |
+| 服务端硬编码数值进配置 | ✅ 已实现 | 端口、会话天数、验证链接有效期、聊天记录上限等均在 `config/caihongcity-portal/config.json` 与各模块配置里 |
+| 大厅/登录页视觉与窄屏表现 | 🟡 待实机 | 已交付模板与截图验证过一遍，仍需真机看字号、按钮位置与手机宽度 |
 
 ### 2. 地图反代：门户统一接管端口
 
@@ -69,6 +74,7 @@
 | RMP 导入与渲染 | 🟠 部分 | 契约与分期见 `docs/RMP_IMPORT_DESIGN.md` |
 | 主题（注入式改样式 / 整页替换） | 🟠 部分 | 边界见 `docs/TRANSIT_MAP_THEME.md` |
 | OPanel 扩展登录态 | 🟡 待实机 | 见 `caihongcity-map-opanel/README.md` |
+| OPanel 装了但扩展缺失时的提示 | ✅ 已实现 | `OpanelCompat.missing()`：只对权限 ≥2 的玩家发提示，不把扩展 jar 并进地图模组 |
 
 ### 4. 聊天室
 
@@ -220,4 +226,5 @@
 | 日期 | 环境（模块 / 是否门户 / 是否彩虹市地图） | 结果 | 备注 |
 |---|---|---|---|
 | 2026-12-10 | 测试服：门户 + dynmap 3.7 + squaremap 1.2 + MTR 4.0.5，无彩虹市地图 | 通过 | 三个前缀 200；squaremap 出图；dynmap 待全量渲染 |
+| 2026-12-12 | 测试服：门户 + 聊天室 + 地图 + serverlang 0f0554c | 通过 | `/lobby`、`/login`、302 回跳、`/chat/` 页面均 200；控制台 `zh_cn`/`en_us` 双语通过 |
 | | | | |
