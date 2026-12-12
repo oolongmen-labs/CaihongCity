@@ -50,7 +50,7 @@
 | `stream_ping_seconds` | `15` | SSE 空闲心跳间隔，防代理掐断长连接 |
 | `stream_queue_size` | `128` | 每条 SSE 连接的待发队列长度，溢出丢弃最新 |
 | `sse_retry_ms` | `3000` | 浏览器断线后的重连间隔 |
-| `require_login_to_read` | `false` | 门户模式下打开 `/chat/` 是否必须登录；开启后未登录会先跳登录页，登录完自动回到聊天页 |
+| `require_login_to_read` | `true` | 门户模式下打开 `/chat/` 是否必须登录；默认开启，未登录会先跳登录页，登录完自动回到聊天页 |
 
 老版本升级时，配置里缺的新键会自动补写进文件，不用手动加。
 
@@ -93,3 +93,8 @@
 - **能看不能发**：门户模式需要先登录门户；独立模式需要先填昵称
 - **网页里看不到游戏聊天**：确认 `history.jsonl` 有新行；聊天只在玩家正常发言时触发，控制台 `say` 不算
 - **想清空**：停服后删除 `history.jsonl`
+## 变更记录
+
+- 2026-12-12：`require_login_to_read` 默认值改为 `true`（新生成的配置文件即要求登录才能看聊天）；老配置里已显式写成 `false` 的保持原样，需要时手动改。
+- 2026-12-12：网页端改成长轮询接收新消息，空闲请求显著减少。
+- 2026-12-11：用户可见数值全部进配置（`standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`）。

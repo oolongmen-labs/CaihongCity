@@ -69,7 +69,7 @@ public final class ChatroomConfig {
         int pingSeconds = 15;
         int queueSize = 128;
         int retryMs = 3000;
-        boolean requireLoginToRead = false;
+        boolean requireLoginToRead = true;
         try {
             if (Files.exists(path)) {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();

@@ -213,6 +213,36 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 - 内置页升级：首次写出时把内容哈希记到 `pages/.<文件名>.bundled`；下次启动若当前文件哈希与记录一致（服主没改过），
   自动换成新版；一旦改过就保留并记一行日志。老版本升级上来的目录没有记录文件，用「旧内置页哈希白名单」判定。
 - 注入时把 `<`、`>`、`&` 转成 `\u003c` 等，避免页面内容截断脚本标签。
+- 每个页面（含自定义页、验证页）都会自动引用 `/portal-api.js`，暴露 `window.CaihongPortal`（见 7.2）；自定义页
+  如果自己写了同名脚本标签，服务端不再重复注入。
+
+## 7.2 页面 API（`/portal-api.js`）
+
+自定义大厅页不用自己画按钮，一行就能加：
+
+```html
+<script>
+  CaihongPortal.addLink({title: '小游戏', url: 'https://example.com', description: '外部页面'});
+  CaihongPortal.addLink({title: '聊天室', url: '/chat/'});
+</script>
+```
+
+| 成员 | 说明 |
+| --- | --- |
+| `CaihongPortal.data` | 服务端注入的页面状态（与 `/api/state` 同结构，无需请求） |
+| `CaihongPortal.state()` | `Promise`，重新拉 `/api/state`（登录人、验证方式、`modules`、`maps`、`links`） |
+| `CaihongPortal.links()` | `Promise`，拉 `/api/links` 的按钮列表 |
+| `CaihongPortal.addLink({title,url,description,id})` | 生成一个按钮卡片并追加到容器，返回元素；`addButton` 是别名 |
+| `CaihongPortal.container()` | 取（必要时创建）按钮容器 `#cc-portal-links` |
+| `CaihongPortal.safeUrl(url)` | 判断地址是否会被接受（`http(s)://` 或站内 `/`） |
+
+- 地址规则与服务端 `Portal.registerLink` 一致：`http(s)://` 整链或站内 `/` 路径；`javascript:`、`//host`、
+  相对路径一律拒绝（`addLink` 返回 `null` 并在控制台说明），避免自定义页把按钮做成 XSS 入口。
+- 外部地址自动 `target="_blank" rel="noopener"`。
+- 样式：脚本自带一套最小的 `.cc-portal-links` / `.cc-portal-link` 样式，只在自定义页缺样式时兜底；
+  想完全自定义就自己写 CSS 覆盖，不会和内置页的样式冲突。
+- 按钮数据仍然走服务端：第三方模组用 `Portal.registerLink(...)` 注册的入口会出现在 `/api/links` 与
+  `data.links` 里，自定义页遍历渲染即可。
 
 ## 8. 安全措施
 

@@ -125,8 +125,16 @@ public final class PortalServer {
                 page(ex, renderPage(null, "verify.html", Portal.session(ex)));
                 return;
             }
+            if (path.equals("/portal-api.js")) {
+                script(ex);
+                return;
+            }
             if (path.equals("/api/state")) {
                 state(ex);
+                return;
+            }
+            if (path.equals("/api/links")) {
+                linksApi(ex);
                 return;
             }
             if (path.equals("/api/login")) {
@@ -652,12 +660,16 @@ public final class PortalServer {
             html = readBundled(bundled);
         }
         final String data = "<script id=\"cc-portal-data\" type=\"application/json\">"
-                + escapeForScript(dataJson(session)) + "</script>";
-        final int head = html.lastIndexOf("</head>");
-        if (head >= 0) {
-            html = html.substring(0, head) + data + "\n" + html.substring(head);
-        } else {
-            html = data + "\n" + html;
+                + escapeForScript(dataJson(session)) + "</script>"
+                // 自定义页面也能直接用 CaihongPortal.addLink(...) 加按钮
+                + "\n<script src=\"/portal-api.js\" defer></script>";
+        if (!html.contains("portal-api.js")) {
+            final int head = html.lastIndexOf("</head>");
+            if (head >= 0) {
+                html = html.substring(0, head) + data + "\n" + html.substring(head);
+            } else {
+                html = data + "\n" + html;
+            }
         }
         return html.getBytes(StandardCharsets.UTF_8);
     }
@@ -786,6 +798,27 @@ public final class PortalServer {
             }
         }
         return null;
+    }
+
+    /** 页面 API 脚本（自定义页也能用），来自 jar 内置资源。 */
+    private void script(HttpExchange ex) throws IOException {
+        final String js = readBundled("portal-api.js");
+        final Headers h = ex.getResponseHeaders();
+        h.set("Content-Type", "application/javascript; charset=utf-8");
+        h.set("Cache-Control", "no-cache");
+        security(h);
+        final byte[] bytes = js.getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    /** 「其他入口」列表：第三方模组注册的 + 配置里写的，自定义页可自行渲染。 */
+    private void linksApi(HttpExchange ex) throws IOException {
+        final JsonObject out = ok();
+        out.add("links", linksJson());
+        json(ex, 200, out);
     }
 
     private void page(HttpExchange ex, byte[] bytes) throws IOException {

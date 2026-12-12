@@ -282,7 +282,27 @@ const state = await fetch('/api/state').then(r => r.json());
 ./gradlew :caihongcity-portal:build
 ```
 
+## 自定义页面
+
+`config/caihongcity-portal/pages/lobby.html`、`login.html` 可以整页替换，每次请求重读、改完刷新生效。自定义页
+自动获得 `/portal-api.js`，不用自己写按钮 HTML：
+
+```html
+<script>
+  CaihongPortal.addLink({title: '小游戏', url: 'https://example.com', description: '外部页面'});
+  CaihongPortal.addLink({title: '聊天室', url: '/chat/'});
+  CaihongPortal.state().then(s => console.log(s.loggedIn, s.modules));
+</script>
+```
+
+- 地址只收 `http(s)://` 或站内 `/` 路径，其他（`javascript:`、`//host`、相对路径）会被拒绝。
+- 其他接口：`CaihongPortal.data`（服务端注入的状态）、`.links()`、`.container()`、`.safeUrl()`。
+- 服务端接口 `GET /api/links` 返回同样的按钮列表，配合 `Portal.registerLink(...)` 给第三方模组用。
+- 细节：见 [`docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md) 7.2。
+
 ## 变更记录
+
+- 2026-12-12：新增页面 API `/portal-api.js`（`window.CaihongPortal`：`addLink`/`addButton`/`state`/`links`/`container`/`safeUrl`），所有页面（含自定义大厅页）自动引用；新增 `GET /api/links`；自定义页一行就能加按钮。
 
 - 2026-12-12：LittleSkin 登录新增**授权码流**（`flow=code`）：新增 `/api/browser/start`、`/api/browser/callback`（`/api/microsoft/*` 保留为别名）；配置新增 `flow`、`client_secret`、`redirect_uri`、`authorization_endpoint`、`token_endpoint`；`flow=auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案改为按 `title` 显示。
 - 2026-12-12：设备码流改为**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），空闲请求量由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理。会话改为落盘持久化（`sessions.json`），`session_days` 默认 30 天且重启不掉登录。
