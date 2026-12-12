@@ -165,7 +165,8 @@
 | 反射注册语言表（不硬依赖） | ✅ 已实现 | `fabric.mod.json` 只写 `recommends`；未装时返回 0 |
 | 未装 ServerLang 回退中文 | ✅ 实测 | 测试服控制台 `caihong chat url` → `聊天室：http://localhost:8890/chat/` |
 | 装 ServerLang 切 `en_us` / `zh_cn` | ✅ 实测 | `Chatroom: http://…` 与 `聊天室：http://…` 双向通过 |
-| `serverlang missing` 不含本模组 key | ✅ 实测 | 切语言后无 `caihongcity.*` 缺失记录 |
+| `serverlang missing` 不含本模组 key | ✅ 实测 | 切语言后 `No missing translation keys recorded since startup.` |
+| 对齐 serverlang `0f0554c`（新增 `translateIn`、查找顺序加 provider/兜底语言） | ✅ 已复验 | `register` 签名未变，代码无需改动；`zh_tw` 会落到 `en_us` 兜底 |
 | 日志行（`LOGGER.info`）跟随控制台语言 | ⛔ 不做 | ServerLang 只钩命令输出链，SLF4J 日志不在其范围 |
 | 玩家客户端显示英文 | ⛔ 不做 | 玩家一般不装服务端模组，按兜底显示中文，与原行为一致 |
 

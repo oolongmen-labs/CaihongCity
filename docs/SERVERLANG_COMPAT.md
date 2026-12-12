@@ -81,3 +81,26 @@ This command can only be run in game by the player themselves (prevents execute 
 ```
 
 把 `mods/serverlang-*.jar` 移走再跑一遍，输出应回到中文（兜底生效）。
+
+## 7. 与 serverlang 最新接口对齐（2026-12-12，commit `0f0554c`）
+
+对方这次改的是**查找顺序和几个重载**，`register(String key, String language, String pattern)` 签名没变，所以我们不用改代码；但有三点要知道：
+
+| 变化 | 对我们的影响 |
+| --- | --- |
+| 查找顺序改为「当前语言 → 动态 provider → 兜底语言 → 原始文本（`Text` 自带 fallback）」 | 我们注册的 `en_us` / `zh_cn` 两张表位置不变；控制台选 `zh_tw` 这类我们没注册的语言时，会先落到 `fallbackLanguage`（默认 `en_us`）→ 显示英文，而不是中文兜底。要繁体就再补一张 `zh_tw.json`，逻辑不用动 |
+| `en_us` 现在打包完整原版语言文件（6217 条）当最后兜底 | 我们的 key 不在原版里，所以「没注册成功」时仍会走到 `Text` 的中文兜底，不会被它吃掉 |
+| 新增 `translateIn(...)`、修掉两参 `translate(key, arg)` 误绑到 language-first 重载返回 null 的问题 | 我们只调 `register`，不碰 `translate`，无影响；以后若要在代码里手动渲染文案，用 `translateIn` 或单参版本，别写 `translate("a", "b")` |
+
+复验（用 `0f0554c` 构建、2026-12-12 测试服）：
+
+```
+> caihong chat url      → Chatroom: http://localhost:8890/chat/          （en_us）
+> account create x      → This command can only be run in game by the player themselves (prevents execute spoofing)
+> serverlang missing    → No missing translation keys recorded since startup.
+> serverlang set zh_cn
+> caihong chat url      → 聊天室：http://localhost:8890/chat/
+> account create x      → 该命令只能在游戏内由玩家本人执行（防止 execute 冒充）
+```
+
+`API_VERSION` 仍是 `0.1`，我们的反射只按方法名 + 三个 `String` 参数匹配，对方加方法不影响。
