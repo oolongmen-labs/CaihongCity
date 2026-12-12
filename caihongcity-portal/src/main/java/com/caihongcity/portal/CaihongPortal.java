@@ -102,8 +102,12 @@ public final class CaihongPortal implements ModInitializer {
 
     private static VerificationProvider buildProvider(PortalConfig config) {
         if (YggdrasilConnectProvider.ID.equalsIgnoreCase(config.provider())) {
-            return new YggdrasilConnectProvider(config.connectClientId(), config.connectTitle(),
-                    config.connectDiscoveryUrl(), config.connectScopes());
+            final YggdrasilConnectProvider connect =
+                    new YggdrasilConnectProvider(config.connect(), config.connectRedirectUri());
+            LOGGER.info("LittleSkin 登录方式：{}（client_id={}）",
+                    connect.codeFlow() ? "授权码流" : "设备码流",
+                    config.connectClientId().isEmpty() ? "未配置" : config.connectClientId());
+            return connect;
         }
         if ("microsoft".equalsIgnoreCase(config.provider())) {
             return new MicrosoftProvider(config.microsoftClientId(), config.microsoftClientSecret(),

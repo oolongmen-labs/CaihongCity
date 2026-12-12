@@ -42,9 +42,9 @@
     <div id="browserWrap" hidden>
       <div class="target">游戏角色 <b id="browserName"></b> 请求 <span id="browserAction"></span></div>
       <div class="hint" id="browserHint"></div>
-      <a class="msbtn" id="msLogin" href="#">使用 Microsoft 账号登录</a>
+      <a class="msbtn" id="msLogin" href="#">使用 <span id="browserProvider">Microsoft</span> 账号登录</a>
       <div class="msg" id="browserMsg"></div>
-      <div class="hint">将跳转到微软官方登录页；你的微软密码不会交给本站，本站只读取验证结果中的 Minecraft UUID。</div>
+      <div class="hint">将跳转到 <span id="browserProvider2">Microsoft</span> 官方登录页；你的密码不会交给本站，本站只读取验证结果中的 Minecraft UUID。</div>
     </div>
 
     <div id="deviceWrap" hidden>
@@ -131,6 +131,8 @@
     $('browserWrap').hidden = false;
     $('browserName').textContent = pending.name;
     $('browserAction').textContent = action;
+    $('browserProvider').textContent = pending.provider;
+    $('browserProvider2').textContent = pending.provider;
     $('browserHint').textContent = pending.kind === 'CREATE'
       ? '请使用这个游戏角色对应的 ' + pending.provider + ' 账号登录，其他账号会被拒绝。'
       : '改密同样需要验证身份，验证通过后所有网页登录会失效。';

@@ -1,38 +1,49 @@
-# LittleSkin 设备码登录（`provider=yggdrasil_connect`）
+# LittleSkin 登录（`provider=yggdrasil_connect`）
 
-门户的第三种身份验证方式：走 LittleSkin 的 **OAuth 2.0 设备代码流**（RFC 8628，LittleSkin 称之为
-Yggdrasil Connect）。玩家的密码只输入在 LittleSkin 官方页面，**门户完全不接触密码**；
-门户拿到的是 LittleSkin 签发、可验签的 ID 令牌，里面的 `selectedProfile` 就是玩家在授权页挑的那个角色。
+门户的第三种身份验证方式：走 LittleSkin 的 **OAuth 2.0 / Yggdrasil Connect**。玩家的密码只输入在
+LittleSkin 官方页面，**门户完全不接触密码**；门户拿到的是 LittleSkin 签发的 ID 令牌，里面的
+`selectedProfile` 就是玩家在授权页挑的那个角色，门户拿它的 UUID 和游戏角色比对。
 
-适用场景：服主不想让玩家把 LittleSkin 密码填进自己的门户（尤其是门户还跑在 HTTP 上），
-或者玩家开了两步验证（2FA）——密码代填方案在这种情况下会直接失败，设备码流不会。
+同一套配置支持两种标准流程，`flow` 决定用哪种：
+
+| `flow` | 流程 | 服主要准备 | 玩家看到 |
+| --- | --- | --- | --- |
+| `code` | 授权码流（标准 OAuth2，有回调地址） | `client_id` + `client_secret` + 在 LittleSkin 应用里登记回调 URL | 点按钮跳到 LittleSkin，登录并选角色，自动跳回门户 |
+| `device` | 设备码流（RFC 8628） | 只要 `client_id`（应用还需申请设备码流白名单） | 门户给一个 8 位验证码，自己在任意设备上打开 LittleSkin 输码 |
+| `auto`（默认） | 填了 `client_secret` 就用 `code`，否则用 `device` | 同上 | 同上 |
 
 | | `yggdrasil`（密码代填） | `yggdrasil_connect`（本文） | `microsoft` |
 | --- | --- | --- | --- |
-| 门户是否接触密码 | 是（表单 → 转发给 `/authserver/authenticate`） | **否** | 否 |
+| 门户是否接触密码 | 是（表单 → 转发 `/authserver/authenticate`） | **否** | 否 |
 | 玩家开 2FA 能否用 | 不能 | **能** | 能 |
-| 服主要准备什么 | `api_root` | `api_root` + **自己注册的 OAuth 应用 `client_id`** | Azure 应用 + secret |
+| 服主要准备什么 | `api_root` | **自己注册的 OAuth 应用**（`client_id`，授权码流另需 secret 与回调地址） | Azure 应用 + secret |
 | 角色选择 | 取登录返回的 `selectedProfile`（可能不是正在玩的角色） | **玩家在授权页自己选** | 固定为该账号档案 |
-| 浏览器要求 | 门户页面内输入 | 跳 LittleSkin 官方页面 | 跳微软官方页面 |
 
 ## 1. 服主侧准备：注册 OAuth 应用
 
-1. 用服主自己的 LittleSkin 账号登录 <https://littleskin.cn>，进入**开发者 / 应用管理**，新建一个 OAuth 应用。
+1. 用服主自己的 LittleSkin 账号登录 <https://littleskin.cn>，进入**高级功能 → OAuth2 应用 → 创建应用**。
    - 应用名随意，例如 `彩虹市门户`。
-   - 应用类型选**公开客户端 / Public client**（设备码流不需要 `client_secret`，也不要把 secret 写进门户配置）。
-2. 记下 **Client ID**，这就是配置里的 `yggdrasil_connect.client_id`。
-3. **申请开通设备码流（Device Authorization Grant）**。LittleSkin 目前对设备码流有白名单：
-   未开通的应用调用 `/oauth/device_code` 会直接返回
+   - 记下页面上的 **客户端 ID**（一小串数字，例如 `1466`）与 **客户端 Secret**。
+2. 填**回调 URL**。授权码流会严格比对这一项，必须与门户配置里的 `redirect_uri` **一字不差**：
+
+   ```
+   http://你的服务器地址:8890/api/browser/callback
+   ```
+
+   - 走 HTTPS 就写 `https://…`；端口是门户的 `port`（默认 8890）。
+   - 一个应用只能登记一个回调地址。若同一个应用还要给别的系统（例如自己的交易确认系统）用，
+     **请为门户单独创建一个应用**，否则两边会互相覆盖。
+3. 走设备码流（`flow=device`）的话不需要回调地址，但要**申请开通设备码流**。未开通时调用
+   `/oauth/device_code` 会直接返回：
 
    ```json
    {"error":"invalid_client","error_description":"Client was not found or not whitelisted"}
    ```
 
-   这一条是本文档里唯一无法由模组替你完成的步骤；门户会把这条错误原样翻成中文提示，见第 5 节。
-4. 申请的作用域（scope）固定为 `openid Yggdrasil.PlayerProfiles.Select`：
+4. 作用域固定 `openid Yggdrasil.PlayerProfiles.Select`：
    - `openid`：要 ID 令牌；
-   - `Yggdrasil.PlayerProfiles.Select`：让玩家在授权页**选角色**，令牌里才会带 `selectedProfile`。
-   - 注意 `PlayerProfiles.Select` 与 `PlayerProfiles.Read` **互斥**，同时申请会返回 `invalid_scope`。
+   - `Yggdrasil.PlayerProfiles.Select`：让玩家在授权页**选角色**，令牌里才带 `selectedProfile`。
+   - `PlayerProfiles.Select` 与 `PlayerProfiles.Read` **互斥**，同时申请会返回 `invalid_scope`。
 
 ## 2. 门户配置
 
@@ -40,104 +51,124 @@ Yggdrasil Connect）。玩家的密码只输入在 LittleSkin 官方页面，**�
 
 ```json
 {
+  "public_url": "http://你的服务器地址:8890",
   "provider": "yggdrasil_connect",
   "yggdrasil": {
     "api_root": "https://littleskin.cn/api/yggdrasil",
     "title": "LittleSkin"
   },
   "yggdrasil_connect": {
-    "client_id": "你注册应用的 Client ID",
+    "flow": "code",
+    "client_id": "1466",
+    "client_secret": "应用页面上那串 Secret",
+    "redirect_uri": "http://你的服务器地址:8890/api/browser/callback",
     "title": "LittleSkin",
     "discovery_url": "https://open.littleskin.cn/.well-known/openid-configuration",
-    "scopes": "openid Yggdrasil.PlayerProfiles.Select"
+    "scopes": "openid Yggdrasil.PlayerProfiles.Select",
+    "authorization_endpoint": "https://littleskin.cn/oauth/authorize",
+    "token_endpoint": "https://littleskin.cn/oauth/token"
   }
 }
 ```
 
-- 升级后首次启动会把整个 `yggdrasil_connect` 块补写进文件（缺哪个键补哪个），所以先启动一次、再填 `client_id` 也行。
-- `client_id` 为空 = 这种方式不可用：日志显示「验证方式 LittleSkin（不可用）」，游戏内 `/account` 会直接提示没配置。
-- `discovery_url` 默认就是 LittleSkin 的 OIDC 发现文档；换成其他兼容实现时，只要该地址提供
-  `device_authorization_endpoint`、`token_endpoint`、`jwks_uri` 即可。
-- `title` 只影响页面上显示的名字。
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `flow` | `auto` | `code` / `device` / `auto`；`auto` 看 `client_secret` 是否为空 |
+| `client_id` | 空 | 必填；为空表示这种方式不可用 |
+| `client_secret` | 空（可用环境变量 `CAIHONG_LITTLESKIN_CLIENT_SECRET` 覆盖） | 授权码流必填；设备码流不要填 |
+| `redirect_uri` | `public_url` + `/api/browser/callback` | 必须与 LittleSkin 应用里登记的回调 URL 完全一致 |
+| `authorization_endpoint` | `https://littleskin.cn/oauth/authorize` | 授权码流的授权页 |
+| `token_endpoint` | `https://littleskin.cn/oauth/token` | 授权码流的令牌端点（要求客户端认证） |
+| `discovery_url` | LittleSkin 的 OIDC 文档 | 提供 `token_endpoint` / `jwks_uri` / `issuer` |
+| `scopes` / `title` | 见上 | 作用域、页面显示名 |
 
-## 3. 预期效果（玩家视角）
+- 升级后首次启动会把整个 `yggdrasil_connect` 块补写进文件（缺哪个键补哪个），所以先启动一次、再填也行。
+- `open.littleskin.cn` 的 OIDC 发现文档里**没有** `authorization_endpoint`，只有设备码端点、令牌端点、
+  JWKS 与 userinfo——所以授权码流的授权页与令牌端点由上面两个键指定，默认指向 `littleskin.cn`。
+- 令牌端点要求客户端认证：只给 `client_id` 会返回 `invalid_client`「Client authentication failed」，
+  配上正确的 `client_secret` 才会成功。
 
-1. 玩家在游戏聊天栏执行 `/account create <密码>`，拿到一次性链接（15 分钟、默认 5 次机会）。
-2. 打开链接，页面显示：**游戏角色名 + 要做的操作 + 一个 8 位验证码**（形如 `ABCD-EFGH`）和
-   「前往 LittleSkin 授权（已带上验证码）」按钮。页面上没有任何密码输入框。
-3. 点按钮跳到 `https://open.littleskin.cn/oauth/link?user_code=...`：玩家在 LittleSkin 官方页面登录、
-   勾选授权、**选中自己正在玩的这个角色**。
-4. 授权完成后回到门户页面：页面用**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒）等结果，
-   一有结果立刻显示「验证成功」，不需要手动刷新；空闲时约每 20 秒才发一个请求。此时网页账号已建好（或密码已改），可以去 `/login` 用账号名 + 刚才设的密码登录。
-5. 如果玩家授权时选的是**另一个角色**，门户会拒绝并作废这条链接，提示「授权的 LittleSkin 角色与游戏角色不匹配」——
-   和密码方案同一套 UUID 比对，没有放宽。
+## 3. 预期效果
 
-## 3.1 轮询机制与开销
+**授权码流（`flow=code`）**
 
-- **内存**：每条设备码只是几个字符串加时间戳，几十个人同时验证也只有几 KB；真正省的是请求数，不是内存。
-  玩家关掉页面后会留下条目，所以 `DeviceFlowStore` 在每次新增时清掉过期的设备码（默认 300 秒），过期的条目也不会被读到。
-- **浏览器 → 门户**：`wait=1` 长轮询，服务端最多等 20 秒；空闲时约 **3 次/分钟**（原来是 12 次/分钟）。
-  只有网络出错才退避（3 秒起，最长 15 秒），避免和服务端一起狂刷。
-- **门户 → LittleSkin**：这是 RFC 8628 的硬性要求，最小间隔由对方返回的 `interval`（LittleSkin 目前是 5 秒）决定，
-  不能再快；长轮询只减少了浏览器这一侧的请求，不会绕过对方的限速。同一个设备码同时只允许一个请求打远端，
-  页面重试也不会并发轮询。
-- 长轮询占的是一个请求线程（最多 20 秒），`com.sun.net.httpserver` 用的是可缓存线程池；
-  几十人同时验证属于几十个线程，普通服够用。
+1. 游戏内 `/account create <密码>` 拿到一次性链接（15 分钟、默认 5 次机会），打开后页面显示
+   「使用 LittleSkin 账号登录」按钮（按钮文案取 `title`）。
+2. 点按钮 → 门户 302 到 `https://littleskin.cn/oauth/authorize?client_id=…&redirect_uri=…&state=…`；
+   玩家在 LittleSkin 官方页登录、勾选授权、**选中自己正在玩的角色**。
+3. LittleSkin 把浏览器带回 `redirect_uri?code=…&state=…`，门户校验 state（一次性、10 分钟）、
+   用 `client_id`+`client_secret`（+`code`+`redirect_uri`）换令牌，验签后取 UUID。
+4. UUID 与游戏角色一致 → 建号/改密成功，页面显示「验证成功」，可去 `/login` 登录；
+   不一致 → 作废链接并提示「验证的 LittleSkin 账号与游戏角色不匹配」。
+
+**设备码流（`flow=device`）**
+
+1. 同样的入口，页面显示 **8 位验证码**（形如 `ABCD-EFGH`）与「前往 LittleSkin 授权」按钮。
+2. 玩家在 LittleSkin 页面输码授权；门户用长轮询（`/api/device/poll?wait=1`，最多等 20 秒）等结果，
+   成功后页面立即显示「验证成功」。
+3. 设备码默认 300 秒过期；玩家关掉页面不会留下垃圾条目（每次新增时清理过期项）。
 
 ## 4. 安全边界
 
-- 门户不接收、不转发、不记录 LittleSkin 密码；注册页里那个密码是给**门户网页账号**用的，与 LittleSkin 无关。
-- ID 令牌必须**验签通过**才会被采信：公钥只从发现文档给出的 `jwks_uri` 取，支持 RS256 / PS256 / ES256；
-  同时校验 `iss`（必须是发现文档里的 issuer）、`aud`（必须是本站的 `client_id`）、`exp` / `nbf`（60 秒时钟容差）。
-  令牌自带的任何密钥来源（`jku` 之类）一律不认。
-- access token / ID 令牌只用于本次验证，验完即弃，不落盘、不写日志；`device_code` 只存在内存里。
-- UUID 与游戏角色对不上就 `pending.fail()`（计入 5 次机会），不会建号。
-- `client_id` 是公开信息，可以进配置文件；**不需要** `client_secret`，门户也没有为这种模式提供 secret 配置项。
+- 门户不接收、不转发、不记录 LittleSkin 密码；注册页里那个密码是**门户网页账号**用的。
+- ID 令牌必须验签通过才被采信：公钥只从发现文档的 `jwks_uri` 取，支持 RS256/PS256/ES256，
+  校验 `iss`（发现文档 issuer）、`aud`（本站 `client_id`）、`exp`/`nbf`（60 秒容差）；令牌自带的密钥来源一律不认。
+  授权码流的令牌由 `littleskin.cn` 签发，`iss` 可能与 `open.*` 的发现文档不一致；验签不通过时会打一条
+  WARN 并改用 userinfo（同样 TLS 直连官方端点）取角色，不会因此放宽 UUID 比对。
+- `state` 一次性、10 分钟过期，且必须由本站发起；伪造的回调直接被拒。
+- PKCE：`client_secret` 为空（公开客户端）时自动带 `code_challenge`（S256）；
+  有 secret 的机密客户端不带，避免服务端不认多余参数。
+- `client_secret` 建议用环境变量 `CAIHONG_LITTLESKIN_CLIENT_SECRET`，避免进配置文件与备份。
+- access token / ID 令牌只用于本次验证，验完即弃，不落盘、不写日志。
 
 ## 5. 排错
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| 页面提示「LittleSkin 不认这个 OAuth 应用（Client was not found or not whitelisted）」 | `client_id` 写错，或应用还没申请设备码流白名单 |
-| 「认证服务器没有提供设备码流端点」 | `discovery_url` 指向的不是 LittleSkin 的 OIDC 文档，或对方实现不支持设备码流 |
-| 「LittleSkin 拒绝了请求（invalid_scope）」 | `scopes` 里同时写了 `PlayerProfiles.Select` 和 `PlayerProfiles.Read` |
-| 「授权成功了，但令牌里没有角色信息」 | 应用没申请 `Yggdrasil.PlayerProfiles.Select`，玩家授权时没有角色可选 |
-| 页面一直是「等待授权中」 | 玩家还没在 LittleSkin 页面点确认；或设备码已过期（默认 300 秒），刷新页面重新获取 |
-| 页面提示「x 秒后重试」 | 网络抖动导致长轮询断开，页面在退避重试；连续出现请检查门户与服务端连通性 |
-| 「授权的 LittleSkin 角色与游戏角色不匹配」 | 玩家选了别的角色；或服务器是离线模式且没装 authlib-injector，游戏 UUID 根本不是 LittleSkin 档案 UUID |
-| 日志 `验证方式 LittleSkin（不可用）` | `yggdrasil_connect.client_id` 为空 |
+| 授权页报 `invalid_client` / 页面提示「LittleSkin 不认这个 OAuth 应用」 | `client_id` 写错；或设备码流未开通白名单；或令牌端点没带正确的 `client_secret` |
+| 回调回来提示「登录请求已过期或不是本站发起的」 | `state` 过期/重复使用；或 LittleSkin 应用里登记的回调地址与 `redirect_uri` 不一致（跳回了别处） |
+| 授权页提示回调地址不合法 | 把 `redirect_uri` 抄进 LittleSkin 应用的回调 URL，注意协议、端口、路径全一致 |
+| 「认证服务器没有提供设备码流端点」 | `flow=device` 但 `discovery_url` 指向的文档没有设备端点；改用 `flow=code` |
+| 「LittleSkin 拒绝了请求（invalid_scope）」 | `scopes` 同时写了 `PlayerProfiles.Select` 和 `PlayerProfiles.Read` |
+| 「令牌里没有角色信息」 | 应用没申请 `Yggdrasil.PlayerProfiles.Select`，玩家授权时没有角色可选 |
+| 「验证的 LittleSkin 账号与游戏角色不匹配」 | 玩家选了别的角色；或服务器离线模式且没装 authlib-injector，游戏 UUID 根本不是 LittleSkin 档案 UUID |
+| 日志 `验证方式 LittleSkin（不可用）` | `client_id` 为空 |
 
-服务端需要能出网访问：`open.littleskin.cn`（发现文档、设备码、令牌、JWKS）、`littleskin.cn`（`api_root` 元数据）。
+服务端需要能出网访问 `littleskin.cn`（授权页、令牌端点、`api_root`）与 `open.littleskin.cn`（发现文档、JWKS、userinfo）。
 
 ## 6. 怎么自测
 
 ```bash
-# 1) 发现文档可得，且带设备码端点
-curl -s https://open.littleskin.cn/.well-known/openid-configuration | grep -o 'device_authorization_endpoint[^,]*'
+# 1) 发现文档可得（只有设备码端点，没有 authorization_endpoint 是正常的）
+curl -s https://open.littleskin.cn/.well-known/openid-configuration | grep -o '"token_endpoint":"[^"]*"'
 
-# 2) 用假 client_id 探端点：应返回 invalid_client（说明端点与参数形状对）
-curl -s -X POST https://open.littleskin.cn/oauth/device_code \
-  -d 'client_id=dummy&scope=openid Yggdrasil.PlayerProfiles.Select'
+# 2) 授权页存在：未登录时应 302 到 /auth/login
+curl -s -o /dev/null -D - "https://littleskin.cn/oauth/authorize?client_id=你的ID&response_type=code&redirect_uri=你的回调&scope=openid&state=abc" | grep -i '^location'
 
-# 3) 配好真实 client_id 后，游戏内 /account create <密码>，打开链接按第 3 节走一遍
+# 3) 令牌端点要求客户端认证：假 code + 假 secret 应返回 invalid_client 而不是 404
+curl -s -X POST https://littleskin.cn/oauth/token \
+  -d 'grant_type=authorization_code&code=fake&redirect_uri=你的回调&client_id=你的ID&client_secret=fake'
+
+# 4) 门户侧：/api/state 里 deviceFlow 应与 flow 一致；浏览器流入口 /api/browser/start
+curl -s localhost:8890/api/state | head -c 200
 ```
 
-2026-12-12 已做的验证（本机，无真实 OAuth 应用）：
+2026-12-12 已做的验证（本机）：
 
-- 真实 LittleSkin 端点：发现文档正常；`/oauth/device_code` 用假 `client_id` 返回
-  `invalid_client`「Client was not found or not whitelisted」，门户把这条错误翻成了中文提示。
-- 用本地假 OIDC 服务器跑通完整代码路径：`start()` → 轮询返回 `authorization_pending` → 再轮询 `DONE`，
-  从自签 RS256 的 `id_token.selectedProfile` 正确取到角色 UUID。
-- 验签自测：RS256 / ES256 通过；篡改 payload、`aud` 不符、`exp` 过期均被拒绝。
-- HTTP 层：`/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面带设备码界面；
-  无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。
+- 端点探测：`https://littleskin.cn/oauth/authorize` 返回 302 → `/auth/login`（授权页存在）；
+  `https://open.littleskin.cn/oauth/authorize` 为 404（设备流域不提供授权页）；
+  `https://littleskin.cn/oauth/token` 对假 code 返回 `invalid_client`「Client authentication failed」
+  （说明是授权码流的令牌端点且要求客户端认证）；`open.*` 的 `/oauth/token` 只用于设备码流与刷新。
+- 代码：授权 URL 生成（含 state、redirect_uri、scope，公开客户端带 PKCE）与 `flow` 解析
+  （`code`/`device`/`auto`）已直测；测试服以 `flow=code`、`client_id=1466` 启动，日志显示
+  「LittleSkin 登录方式：授权码流」，`/api/state` 返回 `deviceFlow=false`，
+  `/api/browser/start`、`/api/browser/callback`（以及旧别名 `/api/microsoft/*`）均按预期跳转。
 
-**尚未验证**：用真实 `client_id` 在浏览器里走完 LittleSkin 授权页（需要服主自己的应用与白名单）。
-第一次上线时请按第 3 节完整走一遍，并把结果补进 [`STATUS.md`](STATUS.md)。
+**尚未验证**：用真实 `client_secret` 在浏览器里走完 LittleSkin 授权页并回跳到门户建号。
+需要服主把自己的回调地址登记进 LittleSkin 应用；第一次上线请按第 3 节走一遍，并把结果补进 [`STATUS.md`](STATUS.md)。
 
 ## 更新日志
 
-- 2026-12-12：轮询从「页面每 5 秒一查」改为**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），空闲请求量降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理，避免玩家关页面后条目留在内存；会话改为落盘持久化（`sessions.json`），`session_days` 默认 30 天、重启不掉登录。
-- 2026-12-12：新增 `provider=yggdrasil_connect`（LittleSkin OAuth 设备代码流）：门户不接触密码；
-  新增 `/api/device/start`、`/api/device/poll` 两个端点；ID 令牌按 JWKS 验签（RS256/PS256/ES256）并校验
-  `iss`/`aud`/`exp`；验证页新增验证码与自动轮询界面；配置新增 `yggdrasil_connect` 块（缺键自动补写）。
+- 2026-12-12：新增**授权码流**（`flow=code`）：新增 `/api/browser/start`、`/api/browser/callback`（`/api/microsoft/*` 保留为别名），配置新增 `flow`、`client_secret`、`redirect_uri`、`authorization_endpoint`、`token_endpoint`；`flow=auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案按 `title` 显示（不再写死 Microsoft）。
+- 2026-12-12：轮询从「页面每 5 秒一查」改为**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），空闲请求量降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理；会话落盘持久化（`sessions.json`），`session_days` 默认 30 天。
+- 2026-12-12：新增 `provider=yggdrasil_connect`（设备码流）：新增 `/api/device/start`、`/api/device/poll`；ID 令牌按 JWKS 验签（RS256/PS256/ES256）并校验 `iss`/`aud`/`exp`，从 `selectedProfile` 取角色 UUID。

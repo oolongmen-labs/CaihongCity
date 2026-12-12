@@ -153,11 +153,11 @@ public final class PortalServer {
                 devicePoll(ex);
                 return;
             }
-            if (path.equals("/api/microsoft/start")) {
+            if (path.equals("/api/browser/start") || path.equals("/api/microsoft/start")) {
                 microsoftStart(ex);
                 return;
             }
-            if (path.equals("/api/microsoft/callback")) {
+            if (path.equals("/api/browser/callback") || path.equals("/api/microsoft/callback")) {
                 microsoftCallback(ex);
                 return;
             }
@@ -205,7 +205,7 @@ public final class PortalServer {
         p.addProperty("title", provider.title());
         p.addProperty("available", provider.available());
         p.addProperty("browserFlow", provider.browserFlow());
-        p.addProperty("deviceFlow", provider instanceof YggdrasilConnectProvider);
+        p.addProperty("deviceFlow", deviceFlow());
         out.add("provider", p);
         out.addProperty("registrationEnabled", provider.available());
         final JsonArray arr = new JsonArray();
@@ -298,11 +298,11 @@ public final class PortalServer {
         out.addProperty("providerId", provider.id());
         out.addProperty("available", provider.available());
         out.addProperty("browserFlow", provider.browserFlow());
-        out.addProperty("deviceFlow", provider instanceof YggdrasilConnectProvider);
-        if (provider instanceof YggdrasilConnectProvider) {
+        out.addProperty("deviceFlow", deviceFlow());
+        if (deviceFlow()) {
             out.addProperty("startUrl", "/api/device/start?token=" + enc(token));
         } else if (provider.browserFlow()) {
-            out.addProperty("startUrl", "/api/microsoft/start?token=" + enc(token));
+            out.addProperty("startUrl", "/api/browser/start?token=" + enc(token));
         }
         json(ex, 200, out);
     }
@@ -519,9 +519,20 @@ public final class PortalServer {
         return out;
     }
 
+    /** 浏览器跳转式登录（微软 / LittleSkin 授权码流共用）。 */
+    private boolean deviceFlow() {
+        return provider instanceof YggdrasilConnectProvider connect && connect.deviceFlow();
+    }
+
+    /** 浏览器流的回调地址：LittleSkin 用自己的，其余按微软的配置。 */
+    private String browserRedirectUri() {
+        return provider instanceof YggdrasilConnectProvider ? config.connectRedirectUri()
+                : config.microsoftRedirectUri();
+    }
+
     private void microsoftStart(HttpExchange ex) throws IOException {
         if (!(provider instanceof BrowserVerificationProvider browser) || !provider.available()) {
-            redirect(ex, "/verify?error=" + enc("服务器还没有配置微软登录"));
+            redirect(ex, "/verify?error=" + enc("服务器还没有配置" + provider.title() + "登录"));
             return;
         }
         final String token = query(ex, "token");
@@ -530,7 +541,7 @@ public final class PortalServer {
             redirect(ex, "/verify?error=" + enc("链接无效或已过期，请回游戏重新执行命令"));
             return;
         }
-        final String redirectUri = config.microsoftRedirectUri();
+        final String redirectUri = browserRedirectUri();
         final MicrosoftFlowStore.Flow flow = microsoftFlows.create(token, redirectUri);
         redirect(ex, browser.authorizationUrl(flow.state(), flow.challenge(), redirectUri));
     }
@@ -547,16 +558,18 @@ public final class PortalServer {
         final String token = flow.pendingToken();
         if (error != null) {
             pending.fail(token);
-            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("你取消了微软登录，或微软拒绝了授权"));
+            redirect(ex, "/verify?token=" + enc(token) + "&error="
+                    + enc("你取消了" + provider.title() + "登录，或" + provider.title() + "拒绝了授权"));
             return;
         }
         if (code == null || code.isBlank()) {
             pending.fail(token);
-            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("微软没有返回授权码，请重试"));
+            redirect(ex, "/verify?token=" + enc(token) + "&error="
+                    + enc(provider.title() + "没有返回授权码，请重试"));
             return;
         }
         if (!(provider instanceof BrowserVerificationProvider browser) || !provider.available()) {
-            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("服务器还没有配置微软登录"));
+            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("服务器还没有配置" + provider.title() + "登录"));
             return;
         }
         final PendingStore.Pending p = pending.get(token);
@@ -574,7 +587,8 @@ public final class PortalServer {
         }
         if (!verified.equals(p.uuid())) {
             pending.fail(token);
-            redirect(ex, "/verify?token=" + enc(token) + "&error=" + enc("验证的微软账号与游戏角色不匹配，已拒绝"));
+            redirect(ex, "/verify?token=" + enc(token) + "&error="
+                    + enc("验证的" + provider.title() + "账号与游戏角色不匹配，已拒绝"));
             return;
         }
         final Completion done = complete(p);

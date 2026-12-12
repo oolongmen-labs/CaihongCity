@@ -101,6 +101,9 @@ const state = await fetch('/api/state').then(r => r.json());
 | `pages.lobby` | `lobby.html` | 大厅页面文件（相对 `pages/` 或绝对路径） |
 | `pages.login` | `login.html` | 登录页面文件（同上） |
 | `provider` / `yggdrasil` / `yggdrasil_connect` / `microsoft` | — | 身份验证方式，见下 |
+| `yggdrasil_connect.flow` | `auto` | `code`（授权码流）/ `device`（设备码流）/ `auto`（有 secret 走 code） |
+| `yggdrasil_connect.client_secret` | 空（可用 `CAIHONG_LITTLESKIN_CLIENT_SECRET`） | 授权码流必填；设备码流不要填 |
+| `yggdrasil_connect.redirect_uri` | `public_url` + `/api/browser/callback` | 与 LittleSkin 应用登记的回调地址一致 |
 | `links` | `[]` | 首页「其他入口」按钮：`[{id,title,url,description}]`，地址只收 `http(s)://` 或站内 `/` 路径 |
 
 ## 会话与登录有效期
@@ -127,7 +130,7 @@ const state = await fetch('/api/state').then(r => r.json());
 `provider` 三选一：
 
 - `yggdrasil`：LittleSkin / authlib-injector / 其他兼容 Yggdrasil 的登录（**门户代填密码**）
-- `yggdrasil_connect`：LittleSkin 的 OAuth 设备码流，**门户完全不接触密码**，2FA 账号也能用
+- `yggdrasil_connect`：LittleSkin 的 OAuth 登录（**授权码流**或设备码流），**门户完全不接触密码**，2FA 账号也能用
 - `microsoft`：微软正版账号登录
 
 ### Yggdrasil
@@ -140,17 +143,24 @@ const state = await fetch('/api/state').then(r => r.json());
 }
 ```
 
-### LittleSkin 设备码登录（`yggdrasil_connect`）
+### LittleSkin 登录（`yggdrasil_connect`）
 
-玩家在门户页面上拿到一个 8 位验证码，跳到 LittleSkin 官方页面自己登录并**选角色**；
-门户只验 LittleSkin 签发的 ID 令牌，验完即弃。服主要做的是注册一个 LittleSkin OAuth 应用
-（并申请设备码流白名单），把 `client_id` 填进配置：
+两种标准流程，靠 `flow` 选：
+
+- `code`：**授权码流**。门户把浏览器跳到 `littleskin.cn/oauth/authorize`，玩家在官方页登录并**选角色**，
+  回调带 `code` 回来，门户用 `client_id` + `client_secret` 换令牌。需要 LittleSkin 应用里登记回调 URL。
+- `device`：**设备码流**（RFC 8628）。玩家拿到 8 位验证码，自己在任意设备上输码授权，只需要 `client_id`。
+- `auto`（默认）：填了 `client_secret` 走 `code`，没填走 `device`。
 
 ```json
 {
+  "public_url": "http://你的服务器地址:8890",
   "provider": "yggdrasil_connect",
   "yggdrasil_connect": {
+    "flow": "code",
     "client_id": "你的 LittleSkin OAuth 应用 ID",
+    "client_secret": "对应的客户端 Secret",
+    "redirect_uri": "http://你的服务器地址:8890/api/browser/callback",
     "title": "LittleSkin",
     "discovery_url": "https://open.littleskin.cn/.well-known/openid-configuration",
     "scopes": "openid Yggdrasil.PlayerProfiles.Select"
@@ -158,9 +168,12 @@ const state = await fetch('/api/state').then(r => r.json());
 }
 ```
 
+- `redirect_uri` 必须与 LittleSkin 应用里登记的回调 URL **一字不差**；不填时按 `public_url` + `/api/browser/callback` 推导。
+- `client_secret` 建议改用环境变量 `CAIHONG_LITTLESKIN_CLIENT_SECRET`，不进配置文件与备份。
 - `client_id` 为空表示这种登录方式不可用，日志会显示「验证方式 LittleSkin（不可用）」。
-- 不需要 `client_secret`；不要把任何密钥写进门户配置。
-- 注册步骤、预期效果、安全边界、排错与自测命令：见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
+- 授权页与令牌端点默认取 `https://littleskin.cn/oauth/authorize` 与 `https://littleskin.cn/oauth/token`
+  （`open.littleskin.cn` 的发现文档没有授权页）；需要时可改 `authorization_endpoint` / `token_endpoint`。
+- 注册步骤、回调地址、预期效果、安全边界、排错与自测命令：见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
 
 ### Microsoft 正版登录
 
@@ -271,6 +284,7 @@ const state = await fetch('/api/state').then(r => r.json());
 
 ## 变更记录
 
+- 2026-12-12：LittleSkin 登录新增**授权码流**（`flow=code`）：新增 `/api/browser/start`、`/api/browser/callback`（`/api/microsoft/*` 保留为别名）；配置新增 `flow`、`client_secret`、`redirect_uri`、`authorization_endpoint`、`token_endpoint`；`flow=auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案改为按 `title` 显示。
 - 2026-12-12：设备码流改为**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），空闲请求量由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理。会话改为落盘持久化（`sessions.json`），`session_days` 默认 30 天且重启不掉登录。
 - 2026-12-12：新增 `provider=yggdrasil_connect`（LittleSkin OAuth 设备码流）：门户不接触密码，ID 令牌按 JWKS 验签后取 `selectedProfile`；验证页新增验证码与自动轮询；配置新增 `yggdrasil_connect` 块（缺键自动补写）。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
 - 2026-12-12：合并重复的「控制台汉化（ServerLang）」章节，按文档机制把变更记录固定放到文件末尾。

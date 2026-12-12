@@ -227,6 +227,10 @@
 | D10 | 用 `/account change` 走同一流程 | 改密成功，旧会话立即失效，需重新登录 |
 | D11 | 浏览器 Network 面板观察空闲期 | 约每 20 秒一个 `/api/device/poll?wait=1` 请求（不是每 5 秒） |
 | D12 | 登录后重启服务端，刷新页面 | 仍是登录状态（`sessions.json` 生效） |
+| D13 | `flow=code` 启动 | 日志「LittleSkin 登录方式：授权码流」；`/api/state` 里 `deviceFlow=false`；验证页是按钮而不是验证码框 |
+| D14 | 授权码流点「使用 LittleSkin 账号登录」 | 302 到 `littleskin.cn/oauth/authorize`，带 `client_id`、`redirect_uri`、`state`、`scope` |
+| D15 | 在 LittleSkin 页登录并选本角色 | 回调 `/api/browser/callback?code=…&state=…`，门户自动换令牌并显示「验证成功」 |
+| D16 | 回调地址与应用里登记的不一致 | 门户提示「登录请求已过期或不是本站发起的」或授权页报回调不合法 |
 
 ### P1 边界与回归
 

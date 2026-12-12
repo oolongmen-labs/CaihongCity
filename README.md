@@ -364,6 +364,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 - 2026-12-12：新增 [`docs/COMMANDS_REFERENCE.md`](docs/COMMANDS_REFERENCE.md) **命令总表**：`/account create|change`、`/caihong chat url`（`/chc` 别名）、`/caihongmap`（`/caihongtransit` 别名，7 个子命令 + 仅 CLI 的 `bind` 系列）、客户端 `/caihong assets[ sync]`，逐条写清端、权限、参数、效果与拒绝条件；并标注 `currency`/`projector`/`debug`/`caihong transit` 尚未实现。测试服实测 `/caihongmap help`、`/chc chat url`、未实现命令报错行为与 `pending_minutes=15`、`min_password_length=8` 默认值。
 
+- 2026-12-12：门户 LittleSkin 登录新增**授权码流**（`flow=code`）：`/api/browser/start` + `/api/browser/callback`（`/api/microsoft/*` 保留别名），配置新增 `flow` / `client_secret` / `redirect_uri` / `authorization_endpoint` / `token_endpoint`，`auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案按 `title` 显示。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)。
+
 - 2026-12-12：对齐 **serverlang `0f0554c`**（它这次改了查找顺序、新增 `translateIn`、修了两参 `translate` 误绑）：我们的 `register(key, language, pattern)` 签名未变，代码无需改动；复验 `en_us` / `zh_cn` 双向通过、`serverlang missing` 无本模组 key。已知差异：控制台选 `zh_tw` 会落到 `en_us` 兜底（要繁体需补一张 `zh_tw.json`）。细节见 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md) 第 7 节。
 
 - 2026-12-12：三个服务端模块（门户 / 聊天室 / 地图）**兼容 ServerLang（汉化控制台）**：命令回执改成 `L10n.t(key, 中文兜底, args)`，装了 ServerLang 时反射注册 `en_us` / `zh_cn` 语言表（`assets/<modid>/serverlang/*.json`），控制台按 `/serverlang set` 输出；没装则照旧显示中文。`fabric.mod.json` 只写 `recommends`，不硬依赖。踩到的坑写进 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md)：语言表若放 `assets/<modid>/lang/`，Fabric 专用服务端会把它并入服务器语言表，导致没装 ServerLang 也全变英文。测试服实测 `zh_cn` / `en_us` 双向通过、`serverlang missing` 无本模组 key。

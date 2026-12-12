@@ -1,6 +1,7 @@
 package com.caihongcity.portal.auth;
 
 import com.caihongcity.portal.CaihongPortal;
+import com.caihongcity.portal.PortalConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -18,17 +19,20 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * LittleSkin「Yggdrasil Connect」：OAuth 2.0 设备代码流（RFC 8628）。
+ * LittleSkin「Yggdrasil Connect」登录，支持两种标准 OAuth 流程。
  *
- * <p>和 {@link YggdrasilProvider} 的区别是<b>完全不接触密码</b>：门户只拿到一对
- * {@code user_code} / {@code device_code}，让玩家去 LittleSkin 官方页面上自己登录并勾选授权，
- * 门户在后台按 {@code interval} 轮询换取 ID 令牌，从令牌的 {@code selectedProfile} 里读角色 UUID。
- * 玩家的密码只在 LittleSkin 的页面上输入，永远不会经过本站。</p>
+ * <ul>
+ *   <li><b>授权码流</b>（{@code flow=code}）：门户把浏览器跳到 {@code littleskin.cn/oauth/authorize}，
+ *   玩家在 LittleSkin 官方页面登录并选角色，回调带着 {@code code} 回到门户，门户用
+ *   {@code client_id + client_secret} 换令牌。这是 LittleSkin 后台「OAuth2 应用」里登记回调 URL 的那套流程。</li>
+ *   <li><b>设备码流</b>（{@code flow=device}，RFC 8628）：门户只拿 {@code user_code}/{@code device_code}，
+ *   玩家在任意设备的浏览器里输验证码完成授权，门户按 {@code interval} 轮询换令牌。只需 {@code client_id}。</li>
+ * </ul>
  *
- * <p>每个服主需要自己在 LittleSkin 注册一个 OAuth 应用（并申请开设备码流），
- * {@code client_id} 由配置提供，这里不内置任何公共应用。</p>
+ * <p>两种方式都<b>完全不接触玩家密码</b>，密码只在 LittleSkin 页面上输入。令牌里的
+ * {@code selectedProfile} 就是玩家选的角色 UUID，门户拿它和游戏内角色比对。</p>
  */
-public final class YggdrasilConnectProvider implements VerificationProvider {
+public final class YggdrasilConnectProvider implements BrowserVerificationProvider {
 
     public static final String ID = "yggdrasil_connect";
     public static final String DEFAULT_DISCOVERY =
@@ -65,9 +69,14 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
     }
 
     private final String clientId;
+    private final String clientSecret;
     private final String title;
     private final String discoveryUrl;
     private final String scopes;
+    private final boolean codeFlow;
+    private final String authorizeEndpoint;
+    private final String tokenEndpoint;
+    private final String defaultRedirectUri;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     private volatile Discovery discovery;
@@ -75,11 +84,32 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
     private volatile JsonObject jwks;
     private volatile long jwksAt;
 
-    public YggdrasilConnectProvider(String clientId, String title, String discoveryUrl, String scopes) {
-        this.clientId = clientId == null ? "" : clientId.trim();
-        this.title = title == null || title.isBlank() ? "LittleSkin" : title;
-        this.discoveryUrl = discoveryUrl == null || discoveryUrl.isBlank() ? DEFAULT_DISCOVERY : discoveryUrl.trim();
-        this.scopes = scopes == null || scopes.isBlank() ? DEFAULT_SCOPES : scopes.trim();
+    public YggdrasilConnectProvider(PortalConfig.Connect connect, String fallbackRedirectUri) {
+        this.clientId = connect == null || connect.clientId() == null ? "" : connect.clientId().trim();
+        this.clientSecret = connect == null || connect.clientSecret() == null ? "" : connect.clientSecret().trim();
+        this.title = connect == null ? "LittleSkin" : connect.titleOr();
+        this.discoveryUrl = connect == null || connect.discoveryUrl() == null || connect.discoveryUrl().isBlank()
+                ? DEFAULT_DISCOVERY : connect.discoveryUrl().trim();
+        this.scopes = connect == null || connect.scopes() == null || connect.scopes().isBlank()
+                ? DEFAULT_SCOPES : connect.scopes().trim();
+        this.codeFlow = connect != null && connect.code();
+        this.authorizeEndpoint = connect == null || connect.authorizeEndpoint() == null
+                || connect.authorizeEndpoint().isBlank()
+                ? "https://littleskin.cn/oauth/authorize" : connect.authorizeEndpoint().trim();
+        this.tokenEndpoint = connect == null || connect.tokenEndpoint() == null
+                || connect.tokenEndpoint().isBlank()
+                ? "https://littleskin.cn/oauth/token" : connect.tokenEndpoint().trim();
+        this.defaultRedirectUri = fallbackRedirectUri == null ? "" : fallbackRedirectUri.trim();
+    }
+
+    /** 当前用的是授权码流还是设备码流。 */
+    public boolean codeFlow() {
+        return codeFlow;
+    }
+
+    /** 是否使用设备码流（授权码流时为 false，验证页就不显示验证码框）。 */
+    public boolean deviceFlow() {
+        return !codeFlow;
     }
 
     @Override
@@ -108,6 +138,9 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
             throw new VerificationException("服务器还没有配置 LittleSkin OAuth 应用（client_id 为空）");
         }
         final Discovery d = discovery();
+        if (d.deviceEndpoint().isEmpty()) {
+            throw new VerificationException("认证服务器没有提供设备码流端点，请改用授权码流（flow=code）");
+        }
         final String body = "client_id=" + enc(clientId) + "&scope=" + enc(scopes);
         final JsonObject out = send(d.deviceEndpoint(), body, "申请设备码");
         final String deviceCode = str(out, "device_code");
@@ -119,6 +152,50 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
         final int interval = Math.max(1, out.has("interval") ? out.get("interval").getAsInt() : 5);
         return new DeviceCode(deviceCode, userCode,
                 str(out, "verification_uri"), str(out, "verification_uri_complete"), expiresIn, interval);
+    }
+
+    // ---------------- 授权码流 ----------------
+
+    @Override
+    public String authorizationUrl(String state, String codeChallenge, String redirectUri) {
+        final StringBuilder url = new StringBuilder(authorizeEndpoint)
+                .append(authorizeEndpoint.contains("?") ? '&' : '?')
+                .append("client_id=").append(enc(clientId))
+                .append("&response_type=code")
+                .append("&redirect_uri=").append(enc(redirectUri == null || redirectUri.isBlank()
+                        ? defaultRedirectUri : redirectUri))
+                .append("&scope=").append(enc(scopes))
+                .append("&state=").append(enc(state));
+        // 机密客户端（有 client_secret）不额外用 PKCE；公开客户端才带，避免服务端不认
+        if (clientSecret.isEmpty() && codeChallenge != null && !codeChallenge.isBlank()) {
+            url.append("&code_challenge=").append(enc(codeChallenge))
+                    .append("&code_challenge_method=S256");
+        }
+        return url.toString();
+    }
+
+    @Override
+    public UUID verifyAuthorizationCode(String code, String codeVerifier, String redirectUri)
+            throws VerificationException {
+        if (!available()) {
+            throw new VerificationException("服务器还没有配置 LittleSkin OAuth 应用（client_id 为空）");
+        }
+        final String target = redirectUri == null || redirectUri.isBlank() ? defaultRedirectUri : redirectUri;
+        final StringBuilder body = new StringBuilder("grant_type=authorization_code")
+                .append("&code=").append(enc(code))
+                .append("&redirect_uri=").append(enc(target))
+                .append("&client_id=").append(enc(clientId));
+        if (!clientSecret.isEmpty()) {
+            body.append("&client_secret=").append(enc(clientSecret));
+        } else if (codeVerifier != null && !codeVerifier.isBlank()) {
+            body.append("&code_verifier=").append(enc(codeVerifier));
+        }
+        final JsonObject token = send(tokenEndpoint, body.toString(), "用授权码换令牌");
+        final UUID uuid = uuidFromToken(token, discovery());
+        if (uuid == null) {
+            throw new VerificationException("登录成功了，但令牌里没有角色信息（缺少 selectedProfile）");
+        }
+        return uuid;
     }
 
     /** 轮询一次。{@code PENDING} / {@code SLOW_DOWN} 都不是错误，接着轮就行。 */
@@ -165,7 +242,17 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
                 jwks = fetchJson(d.jwksUri(), "获取签名公钥");
                 jwksAt = System.currentTimeMillis();
             }
-            claims = JwtVerifier.verify(jwks, idToken, d.issuer(), clientId);
+            try {
+                claims = JwtVerifier.verify(jwks, idToken, d.issuer(), clientId);
+            } catch (VerificationException e) {
+                // 授权码流的令牌由 littleskin.cn 签发，issuer 可能与 open.* 的发现文档不一致；
+                // 验签不过就退到 userinfo（同样走 TLS 直连官方端点），不因此判定登录失败
+                CaihongPortal.LOGGER.warn("LittleSkin ID 令牌校验未通过，改用 userinfo：{}", e.getMessage());
+                claims = null;
+            }
+            if (claims == null || claims.size() == 0) {
+                return uuidFromUserinfo(token, d);
+            }
             final UUID selected = profileUuid(claims.get("selectedProfile"));
             if (selected != null) {
                 return selected;
@@ -175,6 +262,10 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
                 return single;
             }
         }
+        return uuidFromUserinfo(token, d);
+    }
+
+    private UUID uuidFromUserinfo(JsonObject token, Discovery d) throws VerificationException {
         final String accessToken = str(token, "access_token");
         if (!accessToken.isEmpty() && d.issuer() != null) {
             final JsonObject info = userinfo(d, accessToken);
@@ -246,9 +337,10 @@ public final class YggdrasilConnectProvider implements VerificationProvider {
         final JsonObject doc = fetchJson(discoveryUrl, "读取 OIDC 发现文档");
         final String deviceEndpoint = str(doc, "device_authorization_endpoint");
         final String tokenEndpoint = str(doc, "token_endpoint");
-        if (deviceEndpoint.isEmpty() || tokenEndpoint.isEmpty()) {
-            throw new VerificationException("认证服务器没有提供设备码流端点，无法使用这种方式");
+        if (tokenEndpoint.isEmpty()) {
+            throw new VerificationException("认证服务器没有提供令牌端点，无法使用这种方式");
         }
+        // 授权码流不依赖设备端点：LittleSkin 的 open.* 发现文档本身就没有 authorization_endpoint
         final Discovery d = new Discovery(str(doc, "issuer"), deviceEndpoint, tokenEndpoint, str(doc, "jwks_uri"));
         discovery = d;
         discoveryAt = System.currentTimeMillis();

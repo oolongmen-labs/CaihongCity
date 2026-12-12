@@ -46,10 +46,7 @@ public final class PortalConfig {
     private final String microsoftClientSecret;
     private final String microsoftRedirectUri;
     private final String microsoftTenant;
-    private final String connectClientId;
-    private final String connectTitle;
-    private final String connectDiscoveryUrl;
-    private final String connectScopes;
+    private final Connect connect;
     /** 配置里手写的首页入口，启动时注册到门户。 */
     private final java.util.List<String[]> extraLinks;
 
@@ -58,8 +55,7 @@ public final class PortalConfig {
                          String lobbyPage, String loginPage,
                          int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
                          String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
-                         String microsoftTenant, String connectClientId, String connectTitle,
-                         String connectDiscoveryUrl, String connectScopes,
+                         String microsoftTenant, Connect connect,
                          java.util.List<String[]> extraLinks) {
         this.port = port;
         this.bind = bind;
@@ -79,10 +75,7 @@ public final class PortalConfig {
         this.microsoftClientSecret = microsoftClientSecret;
         this.microsoftRedirectUri = microsoftRedirectUri;
         this.microsoftTenant = microsoftTenant;
-        this.connectClientId = connectClientId;
-        this.connectTitle = connectTitle;
-        this.connectDiscoveryUrl = connectDiscoveryUrl;
-        this.connectScopes = connectScopes;
+        this.connect = connect;
         this.extraLinks = java.util.List.copyOf(extraLinks);
     }
 
@@ -115,9 +108,14 @@ public final class PortalConfig {
         String msRedirectUri = "";
         String msTenant = "consumers";
         String connectClientId = "";
+        String connectClientSecret = System.getenv().getOrDefault("CAIHONG_LITTLESKIN_CLIENT_SECRET", "");
         String connectTitle = "LittleSkin";
+        String connectFlow = "auto";
+        String connectRedirectUri = "";
         String connectDiscoveryUrl = "https://open.littleskin.cn/.well-known/openid-configuration";
         String connectScopes = "openid Yggdrasil.PlayerProfiles.Select";
+        String connectAuthorize = "https://littleskin.cn/oauth/authorize";
+        String connectToken = "https://littleskin.cn/oauth/token";
         final java.util.List<String[]> extraLinks = new java.util.ArrayList<>();
 
         try {
@@ -148,8 +146,9 @@ public final class PortalConfig {
                 ms.addProperty("redirect_uri", "");
                 ms.addProperty("tenant", "consumers");
                 def.add("microsoft", ms);
-                def.add("yggdrasil_connect", connectDefaults(connectClientId, connectTitle,
-                        connectDiscoveryUrl, connectScopes));
+                def.add("yggdrasil_connect", connectDefaults(connectClientId, connectClientSecret,
+                        connectTitle, connectFlow, connectRedirectUri, connectDiscoveryUrl,
+                        connectScopes, connectAuthorize, connectToken));
                 def.add("links", new JsonArray());
                 Files.writeString(path, GSON.toJson(def) + System.lineSeparator(), StandardCharsets.UTF_8);
             } else {
@@ -222,18 +221,25 @@ public final class PortalConfig {
                 }
                 // 老配置没有这一段，补写默认块，服主能在文件里看到要填哪个键
                 if (!o.has("yggdrasil_connect") || !o.get("yggdrasil_connect").isJsonObject()) {
-                    o.add("yggdrasil_connect", connectDefaults(connectClientId, connectTitle,
-                            connectDiscoveryUrl, connectScopes));
+                    o.add("yggdrasil_connect", connectDefaults(connectClientId, connectClientSecret,
+                            connectTitle, connectFlow, connectRedirectUri, connectDiscoveryUrl,
+                            connectScopes, connectAuthorize, connectToken));
                     Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
                 } else {
                     final JsonObject connect = o.getAsJsonObject("yggdrasil_connect");
                     connectClientId = str(connect, "client_id", connectClientId);
+                    connectClientSecret = str(connect, "client_secret", connectClientSecret);
                     connectTitle = str(connect, "title", connectTitle);
+                    connectFlow = str(connect, "flow", connectFlow);
+                    connectRedirectUri = str(connect, "redirect_uri", connectRedirectUri);
                     connectDiscoveryUrl = str(connect, "discovery_url", connectDiscoveryUrl);
                     connectScopes = str(connect, "scopes", connectScopes);
+                    connectAuthorize = str(connect, "authorization_endpoint", connectAuthorize);
+                    connectToken = str(connect, "token_endpoint", connectToken);
                     // 缺的键补写回文件，服主升级后能直接看到全部可改项
-                    final JsonObject filled = connectDefaults(connectClientId, connectTitle,
-                            connectDiscoveryUrl, connectScopes);
+                    final JsonObject filled = connectDefaults(connectClientId, connectClientSecret,
+                            connectTitle, connectFlow, connectRedirectUri, connectDiscoveryUrl,
+                            connectScopes, connectAuthorize, connectToken);
                     boolean missing = false;
                     for (String key : filled.keySet()) {
                         if (!connect.has(key)) {
@@ -257,7 +263,9 @@ public final class PortalConfig {
                 loginMaxAttempts, loginWindowSeconds, pendingMaxAttempts, lobbyPage, loginPage,
                 minPassword, provider, apiRoot, title,
                 msClientId, msClientSecret, msRedirectUri, msTenant,
-                connectClientId, connectTitle, connectDiscoveryUrl, connectScopes, extraLinks);
+                new Connect(connectClientId, connectClientSecret, connectTitle, connectFlow,
+                        connectRedirectUri, connectDiscoveryUrl, connectScopes,
+                        connectAuthorize, connectToken), extraLinks);
         preparePages(instance);
         return instance;
     }
@@ -418,26 +426,88 @@ public final class PortalConfig {
     }
     public String microsoftTenant() { return microsoftTenant.isBlank() ? "consumers" : microsoftTenant; }
 
+    /** LittleSkin（Yggdrasil Connect）配置。 */
+    public Connect connect() { return connect; }
+
     /** LittleSkin OAuth 应用 ID，空表示没配置这种登录方式。 */
-    public String connectClientId() { return connectClientId; }
-    public String connectTitle() { return connectTitle.isBlank() ? "LittleSkin" : connectTitle; }
+    public String connectClientId() { return connect == null ? "" : connect.clientId(); }
+    public String connectClientSecret() { return connect == null ? "" : connect.clientSecret(); }
+    public String connectTitle() { return connect == null ? "LittleSkin" : connect.titleOr(); }
+    /** code / device / auto。 */
+    public String connectFlow() { return connect == null ? "auto" : connect.flow(); }
+    /** 授权码流的回调地址；未配置时按 public_url 推导。 */
+    public String connectRedirectUri() {
+        if (connect != null && connect.redirectUri() != null && !connect.redirectUri().isBlank()) {
+            return connect.redirectUri();
+        }
+        return baseUrl() + "/api/browser/callback";
+    }
+    public String connectAuthorizeEndpoint() {
+        return connect == null || connect.authorizeEndpoint().isBlank()
+                ? "https://littleskin.cn/oauth/authorize" : connect.authorizeEndpoint();
+    }
+    public String connectTokenEndpoint() {
+        return connect == null || connect.tokenEndpoint().isBlank()
+                ? "https://littleskin.cn/oauth/token" : connect.tokenEndpoint();
+    }
     public String connectDiscoveryUrl() {
-        return connectDiscoveryUrl.isBlank()
-                ? "https://open.littleskin.cn/.well-known/openid-configuration" : connectDiscoveryUrl;
+        return connect == null || connect.discoveryUrl().isBlank()
+                ? "https://open.littleskin.cn/.well-known/openid-configuration" : connect.discoveryUrl();
     }
     /** 配置里的首页入口：{id, title, url, description}。 */
     public java.util.List<String[]> extraLinks() { return extraLinks; }
 
     public String connectScopes() {
-        return connectScopes.isBlank() ? "openid Yggdrasil.PlayerProfiles.Select" : connectScopes;
+        if (connect == null || connect.scopes().isBlank()) {
+            return "openid Yggdrasil.PlayerProfiles.Select";
+        }
+        return connect.scopes();
     }
 
-    private static JsonObject connectDefaults(String clientId, String title, String discoveryUrl, String scopes) {
+    private static JsonObject connectDefaults(String clientId, String clientSecret, String title, String flow,
+                                             String redirectUri, String discoveryUrl, String scopes,
+                                             String authorizeEndpoint, String tokenEndpoint) {
         final JsonObject connect = new JsonObject();
         connect.addProperty("client_id", clientId);
+        connect.addProperty("client_secret", clientSecret);
         connect.addProperty("title", title);
+        connect.addProperty("flow", flow);
+        connect.addProperty("redirect_uri", redirectUri);
         connect.addProperty("discovery_url", discoveryUrl);
         connect.addProperty("scopes", scopes);
+        connect.addProperty("authorization_endpoint", authorizeEndpoint);
+        connect.addProperty("token_endpoint", tokenEndpoint);
         return connect;
+    }
+
+    /**
+     * LittleSkin（Yggdrasil Connect）登录配置。
+     *
+     * <p>两套标准都能用：{@code code} 走授权码流（需要 client_secret 与回调地址），
+     * {@code device} 走设备码流（只需要 client_id，玩家在浏览器里输验证码）；
+     * {@code auto} 表示填了 client_secret 就用授权码流，否则用设备码流。</p>
+     */
+    public record Connect(String clientId, String clientSecret, String title, String flow,
+                          String redirectUri, String discoveryUrl, String scopes,
+                          String authorizeEndpoint, String tokenEndpoint) {
+
+        public boolean code() {
+            final String f = flow == null ? "" : flow.trim().toLowerCase(java.util.Locale.ROOT);
+            if ("code".equals(f)) {
+                return true;
+            }
+            if ("device".equals(f)) {
+                return false;
+            }
+            return clientSecret != null && !clientSecret.isBlank();
+        }
+
+        public boolean device() {
+            return !code();
+        }
+
+        public String titleOr() {
+            return title == null || title.isBlank() ? "LittleSkin" : title;
+        }
     }
 }
