@@ -177,7 +177,7 @@
     }
   });
   let deviceTimer = null;
-  let deviceInterval = 5000;
+  let backoff = 0;
   async function startDevice() {
     setDeviceMsg('正在向 LittleSkin 申请验证码…', false);
     try {
@@ -188,7 +188,6 @@
       const link = data.verificationUriComplete || data.verificationUri || 'https://open.littleskin.cn/oauth/link';
       $('deviceLink').href = link;
       $('deviceLink').textContent = '前往 LittleSkin 授权（已带上验证码）';
-      deviceInterval = Math.max(2, data.interval || 5) * 1000;
       setDeviceMsg('等待授权中… 页面会自动检查进度', false);
       pollDevice();
     } catch (err) {
@@ -200,17 +199,21 @@
     if (deviceTimer) clearTimeout(deviceTimer);
     deviceTimer = setTimeout(async () => {
       try {
-        const res = await fetch('/api/device/poll?token=' + encodeURIComponent(token), {method:'POST'});
+        // wait=1：服务端最多等 20 秒，拿到结果立刻返回，所以空闲时每 20 秒一个请求
+        const res = await fetch('/api/device/poll?wait=1&token=' + encodeURIComponent(token), {method:'POST'});
         const data = await res.json();
-        if (data.status === 'pending') { pollDevice(); return; }
+        if (data.status === 'pending') { backoff = 0; pollDevice(); return; }
         if (data.status === 'done') { showDone(data.message); return; }
         if (data.status === 'expired') { setDeviceMsg(data.message || '验证码已过期，请刷新页面重新获取', true); return; }
         if (data.status === 'denied') { showInvalid(data.message || '你取消了授权'); return; }
         throw new Error(data.error || data.message || '授权失败');
       } catch (err) {
-        setDeviceMsg(err.message, true);
+        // 网络抖动才退避，避免和服务端一起狂刷
+        backoff = Math.min(backoff ? backoff * 2 : 3000, 15000);
+        setDeviceMsg(err.message + '，' + Math.round(backoff / 1000) + ' 秒后重试', true);
+        deviceTimer = setTimeout(pollDevice, backoff);
       }
-    }, deviceInterval);
+    }, 0);
   }
   function showDone(text) {
     $('deviceWrap').hidden = true;

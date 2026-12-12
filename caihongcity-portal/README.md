@@ -70,6 +70,15 @@ const state = await fetch('/api/state').then(r => r.json());
 | `pages.login` | `login.html` | 登录页面文件（同上） |
 | `provider` / `yggdrasil` / `yggdrasil_connect` / `microsoft` | — | 身份验证方式，见下 |
 
+## 会话与登录有效期
+
+- 登录后下发 `cc_portal` Cookie，`HttpOnly; SameSite=Lax`（`public_url` 是 `https://` 时再加 `Secure`）。
+- 有效期由 `session_days` 决定，**默认 30 天**（1–365，按天）；Cookie 的 `Max-Age` 与服务端的
+  `expiresAt` 用同一个值，到期后必须重新登录。
+- 会话落盘在 `config/caihongcity-portal/sessions.json`，**服务器重启不掉登录**；该文件里是明文 token，
+  权限设为仅属主可读写（`600`），不要提交到仓库。
+- 改密（`/account change` 验证通过）会立刻吊销该账号的全部会话，需要重新登录。
+
 ## 命令
 
 ```text
@@ -229,5 +238,6 @@ const state = await fetch('/api/state').then(r => r.json());
 
 ## 变更记录
 
+- 2026-12-12：设备码流改为**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），空闲请求量由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理。会话改为落盘持久化（`sessions.json`），`session_days` 默认 30 天且重启不掉登录。
 - 2026-12-12：新增 `provider=yggdrasil_connect`（LittleSkin OAuth 设备码流）：门户不接触密码，ID 令牌按 JWKS 验签后取 `selectedProfile`；验证页新增验证码与自动轮询；配置新增 `yggdrasil_connect` 块（缺键自动补写）。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
 - 2026-12-12：合并重复的「控制台汉化（ServerLang）」章节，按文档机制把变更记录固定放到文件末尾。

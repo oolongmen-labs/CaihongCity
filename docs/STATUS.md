@@ -43,6 +43,8 @@
 | 登录页 `/login` 整页可替换 | ✅ 已实现 | `pages.login`；样式与文案全在模板里，换文件即可改 |
 | 需登录页未登录自动 302 到 `/login?next=` | ✅ 已实现 | `Portal.ensureLogin`：写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
 | 登录态全局共用 | ✅ 已实现 | 一个会话 Cookie 贯穿大厅、聊天室、地图工具等所有门户子页面，不各建一套 |
+| 会话有效期可配（`session_days`，默认 30 天） | ✅ 已实现 | Cookie `Max-Age` 与服务端 `expiresAt` 同源，1–365 天；到期必须重新登录 |
+| 会话落盘、重启不掉登录 | 🟡 部分实测 | `config/caihongcity-portal/sessions.json`（`600`）；类级自测通过（写盘/重启读回/吊销/过期过滤），**未在真实登录后重启服务端验证** |
 | 服务端硬编码数值进配置 | ✅ 已实现 | 端口、会话天数、验证链接有效期、聊天记录上限等均在 `config/caihongcity-portal/config.json` 与各模块配置里 |
 | 大厅/登录页视觉与窄屏表现 | 🟡 待实机 | 已交付模板与截图验证过一遍，仍需真机看字号、按钮位置与手机宽度 |
 
@@ -204,6 +206,25 @@
 - [ ] Enter 发送、滚动到底部跟随
 - [ ] 手机窄屏不横向溢出
 
+### 设备码登录（`provider=yggdrasil_connect`）
+
+前置：服主自己的 LittleSkin OAuth 应用 + 设备码流白名单，`client_id` 已填入配置。
+
+| # | 操作 | 预期 |
+|---|---|---|
+| D1 | 启动服务器 | 日志 `验证方式 LittleSkin（可用）`；`config.json` 出现 `yggdrasil_connect` 整块（缺键自动补） |
+| D2 | 未填 `client_id` 时执行 `/account create` | 聊天框提示没配置验证方式，不生成链接 |
+| D3 | 填错 `client_id` 后打开验证链接 | 页面提示「LittleSkin 不认这个 OAuth 应用（Client was not found or not whitelisted）」 |
+| D4 | 正常填 `client_id`，打开验证链接 | 页面出现 8 位验证码 + 「前往 LittleSkin 授权」按钮，**没有密码输入框** |
+| D5 | 点按钮跳 LittleSkin，登录并勾选授权、选中本角色 | 回到门户后 ≤20 秒自动变「验证成功」，无需刷新 |
+| D6 | 授权时故意选另一个角色 | 提示「授权的 LittleSkin 角色与游戏角色不匹配」，链接作废（计入 5 次机会） |
+| D7 | 设备码页面停留超过 300 秒再授权 | 页面提示「验证码已过期，请刷新页面重新获取」 |
+| D8 | 授权页点取消 | 页面提示「你取消了授权」，链接作废 |
+| D9 | 断网 10 秒再恢复 | 页面显示「x 秒后重试」并自动恢复轮询 |
+| D10 | 用 `/account change` 走同一流程 | 改密成功，旧会话立即失效，需重新登录 |
+| D11 | 浏览器 Network 面板观察空闲期 | 约每 20 秒一个 `/api/device/poll?wait=1` 请求（不是每 5 秒） |
+| D12 | 登录后重启服务端，刷新页面 | 仍是登录状态（`sessions.json` 生效） |
+
 ### P1 边界与回归
 
 - [ ] 只装门户不装地图：首页不出现「地图入口」
@@ -229,5 +250,6 @@
 |---|---|---|---|
 | 2026-12-10 | 测试服：门户 + dynmap 3.7 + squaremap 1.2 + MTR 4.0.5，无彩虹市地图 | 通过 | 三个前缀 200；squaremap 出图；dynmap 待全量渲染 |
 | 2026-12-12 | 测试服：门户 + 聊天室 + 地图 + serverlang 0f0554c | 通过 | `/lobby`、`/login`、302 回跳、`/chat/` 页面均 200；控制台 `zh_cn`/`en_us` 双语通过 |
+| 2026-12-12 | 门户长轮询 + 会话持久化（类级自测 + 测试服启动） | 通过 | 会话写盘/重启读回/吊销/过期过滤均正确；设备码过期条目被清理；测试服 `provider=yggdrasil` 启动正常、`/api/device/poll` 立即返回不挂起；MTR loot table 报错与本次无关 |
 | 2026-12-12 | 测试服：门户 `provider=yggdrasil_connect`（假 `client_id`） | 部分通过 | `/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面含设备码界面；无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。真实授权页未测（无真实 OAuth 应用） |
 | | | | |

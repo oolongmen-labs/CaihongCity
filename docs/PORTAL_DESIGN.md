@@ -87,7 +87,7 @@
    `device_authorization_endpoint` 申请设备码，返回 `user_code`、`verification_uri_complete`、`expires_in`、`interval`；
    门户把 `device_code` 存在内存（`DeviceFlowStore`，键是待验证链接的 token）。
 2. 玩家在 LittleSkin 官方页面登录、授权，并**选中自己正在玩的角色**（scope 含 `Yggdrasil.PlayerProfiles.Select`）。
-3. 页面每 `interval` 秒调一次 `/api/device/poll?token=…`。`authorization_pending` / `slow_down` 一律当作「还在等」；
+3. 页面调 `/api/device/poll?wait=1&token=…` 做长轮询：服务端最多等 20 秒、期间按对方要求的 `interval`（LittleSkin 为 5 秒）打远端，一有结果立刻返回；空闲时浏览器约 3 次/分钟。`authorization_pending` / `slow_down` 一律当作「还在等」；
    `access_denied` 作废待验证记录；`expired_token` 提示刷新页面。
 4. 拿到令牌后先验 ID 令牌：公钥只从发现文档的 `jwks_uri` 取（RS256 / PS256 / ES256），
    再校验 `iss`、`aud`（必须等于本站 `client_id`）、`exp` / `nbf`（60 秒容差）。
@@ -156,7 +156,7 @@
 | `/api/pending?token=` | 查询待验证请求的角色名与类型 | 凭 token |
 | `/api/verify` | 提交第三方账号密码完成验证（仅密码型 Provider） | 凭 token |
 | `/api/device/start?token=` | 申请 LittleSkin 设备码 | 凭 token，POST |
-| `/api/device/poll?token=` | 轮询设备码授权结果，成功即完成验证 | 凭 token，POST |
+| `/api/device/poll?token=` | 查询/长轮询设备码授权结果（`wait=1` 最多等 20 秒），成功即完成验证 | 凭 token，POST |
 | `/api/microsoft/start?token=` | 发起微软授权跳转 | 凭 token |
 | `/api/microsoft/callback` | 微软 OAuth 回调，完成验证 | 凭一次性 state |
 | `/map/…` | 地图模块（后续迁入；未装门户时地图仍用 8888） | 由模块决定 |

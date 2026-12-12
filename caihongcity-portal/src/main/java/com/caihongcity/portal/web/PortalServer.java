@@ -52,6 +52,8 @@ public final class PortalServer {
     private final VerificationProvider provider;
     private final MicrosoftFlowStore microsoftFlows = new MicrosoftFlowStore();
     private final DeviceFlowStore deviceFlows = new DeviceFlowStore();
+    /** 长轮询在服务端最多等多久：等于 LittleSkin 设备码最短有效期的一半，够久又不占线程太久。 */
+    private static final long DEVICE_WAIT_MS = 20_000L;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
     private HttpServer server;
@@ -387,8 +389,14 @@ public final class PortalServer {
     }
 
     /**
-     * 轮询一次授权结果。页面按 {@code interval} 调，直到拿到 {@code done}。
-     * UUID 与游戏角色对上才落库（建号/改密），对不上就作废这条待验证记录。
+     * 查询授权结果。默认只查一次；带 {@code wait=1} 时长轮询：最多在服务端等
+     * {@link #DEVICE_WAIT_MS} 毫秒，期间按 LittleSkin 要求的 {@code interval} 打远端，
+     * 一有结果立刻返回。这样浏览器空闲时每 20 秒才发一次请求，而不是每 5 秒一次。
+     *
+     * <p>内存上不需要担心：每条设备码只是一个字符串 + 时间戳，几十个人同时验证也只有几 KB；
+     * 长轮询占的是线程，且只占一个请求的时间，玩家几百人的服务器也够用。</p>
+     *
+     * <p>UUID 与游戏角色对上才落库（建号/改密），对不上就作废这条待验证记录。</p>
      */
     private void devicePoll(HttpExchange ex) throws IOException {
         if (!post(ex)) {
@@ -410,50 +418,80 @@ public final class PortalServer {
             json(ex, 404, error("链接已失效，请回游戏重新执行命令"));
             return;
         }
-        final DeviceFlowStore.Flow flow = deviceFlows.get(token);
+        DeviceFlowStore.Flow flow = deviceFlows.get(token);
         if (flow == null) {
             json(ex, 409, error("设备码不存在或已被清理，请刷新页面重新开始"));
             return;
         }
-        if (System.currentTimeMillis() > flow.expiresAt()) {
+        if (flow.expired()) {
             deviceFlows.remove(token);
             json(ex, 200, status("expired", "设备码已过期，请刷新页面重新获取"));
             return;
         }
-        final YggdrasilConnectProvider.PollResult result;
-        try {
-            result = connect.poll(flow.deviceCode());
-        } catch (VerificationException e) {
-            json(ex, 502, error(e.getMessage()));
-            return;
-        }
-        switch (result.status()) {
-            case PENDING, SLOW_DOWN -> json(ex, 200, status("pending", "等待你在 LittleSkin 页面上完成授权"));
-            case DENIED -> {
-                pending.fail(token);
-                deviceFlows.remove(token);
-                json(ex, 200, status("denied", "你取消了授权，请回游戏重新执行命令"));
+
+        final boolean longPoll = "1".equals(query(ex, "wait"));
+        final long deadline = longPoll
+                ? Math.min(System.currentTimeMillis() + DEVICE_WAIT_MS, flow.expiresAt())
+                : System.currentTimeMillis();
+
+        while (true) {
+            final YggdrasilConnectProvider.PollResult result;
+            // 同一个设备码同时只允许一个请求打远端，避免页面重试时并发轮询
+            synchronized (flow) {
+                try {
+                    result = connect.poll(flow.deviceCode());
+                } catch (VerificationException e) {
+                    json(ex, 502, error(e.getMessage()));
+                    return;
+                }
             }
-            case EXPIRED -> {
-                deviceFlows.remove(token);
-                json(ex, 200, status("expired", "设备码已过期，请刷新页面重新获取"));
-            }
-            case DONE -> {
-                if (!result.uuid().equals(p.uuid())) {
+            switch (result.status()) {
+                case PENDING, SLOW_DOWN -> {
+                    final long now = System.currentTimeMillis();
+                    if (now >= deadline) {
+                        json(ex, 200, status("pending", "等待你在 LittleSkin 页面上完成授权"));
+                        return;
+                    }
+                    try {
+                        Thread.sleep(Math.min(Math.max(1, flow.intervalSeconds()) * 1000L, deadline - now));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        json(ex, 200, status("pending", "等待你在 LittleSkin 页面上完成授权"));
+                        return;
+                    }
+                }
+                case DENIED -> {
                     pending.fail(token);
                     deviceFlows.remove(token);
-                    json(ex, 403, error("授权的 LittleSkin 角色与游戏角色不匹配，已拒绝"));
+                    json(ex, 200, status("denied", "你取消了授权，请回游戏重新执行命令"));
                     return;
                 }
-                final Completion done = complete(p);
-                deviceFlows.remove(token);
-                if (!done.ok()) {
-                    json(ex, 409, error(done.message()));
+                case EXPIRED -> {
+                    deviceFlows.remove(token);
+                    json(ex, 200, status("expired", "设备码已过期，请刷新页面重新获取"));
                     return;
                 }
-                json(ex, 200, status("done", done.message()));
+                case DONE -> {
+                    if (!result.uuid().equals(p.uuid())) {
+                        pending.fail(token);
+                        deviceFlows.remove(token);
+                        json(ex, 403, error("授权的 LittleSkin 角色与游戏角色不匹配，已拒绝"));
+                        return;
+                    }
+                    final Completion done = complete(p);
+                    deviceFlows.remove(token);
+                    if (!done.ok()) {
+                        json(ex, 409, error(done.message()));
+                        return;
+                    }
+                    json(ex, 200, status("done", done.message()));
+                    return;
+                }
+                default -> {
+                    json(ex, 500, error("未知的授权状态"));
+                    return;
+                }
             }
-            default -> json(ex, 500, error("未知的授权状态"));
         }
     }
 
