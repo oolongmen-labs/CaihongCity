@@ -1,85 +1,96 @@
 # 资源助手设计（caihongcity-assets）
 
-> 状态：**模板已入库，等待确认偏差**。本文只描述已实现的骨架、默认取舍，以及需要拍板的点（第 6 节）。
-> 代码：`caihongcity-assets/`（仅客户端，`environment: client`）。
+> 状态：**已实现，等待实机验证**。仅客户端，无服务端模组、无新增端口。
+> 代码：`caihongcity-assets/`　托管工具：`tools/assets-host/`
 
-## 1. 目标与边界
+## 1. 结论先说
 
-- 目标：玩家装一次模组，启动后就知道「我这边的资源是不是最新的」；按一下按钮只下载缺的、改过的。
-- 边界：只做客户端本地文件补齐，**不写服务端、不联机通信、不上传任何东西**。
-- 非目标（至少第一版不做）：双向同步、删除多余文件、断点续传、增量补丁（bsdiff）、签名校验。
+- 模组只装客户端，`environment: client`，只有 client entrypoint
+- 启动只拉「清单」（JSON，几 KB），**不自动下载资源**
+- 玩家点「同步资源」才比对并下载，只下「缺失」与「内容不同」
+- 目标根 = 当前游戏目录；版本隔离开启时 Fabric 给出的 gameDir 本身就是 `versions/<版本>/`，
+  所以清单里的 `path` 直接相对它，无需额外判断隔离开关
+- `mods/` 允许写（清单不自动下载、下载后要重启才生效），靠白名单 + 哈希兜底
 
 ## 2. 运行链路
 
 ```text
-客户端启动
-└─ ClientLifecycleEvents.CLIENT_STARTED
-   └─ 后台 GET manifest_url（只拿索引，不下载资源）
-      ├─ 成功 → 缓存 Manifest（版本、文件列表）
-      └─ 失败 → 记 manifestError，界面显示原因，不影响进游戏
+启动（auto_check_on_start=true）
+└─ GET manifest_url → 解析 → 缓存版本与条目（不落盘任何资源）
 
-玩家按键打开界面
-└─ AssetsScreen.init
-   └─ 后台线程 SyncPlan.build(manifest, root)
-      └─ 逐条比对本地文件 SHA-1
-         ├─ 不存在 → MISSING
-         ├─ 存在但哈希不同 → CHANGED
-         └─ 一致 → SAME（后续不动）
-      └─ 回主线程刷新列表与统计
+玩家按键 / ModMenu → 界面
+└─ 后台 SyncPlan.build：条目 mc 过滤 → 白名单校验 → 本地 SHA-1 比对
+   ├─ 缺失 → MISSING       （下载）
+   ├─ 现有但哈希不同 → CHANGED（下载）
+   ├─ 一致 → SAME           （不动）
+   ├─ 目标不在白名单/越界 → BLOCKED（不下载，界面标 [禁止]）
+   └─ mc 不匹配 → SKIPPED    （界面标 [跳过]）
 
-玩家点「同步资源」
-└─ SyncJob.start（线程池，默认 3 并发）
-   └─ 每项：GET url → 写 <file>.part → 校验 size + sha1
-      → （按配置）备份 .bak → 原子替换
-   └─ 全部结束回主线程：统计 + 重算计划
+点「同步资源」
+└─ 线程池（默认 3）逐项：GET → .part → 校验 size + sha1 → .bak → 原子替换
+   失败重试 1 次；mods/ 有改动 → 结束提示需重启
 ```
 
-## 3. 关键取舍（已按默认实现，可推翻）
+## 3. 清单契约
 
-| 决定 | 当前做法 | 理由 |
+```json
+{
+  "version": "2026-12-12.1",
+  "base_url": "https://assets.example.com/",
+  "files": [
+    {"path": "resourcepacks/caihong-1.20.1.zip", "name": "caihong-1.20.1.zip",
+     "url": "9f3c1a2b.zip", "sha1": "<40位>", "size": 200000, "mc": ["1.20.1"]}
+  ]
+}
+```
+
+| 字段 | 必填 | 语义 |
 | --- | --- | --- |
-| 哈希算法 | SHA-1（40 位十六进制） | 与 CurseForge / Modrinth / 大多数资源包发布页一致，服主算清单成本最低 |
-| 清单拉取时机 | 启动拉一次 + 界面可手动重拉 | 启动只拉几 KB 索引，不做自动下载，尊重「玩家手动按按钮」 |
-| 落盘根目录 | 配置 `root`，默认游戏目录 | 资源包、config 都在游戏目录下，一个 `root` 就能覆盖 |
-| 越界保护 | `path` 不允许 `..`、不允许绝对路径，落盘前再 `startsWith(root)` 校验 | 清单被换掉也不能写到游戏目录外面 |
-| 覆盖策略 | 先 `.part` 校验再替换，覆盖前 `.bak` | 下载中断或哈希错时原文件完好 |
-| 多余文件 | **不删**（`remove_unknown` 默认 false，当前实现未启用） | 误删玩家自己放的东西代价太大 |
-| 并发 | 3 条线程 | 家用带宽下足够，也不至于把托管方打挂 |
-| 界面 | 独立 Screen，按键打开（默认未绑定） | 不依赖 ModMenu/Cloth，保持零额外依赖 |
+| `path` | 是 | 目标位置，相对游戏目录；`/` 结尾视为目录 |
+| `name` | 否 | 落盘文件名，**优先于 URL 名**；`path` 是目录时必填 |
+| `url` | 否 | 相对 `base_url` 或绝对地址；省略时用 `path` |
+| `sha1` | 是 | 40 位小写十六进制，缺了整份清单拒绝 |
+| `size` | 否 | 给了就校验长度 |
+| `mc` | 否 | 适用版本数组，空=通吃 |
 
-## 4. 已经落地的代码骨架
+`base_url` 缺省时取清单 URL 所在目录。
 
-| 文件 | 职责 |
+## 4. 安全边界
+
+| 面 | 处理 |
 | --- | --- |
-| `CaihongAssets` | 客户端入口：读配置、注册按键、启动拉清单、暴露 `manifest()` 给界面 |
-| `AssetsConfig` | `config/caihongcity-assets/config.json` 读写，非法值回落默认 |
-| `manifest/Manifest` | 清单解析与路径规范化（挡 `..`、统一 `/`、拼相对 URL） |
-| `manifest/ManifestClient` | 清单 HTTP 拉取（异步） |
-| `sync/LocalFiles` | 本地文件 SHA-1 |
-| `sync/SyncPlan` | MISSING / CHANGED / SAME 三态比对结果 |
-| `sync/SyncJob` | 线程池下载、长度与哈希校验、`.bak` 备份、原子替换、进度回调 |
-| `ui/AssetsScreen` | 状态、计数、待下载列表（前 12 行）、三个按钮 |
+| 路径穿越 | `..`、前导 `/`、含 `:` 一律拒绝；`root.resolve(target).normalize()` 后再 `startsWith(root)` 校验 |
+| 任意目录写入 | `allowed_dirs` 白名单（默认 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`），不在表内标 `BLOCKED` |
+| 半成品文件 | 只写 `.part`，校验通过才替换；失败删 `.part` |
+| 覆盖丢失 | 默认先备份 `.bak` |
+| 清单被篡改 | **未做签名**。当前靠 HTTPS；后续可加 ed25519 + 客户端内置公钥 |
+| 远程代码 | `mods/` 可写等于可远程投喂 jar。缓解：不自动下载、要玩家点按钮、哈希校验、界面逐条列出目标路径 |
 
-## 5. 目前明确不做的
+## 5. 托管工具
 
-- 不改 `options.txt`，所以**下载完的资源包不会自动启用**
-- 不校验清单来源（无签名）；只有 HTTPS
-- 不做断点续传，失败整条重下
-- 不做差量补丁，改一个字节也要整包重下
+`tools/assets-host/AssetsHost.java`，单文件零依赖，JDK 17 直接跑：
 
-## 6. 需要你拍板的点
+- `scan`：遍历目录算 SHA-1/大小，生成 `manifest.json`（可交给 Nginx/门户静态目录）
+- `serve`：内嵌 HTTP，`/manifest.json` 现算（size+mtime 缓存），支持 `Range`、`ETag`/304、禁目录列表
 
-1. **清单托管在哪**：门户静态目录（`/assets/manifest.json`，和现有反代/门户同源）？GitHub Raw？还是独立 CDN？地址要不要支持「相对门户 public_url」自动拼？
-2. **资源包要不要自动启用**：下载到 `resourcepacks/` 后，是否顺带改 `options.txt` 的 `resourcePacks` 列表（风险：动玩家设置）；还是只提示「去游戏里启用」？
-3. **`root` 的安全范围**：是否允许清单写 `mods/`、`config/` 这类目录？还是只允许 `resourcepacks/`、`shaderpacks/`、`config/caihongcity-*/` 白名单？白名单更安全，但清单灵活性下降。
-4. **是否要删多余文件**：如果资源包改版后文件变少，旧文件留着会不会影响加载？需要「清单内目录才允许清理」这种折中吗？
-5. **哈希算法**：沿用 SHA-1，还是换成 SHA-256（更长但更稳）？
-6. **清单是否要带版本/强制标记**：例如 `"mandatory": true` 的文件不下载就不让进服？还是纯提示？
-7. **入口形式**：只按键打开够不够？要不要 ModMenu 配置页、或者在主菜单加一个按钮（需要 Mixin 注入）？
-8. **多清单**：是否要支持「基础资源 + 某服务器专属资源」两份清单合并，还是一条 `manifest_url` 就够？
+之所以不用 Go/Node：服务器上跑 MC 必然有 JRE，单文件源码启动零部署成本。
 
-## 7. 后续里程碑（等确认后再动）
+## 6. 已知不做 / 待办
 
-- M1：多项清单 / 白名单 root / 进度条与失败重试
-- M2：资源包自动启用（若采纳）
-- M3：`--check` 命令行自检（客户端 jar 也能在 CI 里跑比对，不启游戏）
+| 项 | 状态 |
+| --- | --- |
+| 断点续传 | 未做；`serve` 端已支持 `Range`，客户端后续接入即可 |
+| 清单签名 | 未做 |
+| 自动启用资源包（改 `options.txt`） | 不做，避免动玩家设置 |
+| 删除清单外文件 | `remove_unknown` 仅占位，未实现 |
+| `state.json` 的 owner/冲突仲裁 | 未做（多整合包共用 `resourcepacks/` 时会互相覆盖，需要时再加） |
+| 镜像地址 / 多清单合并 | 未做，单 `manifest_url` |
+
+## 7. 实机验证清单
+
+1. 起 `serve`，客户端填 `http://<服务器>:8099/manifest.json`，重启客户端 → 日志出现「资源清单已就绪」
+2. 打开界面 → 列表显示 `[缺失]`，点「同步资源」→ 文件出现在 `resourcepacks/`
+3. 再点一次 → 全部 `[一致]`，无下载动作
+4. 服务端改一个文件重扫 → 客户端重新拉清单 → 该条变 `[不同]`，下载后回 `[一致]`
+5. 清单里塞一条 `path: "../../evil.txt"` → 整份清单解析失败并提示
+6. 清单里塞一条 `path: "saves/x.dat"` → 显示 `[禁止]`，不落盘

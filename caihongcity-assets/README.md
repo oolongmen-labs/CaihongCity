@@ -1,59 +1,65 @@
 # 彩虹市：资源助手（`caihongcity-assets`）
 
-**只装客户端**的小工具：启动时读一份远端「资源清单」，玩家在界面里按一下按钮，就把缺失或已变更的资源文件补齐（资源包、配置、贴图等）。
+**只装客户端**的补资源工具：启动时读一份远端 JSON 清单，玩家按一下按钮，只把「缺失」和「内容不同」的文件补上（资源包、光影、配置、模组都行）。
 
-- 只做「按清单补齐」，不做全量镜像；**哈希一致的文件一个字节都不动**
-- 默认**不删**本地多出来的文件（`remove_unknown` 预留，默认关）
-- 下载先写 `.part`，校验长度与 SHA-1 通过才替换；覆盖前按配置留 `.bak`
-- 安装：放进 `mods/`（客户端），服务端不需要、也不应该装
+- 启动只拉清单（几 KB），**不自动下载任何资源**；资源由玩家点「同步资源」触发
+- 比对用 SHA-1，一致的文件一个字节都不动
+- 下载先写 `.part`，校验长度与哈希通过才替换；覆盖前按配置留 `.bak`
+- 落盘位置限定在配置的白名单目录内，`..`、绝对路径、越界一律拒绝
+- 装了《模组菜单》可直接在游戏里改配置；没装就从界面右上「设置」进
 
 ## 配置
 
-`config/caihongcity-assets/config.json`，首启自动生成：
+`config/caihongcity-assets/config.json`（相对当前游戏目录；版本隔离开启时就是 `versions/<版本>/`）：
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `manifest_url` | 示例地址 | 清单 JSON 的 URL；为空时什么都不下载 |
-| `root` | `.` | 落盘根目录，清单里的 `path` 相对它；相对路径按游戏目录解析 |
-| `timeout_seconds` | `20` | 连接/读取超时 |
+| `manifest_url` | 空 | 清单 JSON 的地址；为空时不会下载任何东西 |
+| `root` | `.` | 落盘根目录，`.` 就是当前游戏目录 |
+| `allowed_dirs` | `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/` | 允许写入的目录白名单，不在表内的条目一律标「禁止」 |
+| `timeout_seconds` | `20` | 连接/读取超时，5–600 |
 | `threads` | `3` | 并发下载数，1–8 |
 | `backup_before_overwrite` | `true` | 覆盖已有文件前写 `<文件名>.bak` |
-| `remove_unknown` | `false` | 预留给「删除清单外文件」，当前实现不启用 |
+| `auto_check_on_start` | `true` | 启动时自动拉清单（只拉清单） |
+| `remove_unknown` | `false` | 预留：清单外文件是否清理，当前不启用 |
 
 ## 清单格式
 
 ```json
 {
-  "version": "2026-12-12",
+  "version": "2026-12-12.1",
+  "base_url": "https://assets.example.com/",
   "files": [
-    {"path": "resourcepacks/caihong.zip", "sha1": "3f2a…", "size": 1234567},
-    {"path": "config/caihongcity-portal/proxy.json", "sha1": "9b1c…",
-     "url": "https://cdn.example.com/override/proxy.json"}
+    {"path": "resourcepacks/caihong-1.20.1.zip", "name": "caihong-1.20.1.zip",
+     "url": "9f3c1a2b.zip", "sha1": "6702…40位…", "size": 200000, "mc": ["1.20.1"]}
   ]
 }
 ```
 
-- `path` 相对 `root`，只接受相对路径，`..` 直接拒绝
-- `sha1` 必填（40 位十六进制）；缺了整份清单报错——没有哈希就没法做增量
-- `size` 可选，给了就校验长度
-- `url` 可选，省略时按「清单地址所在目录 + path」拼
+- `path`：目标位置，相对当前游戏目录。以 `/` 结尾表示目录，此时必须给 `name`
+- `name`：可选，**清单里的名字优先于 URL 里的名字**（CDN 用哈希名、本地用可读名）
+- `url`：可选，相对 `base_url` 或写绝对地址；省略时按 `path` 拼
+- `sha1`：必填，40 位小写十六进制；缺了整份清单拒绝
+- `size`：可选，给了就多校验一次长度
+- `mc`：可选，适用版本列表；与本机不符的条目直接跳过
 
-## 使用
+## 界面状态
 
-1. 填好 `config/caihongcity-assets/config.json` 的 `manifest_url`，重启客户端
-2. 「控制 → 按键绑定」里给「打开资源助手」设一个键（默认未绑定），按下打开界面
-3. 界面里看每个文件的状态（缺失 / 不同 / 一致），点「同步资源」开始下载
-4. 下载完成后状态自动重算，显示「已一致」
+`[缺失]` 本地没有 → 下载；`[不同]` 哈希不一致 → 下载；`[一致]` 不动；
+`[禁止]` 目标路径不在白名单 → 不下载；`[跳过]` 本机版本不适用。
+
+`mods/` 下新下载的文件要**重启游戏**才生效，完成后界面会提示。
 
 ## 边界
 
-- 只处理 `root` 目录内的文件；清单里出现越界路径直接报错，不落盘
-- 不做签名校验：清单和文件都靠 HTTPS 保证传输完整，**内容可信度取决于托管方**
-- 不改 `options.txt`：资源包下载到 `resourcepacks/` 后仍需在游戏里手动启用（是否自动启用待定，见设计文档）
-- 不续传：失败项整条重下
+- 不做签名校验，内容可信度取决于托管方（建议只在 HTTPS 上放清单）
+- 不续传：失败项整条重下（>100 MB 的资源包建议先压缩或分卷）
+- 不改 `options.txt`：资源包下载后仍需在游戏里手动启用
 
 ## 构建
 
 ```bash
 ./gradlew :caihongcity-assets:build
 ```
+
+托管清单用同仓库的 [`tools/assets-host`](../tools/assets-host/README.md)。

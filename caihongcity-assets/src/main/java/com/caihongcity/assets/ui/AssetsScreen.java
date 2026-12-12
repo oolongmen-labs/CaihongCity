@@ -48,7 +48,8 @@ public final class AssetsScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("同步资源"), b -> startSync())
                 .dimensions(cx - 50, this.height - 52, 100, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("完成"), b -> this.close())
+        addDrawableChild(ButtonWidget.builder(Text.literal("设置"), b ->
+                        MinecraftClient.getInstance().setScreen(new AssetsConfigScreen(this)))
                 .dimensions(cx + 54, this.height - 52, 100, 20).build());
 
         rebuildPlan();
@@ -65,7 +66,7 @@ public final class AssetsScreen extends Screen {
         status = "正在比对本地文件…";
         final AssetsConfig config = CaihongAssets.config();
         new Thread(() -> {
-            final SyncPlan computed = SyncPlan.build(m, config.rootDir());
+            final SyncPlan computed = SyncPlan.build(m, config);
             MinecraftClient.getInstance().execute(() -> {
                 plan = computed;
                 total = computed.pending().size();
@@ -107,7 +108,8 @@ public final class AssetsScreen extends Screen {
                     status = "完成";
                     current = "";
                     resultText = "下载 " + r.downloaded() + " 个，跳过 " + r.skipped() + " 个，失败 "
-                            + r.failed() + " 个" + (r.errors().isEmpty() ? "" : "（" + r.errors().get(0) + "）");
+                            + r.failed() + " 个" + (r.errors().isEmpty() ? "" : "（" + r.errors().get(0) + "）")
+                            + (r.restartRequired() ? "；mods/ 下有新文件，需重启游戏生效" : "");
                     rebuildPlan();
                 });
             }
@@ -152,9 +154,16 @@ public final class AssetsScreen extends Screen {
                     case MISSING -> "[缺失] ";
                     case CHANGED -> "[不同] ";
                     case SAME -> "[一致] ";
+                    case BLOCKED -> "[禁止] ";
+                    case SKIPPED -> "[跳过] ";
                 };
-                final int color = item.state() == SyncPlan.State.SAME ? 0x6E6E6E : 0xE0E0E0;
-                ctx.drawTextWithShadow(this.textRenderer, Text.literal(tag + item.entry().path()), 24, y, color);
+                final int color = switch (item.state()) {
+                    case SAME -> 0x6E6E6E;
+                    case BLOCKED -> 0xE07050;
+                    case SKIPPED -> 0x707070;
+                    default -> 0xE0E0E0;
+                };
+                ctx.drawTextWithShadow(this.textRenderer, Text.literal(tag + item.target()), 24, y, color);
                 y += 13;
                 shown++;
             }

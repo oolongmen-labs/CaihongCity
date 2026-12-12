@@ -14,7 +14,7 @@
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | 网页门户 | `caihongcity-portal` | 专用服务端的统一网页入口：单端口、子页面注册、账号注册/登录/改密，供地图、聊天室等模块复用，见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 | 聊天室 | `caihongcity-chatroom` | 网页侧聊天：游戏聊天同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
-| 资源助手 | `caihongcity-assets` | **仅客户端**：启动读远端清单，玩家按键后按 SHA-1 比对本地文件，只补缺失/变更的资源，见 [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
+| 资源助手 | `caihongcity-assets` | **仅客户端**：启动读远端 JSON 清单，玩家按键后按 SHA-1 比对本地文件，只补缺失/变更的资源（含 `mods/`，需重启生效），配置可在《模组菜单》里改；配套托管工具 `tools/assets-host`，见 [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
 
 后续模块（待建）：城市、商业。
 
@@ -144,6 +144,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
 | 资源助手设计 | `docs/ASSETS_HELPER_DESIGN.md` | 启动拉清单 → 玩家触发 → 哈希比对 → 增量下载的链路、清单格式、安全边界、待定项 | 改资源助手，或部署清单托管 |
 | 资源助手模块 | `caihongcity-assets/README.md` | 配置项、清单格式、使用步骤、边界 | 安装/配置客户端资源助手 |
+| 资源托管工具 | `tools/assets-host/README.md` | `scan` 生成清单 / `serve` 内嵌 HTTP、目录约定、参数、安全提醒 | 在服务器上托管清单与资源文件 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
 | 门户模块 | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口 | 安装/运维门户 |
 | 聊天室模块 | `caihongcity-chatroom/README.md` | 聊天室两种模式、单向规则、配置、记录文件、接口与排错 | 部署聊天室、改记录上限或排查收发问题 |
@@ -188,7 +189,7 @@ Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi
 | Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | Web portal | `caihongcity-portal` | Single web entry for dedicated servers: one port, sub-page registration, account register/login/change-password, reused by map, chatroom and others, see [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 | Chatroom | `caihongcity-chatroom` | Web-side chat: in-game chat mirrored to the web and persisted (latest 1024 lines), web messages are never sent back into the game, see [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
-| Assets helper | `caihongcity-assets` | **Client-only**: reads a remote manifest on start; a key press compares local files by SHA-1 and fetches only missing/changed assets, see [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
+| Assets helper | `caihongcity-assets` | **Client-only**: reads a remote JSON manifest on start; a key press compares local files by SHA-1 and fetches only missing/changed assets (including `mods/`, effective after restart); configurable in Mod Menu; hosting tool `tools/assets-host`, see [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
 
 Planned modules (not created yet): city, commerce.
 
@@ -318,6 +319,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Portal design | `docs/PORTAL_DESIGN.md` | Portal architecture, routing, account flow, module API, security boundary | Changing the portal, login, sessions or module integration |
 | Assets helper design | `docs/ASSETS_HELPER_DESIGN.md` | Manifest pull on start → player trigger → hash compare → incremental download; manifest format, security boundary, open items | Changing the helper, or hosting the manifest |
 | Assets helper module | `caihongcity-assets/README.md` | Config keys, manifest format, usage, boundaries | Installing or configuring the client helper |
+| Assets hosting tool | `tools/assets-host/README.md` | `scan` to build a manifest / `serve` embedded HTTP, layout, options, safety notes | Hosting the manifest and files on a server |
 | Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
 | Portal module | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points | Installing/operating the portal |
 | Chatroom module | `caihongcity-chatroom/README.md` | Two chatroom modes, one-way rule, config, history file, API and troubleshooting | Deploying the chatroom, changing the history cap, debugging send/receive |
@@ -352,7 +354,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
-- 2026-12-12：新增子项目 **`caihongcity-assets`（彩虹市：资源助手，仅客户端）**：启动时后台拉取 `manifest_url` 指向的清单（只拿索引，不下载资源），玩家按键打开界面后点「同步资源」才逐条按 SHA-1 与本地文件比对（缺失/不同/一致三态），只下载缺失与内容不同的文件；下载先写 `.part`、校验长度与哈希后按配置备份 `.bak` 再原子替换，默认不删本地多余文件，路径做 `..` 与越界保护。配置 `config/caihongcity-assets/config.json`（`manifest_url`、`root`、`timeout_seconds`、`threads`、`backup_before_overwrite`、`remove_unknown`）。本轮只入库骨架与思路，设计见 [`docs/ASSETS_HELPER_DESIGN.md`](docs/ASSETS_HELPER_DESIGN.md)，待定项等确认。
+- 2026-12-12：资源助手按确认的形态落地：`path` 相对**当前游戏目录**（版本隔离开启时即 `versions/<版本>/`），清单新增 `name`（**清单名优先于 URL 名**）、`base_url`、`mc` 版本过滤；落盘加 `allowed_dirs` 白名单（默认放行 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`，越界条目显示 `[禁止]`）；下载失败自动重试一次，`mods/` 有改动结束时提示重启；配置项全部可通过《模组菜单》（编译期可选依赖）或界面「设置」修改并即时保存。新增托管工具 `tools/assets-host/AssetsHost.java`（单文件零依赖）：`scan` 生成清单、`serve` 内嵌只读 HTTP（清单现算、支持 `Range` 与 `ETag`、禁目录列表）。
+
 
 - 2026-12-11：门户拆出**大厅 `/lobby` 与登录 `/login`** 两个页面，均支持整页替换（`config/caihongcity-portal/pages/*.html`，改完刷新即生效，缺失回落内置页）；新增 `Portal.registerModule(id, title, path, requiresLogin, handler)` 与 `Portal.ensureLogin()`，需登录页面统一 302 到 `/login?next=` 并在登录后回跳，`next` 只认站内路径；门户新增 `login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages` 配置，老配置自动补写新键。实机验证：大厅 → 聊天室 → 跳登录 → 登录 → 自动回到 `/chat/`，同一 Cookie 三页一致。
 

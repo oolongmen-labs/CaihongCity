@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 /**
  * 彩虹市：资源助手（仅客户端）。
  *
- * <p>启动时后台拉一次远端清单，玩家在界面里按按钮才开始真正下载：
+ * <p>启动时后台拉一次远端清单（可在配置里关掉），玩家在界面里按按钮才开始真正下载：
  * 先把清单和本地文件逐个比对（SHA-1），只下载「缺失」和「内容不同」的，
  * 相同的文件一个字节都不动。默认不删本地多出来的文件。</p>
  *
@@ -58,7 +58,11 @@ public final class CaihongAssets implements ClientModInitializer {
         });
 
         // 启动即拉清单：只拿索引，不动任何资源文件
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> refreshManifestAsync(false));
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            if (AssetsConfig.get().autoCheckOnStart()) {
+                refreshManifestAsync(false);
+            }
+        });
 
         if (config.manifestUrl().isBlank()) {
             LOGGER.warn("manifest_url 为空：资源助手不会下载任何东西，先在 {} 里填清单地址", AssetsConfig.RELATIVE);
