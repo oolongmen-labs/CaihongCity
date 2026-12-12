@@ -8,10 +8,12 @@ import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.PasswordHash;
 import com.caihongcity.portal.account.SessionStore;
 import com.caihongcity.portal.auth.BrowserVerificationProvider;
+import com.caihongcity.portal.auth.DeviceFlowStore;
 import com.caihongcity.portal.auth.MicrosoftFlowStore;
 import com.caihongcity.portal.auth.PasswordVerificationProvider;
 import com.caihongcity.portal.auth.VerificationException;
 import com.caihongcity.portal.auth.VerificationProvider;
+import com.caihongcity.portal.auth.YggdrasilConnectProvider;
 import com.caihongcity.portal.proxy.ProxyTargets;
 import com.caihongcity.portal.proxy.ReverseProxy;
 import com.google.gson.Gson;
@@ -49,6 +51,7 @@ public final class PortalServer {
     private final SessionStore sessions;
     private final VerificationProvider provider;
     private final MicrosoftFlowStore microsoftFlows = new MicrosoftFlowStore();
+    private final DeviceFlowStore deviceFlows = new DeviceFlowStore();
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
     private HttpServer server;
@@ -140,6 +143,14 @@ public final class PortalServer {
                 verify(ex);
                 return;
             }
+            if (path.equals("/api/device/start")) {
+                deviceStart(ex);
+                return;
+            }
+            if (path.equals("/api/device/poll")) {
+                devicePoll(ex);
+                return;
+            }
             if (path.equals("/api/microsoft/start")) {
                 microsoftStart(ex);
                 return;
@@ -192,6 +203,7 @@ public final class PortalServer {
         p.addProperty("title", provider.title());
         p.addProperty("available", provider.available());
         p.addProperty("browserFlow", provider.browserFlow());
+        p.addProperty("deviceFlow", provider instanceof YggdrasilConnectProvider);
         out.add("provider", p);
         out.addProperty("registrationEnabled", provider.available());
         final JsonArray arr = new JsonArray();
@@ -264,9 +276,13 @@ public final class PortalServer {
         out.addProperty("kind", p.kind().name());
         out.addProperty("name", p.name());
         out.addProperty("provider", provider.title());
+        out.addProperty("providerId", provider.id());
         out.addProperty("available", provider.available());
         out.addProperty("browserFlow", provider.browserFlow());
-        if (provider.browserFlow()) {
+        out.addProperty("deviceFlow", provider instanceof YggdrasilConnectProvider);
+        if (provider instanceof YggdrasilConnectProvider) {
+            out.addProperty("startUrl", "/api/device/start?token=" + enc(token));
+        } else if (provider.browserFlow()) {
             out.addProperty("startUrl", "/api/microsoft/start?token=" + enc(token));
         }
         json(ex, 200, out);
@@ -325,6 +341,127 @@ public final class PortalServer {
         out.addProperty("name", p.name());
         out.addProperty("message", done.message());
         json(ex, 200, out);
+    }
+
+    // ---------------- LittleSkin 设备码流（OAuth 2.0 Device Authorization Grant） ----------------
+
+    /**
+     * 申请设备码。玩家拿到 {@code user_code} 去 LittleSkin 授权页登录并选角色；
+     * 门户这边只是把设备码记下来，等着轮询，全程不接触密码。
+     */
+    private void deviceStart(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        if (!(provider instanceof YggdrasilConnectProvider connect) || !provider.available()) {
+            json(ex, 503, error("服务器还没有配置 LittleSkin OAuth 应用（yggdrasil_connect.client_id），请联系管理员"));
+            return;
+        }
+        final String token = query(ex, "token");
+        if (pending.get(token) == null) {
+            json(ex, 404, error("链接无效或已过期，请回游戏重新执行命令"));
+            return;
+        }
+        final YggdrasilConnectProvider.DeviceCode code;
+        try {
+            code = connect.start();
+        } catch (VerificationException e) {
+            json(ex, 502, error(e.getMessage()));
+            return;
+        }
+        deviceFlows.put(new DeviceFlowStore.Flow(token, code.deviceCode(), code.userCode(),
+                code.verificationUri(), code.verificationUriComplete(),
+                System.currentTimeMillis() + code.expiresIn() * 1000L, code.interval()));
+        final JsonObject out = ok();
+        out.addProperty("userCode", code.userCode());
+        out.addProperty("verificationUri", code.verificationUri());
+        out.addProperty("verificationUriComplete", code.verificationUriComplete());
+        out.addProperty("expiresIn", code.expiresIn());
+        out.addProperty("interval", code.interval());
+        json(ex, 200, out);
+    }
+
+    /**
+     * 轮询一次授权结果。页面按 {@code interval} 调，直到拿到 {@code done}。
+     * UUID 与游戏角色对上才落库（建号/改密），对不上就作废这条待验证记录。
+     */
+    private void devicePoll(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        if (!(provider instanceof YggdrasilConnectProvider connect) || !provider.available()) {
+            json(ex, 503, error("服务器还没有配置 LittleSkin OAuth 应用，请联系管理员"));
+            return;
+        }
+        final String token = query(ex, "token");
+        final PendingStore.Pending p = pending.get(token);
+        if (p == null) {
+            deviceFlows.remove(token);
+            json(ex, 404, error("链接已失效，请回游戏重新执行命令"));
+            return;
+        }
+        final DeviceFlowStore.Flow flow = deviceFlows.get(token);
+        if (flow == null) {
+            json(ex, 409, error("设备码不存在或已被清理，请刷新页面重新开始"));
+            return;
+        }
+        if (System.currentTimeMillis() > flow.expiresAt()) {
+            deviceFlows.remove(token);
+            json(ex, 200, status("expired", "设备码已过期，请刷新页面重新获取"));
+            return;
+        }
+        final YggdrasilConnectProvider.PollResult result;
+        try {
+            result = connect.poll(flow.deviceCode());
+        } catch (VerificationException e) {
+            json(ex, 502, error(e.getMessage()));
+            return;
+        }
+        switch (result.status()) {
+            case PENDING, SLOW_DOWN -> json(ex, 200, status("pending", "等待你在 LittleSkin 页面上完成授权"));
+            case DENIED -> {
+                pending.fail(token);
+                deviceFlows.remove(token);
+                json(ex, 200, status("denied", "你取消了授权，请回游戏重新执行命令"));
+            }
+            case EXPIRED -> {
+                deviceFlows.remove(token);
+                json(ex, 200, status("expired", "设备码已过期，请刷新页面重新获取"));
+            }
+            case DONE -> {
+                if (!result.uuid().equals(p.uuid())) {
+                    pending.fail(token);
+                    deviceFlows.remove(token);
+                    json(ex, 403, error("授权的 LittleSkin 角色与游戏角色不匹配，已拒绝"));
+                    return;
+                }
+                final Completion done = complete(p);
+                deviceFlows.remove(token);
+                if (!done.ok()) {
+                    json(ex, 409, error(done.message()));
+                    return;
+                }
+                json(ex, 200, status("done", done.message()));
+            }
+            default -> json(ex, 500, error("未知的授权状态"));
+        }
+    }
+
+    private JsonObject status(String state, String message) {
+        final JsonObject out = ok();
+        out.addProperty("status", state);
+        out.addProperty("message", message);
+        return out;
     }
 
     private void microsoftStart(HttpExchange ex) throws IOException {

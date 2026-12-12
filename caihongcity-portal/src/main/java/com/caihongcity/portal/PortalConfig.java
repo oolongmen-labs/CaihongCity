@@ -44,13 +44,18 @@ public final class PortalConfig {
     private final String microsoftClientSecret;
     private final String microsoftRedirectUri;
     private final String microsoftTenant;
+    private final String connectClientId;
+    private final String connectTitle;
+    private final String connectDiscoveryUrl;
+    private final String connectScopes;
 
     private PortalConfig(int port, String bind, String publicUrl, int sessionDays, int pendingMinutes,
                          int loginMaxAttempts, int loginWindowSeconds, int pendingMaxAttempts,
                          String lobbyPage, String loginPage,
                          int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
                          String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
-                         String microsoftTenant) {
+                         String microsoftTenant, String connectClientId, String connectTitle,
+                         String connectDiscoveryUrl, String connectScopes) {
         this.port = port;
         this.bind = bind;
         this.publicUrl = publicUrl;
@@ -69,6 +74,10 @@ public final class PortalConfig {
         this.microsoftClientSecret = microsoftClientSecret;
         this.microsoftRedirectUri = microsoftRedirectUri;
         this.microsoftTenant = microsoftTenant;
+        this.connectClientId = connectClientId;
+        this.connectTitle = connectTitle;
+        this.connectDiscoveryUrl = connectDiscoveryUrl;
+        this.connectScopes = connectScopes;
     }
 
     public static PortalConfig get() {
@@ -99,6 +108,10 @@ public final class PortalConfig {
         String msClientSecret = System.getenv().getOrDefault("CAIHONG_MICROSOFT_CLIENT_SECRET", "");
         String msRedirectUri = "";
         String msTenant = "consumers";
+        String connectClientId = "";
+        String connectTitle = "LittleSkin";
+        String connectDiscoveryUrl = "https://open.littleskin.cn/.well-known/openid-configuration";
+        String connectScopes = "openid Yggdrasil.PlayerProfiles.Select";
 
         try {
             if (!Files.isRegularFile(path)) {
@@ -128,6 +141,8 @@ public final class PortalConfig {
                 ms.addProperty("redirect_uri", "");
                 ms.addProperty("tenant", "consumers");
                 def.add("microsoft", ms);
+                def.add("yggdrasil_connect", connectDefaults(connectClientId, connectTitle,
+                        connectDiscoveryUrl, connectScopes));
                 Files.writeString(path, GSON.toJson(def) + System.lineSeparator(), StandardCharsets.UTF_8);
             } else {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -178,6 +193,31 @@ public final class PortalConfig {
                     msRedirectUri = str(ms, "redirect_uri", msRedirectUri);
                     msTenant = str(ms, "tenant", msTenant);
                 }
+                // 老配置没有这一段，补写默认块，服主能在文件里看到要填哪个键
+                if (!o.has("yggdrasil_connect") || !o.get("yggdrasil_connect").isJsonObject()) {
+                    o.add("yggdrasil_connect", connectDefaults(connectClientId, connectTitle,
+                            connectDiscoveryUrl, connectScopes));
+                    Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
+                } else {
+                    final JsonObject connect = o.getAsJsonObject("yggdrasil_connect");
+                    connectClientId = str(connect, "client_id", connectClientId);
+                    connectTitle = str(connect, "title", connectTitle);
+                    connectDiscoveryUrl = str(connect, "discovery_url", connectDiscoveryUrl);
+                    connectScopes = str(connect, "scopes", connectScopes);
+                    // 缺的键补写回文件，服主升级后能直接看到全部可改项
+                    final JsonObject filled = connectDefaults(connectClientId, connectTitle,
+                            connectDiscoveryUrl, connectScopes);
+                    boolean missing = false;
+                    for (String key : filled.keySet()) {
+                        if (!connect.has(key)) {
+                            connect.add(key, filled.get(key));
+                            missing = true;
+                        }
+                    }
+                    if (missing) {
+                        Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
+                    }
+                }
             }
         } catch (Exception e) {
             CaihongPortal.LOGGER.warn("读取门户配置失败，使用默认值：{}", e.toString());
@@ -189,7 +229,8 @@ public final class PortalConfig {
         instance = new PortalConfig(port, bind, publicUrl, sessionDays, pendingMinutes,
                 loginMaxAttempts, loginWindowSeconds, pendingMaxAttempts, lobbyPage, loginPage,
                 minPassword, provider, apiRoot, title,
-                msClientId, msClientSecret, msRedirectUri, msTenant);
+                msClientId, msClientSecret, msRedirectUri, msTenant,
+                connectClientId, connectTitle, connectDiscoveryUrl, connectScopes);
         preparePages(instance);
         return instance;
     }
@@ -308,4 +349,24 @@ public final class PortalConfig {
         return microsoftRedirectUri.isBlank() ? baseUrl() + "/api/microsoft/callback" : microsoftRedirectUri;
     }
     public String microsoftTenant() { return microsoftTenant.isBlank() ? "consumers" : microsoftTenant; }
+
+    /** LittleSkin OAuth 应用 ID，空表示没配置这种登录方式。 */
+    public String connectClientId() { return connectClientId; }
+    public String connectTitle() { return connectTitle.isBlank() ? "LittleSkin" : connectTitle; }
+    public String connectDiscoveryUrl() {
+        return connectDiscoveryUrl.isBlank()
+                ? "https://open.littleskin.cn/.well-known/openid-configuration" : connectDiscoveryUrl;
+    }
+    public String connectScopes() {
+        return connectScopes.isBlank() ? "openid Yggdrasil.PlayerProfiles.Select" : connectScopes;
+    }
+
+    private static JsonObject connectDefaults(String clientId, String title, String discoveryUrl, String scopes) {
+        final JsonObject connect = new JsonObject();
+        connect.addProperty("client_id", clientId);
+        connect.addProperty("title", title);
+        connect.addProperty("discovery_url", discoveryUrl);
+        connect.addProperty("scopes", scopes);
+        return connect;
+    }
 }

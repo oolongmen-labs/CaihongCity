@@ -37,6 +37,8 @@
 | 只允许玩家本人在聊天栏输入 | ✅ 已实现 | 控制台 / 命令方块 / `execute as` 一律拒绝 |
 | 身份验证：Yggdrasil | 🟡 待实机 | LittleSkin / authlib-injector 需真实账号跑一次 |
 | 身份验证：Microsoft 正版 | 🟡 待实机 | Azure 应用 + 公网 HTTPS 回调，见 `docs/MICROSOFT_LOGIN_SETUP.md` |
+| 身份验证：LittleSkin 设备码流（`yggdrasil_connect`） | 🟡 部分实测 | 代码路径已用本地假 OIDC 跑通（start→pending→done，UUID 从 `selectedProfile` 取到）；真实 LittleSkin 端点已验（假 client 返回 `invalid_client`）；**缺真实 OAuth 应用走完整授权页**，见 `docs/PORTAL_YGGDRASIL_CONNECT.md` |
+| 设备码流 ID 令牌验签（RS256/PS256/ES256） | ✅ 已自测 | 自签令牌验证通过；篡改 payload、`aud` 不符、`exp` 过期均被拒 |
 | 大厅页 `/lobby`（`/` 也指向大厅）整页可替换 | ✅ 已实现 | `PortalConfig` 的 `pages.lobby`；模板 `caihongcity_portal/web/lobby.html`；大厅列出已挂子页面与地图入口，带「前往登录」按钮 |
 | 登录页 `/login` 整页可替换 | ✅ 已实现 | `pages.login`；样式与文案全在模板里，换文件即可改 |
 | 需登录页未登录自动 302 到 `/login?next=` | ✅ 已实现 | `Portal.ensureLogin`：写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
@@ -227,4 +229,5 @@
 |---|---|---|---|
 | 2026-12-10 | 测试服：门户 + dynmap 3.7 + squaremap 1.2 + MTR 4.0.5，无彩虹市地图 | 通过 | 三个前缀 200；squaremap 出图；dynmap 待全量渲染 |
 | 2026-12-12 | 测试服：门户 + 聊天室 + 地图 + serverlang 0f0554c | 通过 | `/lobby`、`/login`、302 回跳、`/chat/` 页面均 200；控制台 `zh_cn`/`en_us` 双语通过 |
+| 2026-12-12 | 测试服：门户 `provider=yggdrasil_connect`（假 `client_id`） | 部分通过 | `/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面含设备码界面；无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。真实授权页未测（无真实 OAuth 应用） |
 | | | | |

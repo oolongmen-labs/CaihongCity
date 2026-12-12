@@ -70,9 +70,9 @@
 - **需要登录的页面自动跳登录**：模块注册时声明 `Portal.registerModule(id, title, path, true, handler)`，未登录打开就 302 到 `/login?next=<原地址>`，登录成功后自动回跳；`next` 只认站内 `/` 开头路径，挡开放重定向。所有页面共用同一个 `cc_portal` Cookie，登录态天然一致
 - 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256，随机盐）；网页登录默认 **30 天**（`session_days` 可改），会话只在内存，重启需重新登录
 - 登录限速、验证链接次数、页面路径等都在 `config/caihongcity-portal/config.json`：`login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages.lobby`、`pages.login`；老配置升级时缺失的新键会自动补写
-- 验证方式二选一：`provider=yggdrasil`（LittleSkin / authlib-injector）或 `provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
+- 验证方式三选一：`provider=yggdrasil`（LittleSkin / authlib-injector，门户代填密码）、`provider=yggdrasil_connect`（LittleSkin OAuth **设备码流**，门户不接触密码，2FA 账号也能用）、`provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - 地图反代：装了 `dynmap` / `squaremap`，或装了 `MTR` 但**没装**彩虹市地图时，门户接管它们的网页，统一走 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀，**不需要登录**；开关与端口在 `config/caihongcity-portal/proxy.json`（默认按已装模组自动探测，`backend` 手动指定优先级最高）。HTTP 与 SSE 全量转发，WebSocket 降级为轮询（返回 501 并提示直连后端端口）；dynmap 的 `%uXXXX` 世界名编码会在转发前转成标准 UTF-8 百分号编码。
-- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)
+- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)；LittleSkin 设备码登录（各服主自备 OAuth 应用）见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)
 
 ## 徽标
 
@@ -149,6 +149,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 资源助手模块 | `caihongcity-assets/README.md` | 配置项、清单格式、使用步骤、边界 | 安装/配置客户端资源助手 |
 | 资源托管工具 | `tools/assets-host/README.md` | `scan` 生成清单 / `serve` 内嵌 HTTP、目录约定、参数、安全提醒 | 在服务器上托管清单与资源文件 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
+| LittleSkin 设备码登录 | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth 应用注册与白名单、`yggdrasil_connect` 配置、预期效果、安全边界、排错、自测命令 | **部署 LittleSkin 登录、玩家不想把密码填进门户时** |
 | 门户模块 | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口 | 安装/运维门户 |
 | 聊天室模块 | `caihongcity-chatroom/README.md` | 聊天室两种模式、单向规则、配置、记录文件、接口与排错 | 部署聊天室、改记录上限或排查收发问题 |
 | OPanel 扩展 | `caihongcity-map-opanel/README.md` | OPanel 扩展安装、依赖与登录态 | 安装/升级 OPanel 扩展 |
@@ -157,7 +158,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 内置示例说明 | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | 内置线路图示例的文件结构与替换方式 | 修改随包默认页面 |
 | 投影仪第三方许可 | `caihongcity-projector/NOTICE.md` | 上游来源、改动清单、第三方库许可 | 分发投影仪 jar 前 |
 
-**推荐阅读顺序**：`README` → `COMMANDS` → 对应模块 README → 改契约前看对应 `docs/` 设计 → 部署门户看 `MICROSOFT_LOGIN_SETUP`。
+**推荐阅读顺序**：`README` → `COMMANDS` → 对应模块 README → 改契约前看对应 `docs/` 设计 → 部署门户看 `MICROSOFT_LOGIN_SETUP` / `PORTAL_YGGDRASIL_CONNECT`。
 
 **维护约定**：
 
@@ -248,9 +249,9 @@ Planned modules (not created yet): city, commerce.
 - **Login-gated pages redirect automatically**: register with `Portal.registerModule(id, title, path, true, handler)` and an anonymous visit gets a 302 to `/login?next=<original url>`; after signing in the browser returns to that page. `next` only accepts same-site `/`-prefixed paths, blocking open redirects. Every page shares one `cc_portal` cookie, so the session is consistent everywhere
 - Accounts live in `config/caihongcity-portal/accounts.json` (PBKDF2-HMAC-SHA256, random salt); web login lasts **30 days** by default (`session_days`), sessions are memory-only, a restart requires logging in again
 - Login throttling, verification-link attempts and page paths are all in `config/caihongcity-portal/config.json`: `login_max_attempts`, `login_window_seconds`, `pending_max_attempts`, `pages.lobby`, `pages.login`; keys added in newer versions are written into an existing file automatically
-- Two verification providers: `provider=yggdrasil` (LittleSkin / authlib-injector) or `provider=microsoft` (Azure Web App + public HTTPS callback + client secret); every server owner configures their own Azure app, steps in [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
+- Three verification providers: `provider=yggdrasil` (LittleSkin / authlib-injector, the portal **fills in the password**), `provider=yggdrasil_connect` (LittleSkin OAuth **device authorization grant**: the portal never sees the password, and 2FA accounts work), or `provider=microsoft` (Azure Web App + public HTTPS callback + client secret); every server owner configures their own app, steps in [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - Map reverse proxy: with `dynmap` / `squaremap` installed, or with `MTR` installed but **without** the CaihongCity map, the portal takes over their pages under `/dynmap/`, `/squaremap/` and `/mtr/`, **no login required**; switches and ports are in `config/caihongcity-portal/proxy.json` (auto-detected from installed mods by default, a manual `backend` wins). HTTP and SSE are forwarded in full, WebSocket degrades to polling (501 with a hint to connect to the backend port directly); dynmap's `%uXXXX` world-name encoding is converted to standard UTF-8 percent-encoding before forwarding
-- Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)
+- Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md); LittleSkin device-code login (each owner registers their own OAuth app): [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)
 
 ## Logos
 
@@ -327,6 +328,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Assets helper module | `caihongcity-assets/README.md` | Config keys, manifest format, usage, boundaries | Installing or configuring the client helper |
 | Assets hosting tool | `tools/assets-host/README.md` | `scan` to build a manifest / `serve` embedded HTTP, layout, options, safety notes | Hosting the manifest and files on a server |
 | Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
+| LittleSkin device-code login | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth app registration and whitelist, `yggdrasil_connect` config, expected behaviour, security boundary, troubleshooting, self-test commands | **Deploying LittleSkin login, or players do not want to type their password into the portal** |
 | Portal module | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points | Installing/operating the portal |
 | Chatroom module | `caihongcity-chatroom/README.md` | Two chatroom modes, one-way rule, config, history file, API and troubleshooting | Deploying the chatroom, changing the history cap, debugging send/receive |
 | OPanel extension | `caihongcity-map-opanel/README.md` | Extension install, dependencies and login state | Installing/upgrading the OPanel extension |
@@ -335,7 +337,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Bundled sample | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | File layout of the bundled route page and how to replace it | Editing the bundled default page |
 | Projector third-party licence | `caihongcity-projector/NOTICE.md` | Upstream source, change list, third-party library licences | Before distributing the projector jar |
 
-**Recommended reading order**: `README` → `COMMANDS` → the relevant module README → the matching `docs/` design before changing a contract → `MICROSOFT_LOGIN_SETUP` when deploying the portal.
+**Recommended reading order**: `README` → `COMMANDS` → the relevant module README → the matching `docs/` design before changing a contract → `MICROSOFT_LOGIN_SETUP` / `PORTAL_YGGDRASIL_CONNECT` when deploying the portal.
 
 **Maintenance rules**:
 
@@ -385,6 +387,7 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 - 2026-12-11：地图模组新增 **OPanel 兼容检查**（`OpanelCompat`）：装了 OPanel 但 `opanel/extensions/` 里没有 `caihongcity-map-opanel-*.jar` 时，启动打 WARN 横幅、有权限玩家进服收到中英双语提示，每次进服重新检查。**不合并 OPanel 扩展进地图模块**（许可与类加载器隔离都不划算），继续以独立扩展 jar 分发。
 
+- 2026-12-12：门户新增 **LittleSkin 设备码登录** `provider=yggdrasil_connect`：服主各自注册 LittleSkin OAuth 应用并填 `client_id`，玩家在 LittleSkin 官方页面登录并选角色，门户按 OAuth 设备码流轮询，ID 令牌按 JWKS 验签（RS256/PS256/ES256，校验 `iss`/`aud`/`exp`）后从 `selectedProfile` 取 UUID 与游戏角色比对；**门户全程不接触密码**，2FA 账号也能用。新增 `/api/device/start`、`/api/device/poll`，验证页新增验证码展示与自动轮询，配置新增 `yggdrasil_connect` 块（缺键自动补写）。新增 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)，门户 README 合并重复章节并把变更记录移到末尾。
 - 2026-12-10：新增 **链路状态文档** `docs/STATUS.md`：按「产物 → 传输 → 消费端」拆出门户、地图反代、地图/线路图、聊天室、交通、投影仪、货币、跨仓库兼容、存档、构建共 10 条链路，逐环标 ✅/🟡/🟠/⛔，附 P0/P1/P2 实机清单与实测记录表；README 文档索引已加链接。同时统一文档机制：**更新日志固定放文档末尾**，只保留最近 20 条，多出的归档到 `docs/CHANGELOG_ARCHIVE.md`。
 
 - 2026-12-10：门户新增 **地图反代**：`dynmap`、`squaremap`、以及未装彩虹市地图时的 `MTR` 原版网页统一由门户端口以 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀对外，无需登录；配置见 `config/caihongcity-portal/proxy.json`，WebSocket 降级为轮询，门户首页新增「地图入口」。

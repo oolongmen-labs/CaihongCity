@@ -5,6 +5,7 @@ import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.SessionStore;
 import com.caihongcity.portal.auth.MicrosoftProvider;
 import com.caihongcity.portal.auth.VerificationProvider;
+import com.caihongcity.portal.auth.YggdrasilConnectProvider;
 import com.caihongcity.portal.auth.YggdrasilProvider;
 import com.caihongcity.portal.command.AccountCommand;
 import com.caihongcity.portal.proxy.ProxyTargets;
@@ -95,6 +96,10 @@ public final class CaihongPortal implements ModInitializer {
     }
 
     private static VerificationProvider buildProvider(PortalConfig config) {
+        if (YggdrasilConnectProvider.ID.equalsIgnoreCase(config.provider())) {
+            return new YggdrasilConnectProvider(config.connectClientId(), config.connectTitle(),
+                    config.connectDiscoveryUrl(), config.connectScopes());
+        }
         if ("microsoft".equalsIgnoreCase(config.provider())) {
             return new MicrosoftProvider(config.microsoftClientId(), config.microsoftClientSecret(),
                     config.microsoftTenant());

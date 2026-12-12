@@ -68,7 +68,7 @@ const state = await fetch('/api/state').then(r => r.json());
 | `min_password_length` | `8` | 网页账号密码最短长度 |
 | `pages.lobby` | `lobby.html` | 大厅页面文件（相对 `pages/` 或绝对路径） |
 | `pages.login` | `login.html` | 登录页面文件（同上） |
-| `provider` / `yggdrasil` / `microsoft` | — | 身份验证方式，见下 |
+| `provider` / `yggdrasil` / `yggdrasil_connect` / `microsoft` | — | 身份验证方式，见下 |
 
 ## 命令
 
@@ -82,9 +82,10 @@ const state = await fetch('/api/state').then(r => r.json());
 
 ## 身份验证
 
-`provider` 二选一：
+`provider` 三选一：
 
-- `yggdrasil`：LittleSkin / authlib-injector / 其他兼容 Yggdrasil 的登录
+- `yggdrasil`：LittleSkin / authlib-injector / 其他兼容 Yggdrasil 的登录（**门户代填密码**）
+- `yggdrasil_connect`：LittleSkin 的 OAuth 设备码流，**门户完全不接触密码**，2FA 账号也能用
 - `microsoft`：微软正版账号登录
 
 ### Yggdrasil
@@ -96,6 +97,28 @@ const state = await fetch('/api/state').then(r => r.json());
   "title": "LittleSkin"
 }
 ```
+
+### LittleSkin 设备码登录（`yggdrasil_connect`）
+
+玩家在门户页面上拿到一个 8 位验证码，跳到 LittleSkin 官方页面自己登录并**选角色**；
+门户只验 LittleSkin 签发的 ID 令牌，验完即弃。服主要做的是注册一个 LittleSkin OAuth 应用
+（并申请设备码流白名单），把 `client_id` 填进配置：
+
+```json
+{
+  "provider": "yggdrasil_connect",
+  "yggdrasil_connect": {
+    "client_id": "你的 LittleSkin OAuth 应用 ID",
+    "title": "LittleSkin",
+    "discovery_url": "https://open.littleskin.cn/.well-known/openid-configuration",
+    "scopes": "openid Yggdrasil.PlayerProfiles.Select"
+  }
+}
+```
+
+- `client_id` 为空表示这种登录方式不可用，日志会显示「验证方式 LittleSkin（不可用）」。
+- 不需要 `client_secret`；不要把任何密钥写进门户配置。
+- 注册步骤、预期效果、安全边界、排错与自测命令：见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
 
 ### Microsoft 正版登录
 
@@ -198,14 +221,13 @@ const state = await fetch('/api/state').then(r => r.json());
 语言表，控制台跟着 `/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理
 命令输出链）。新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
 
-## 控制台汉化（ServerLang）
-
-命令回执改成「key + 中文兜底」：装了 ServerLang 时注册 `en_us` / `zh_cn` 语言表，控制台跟着
-`/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理命令输出链）。
-新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
-
 ## 构建
 
 ```bash
 ./gradlew :caihongcity-portal:build
 ```
+
+## 变更记录
+
+- 2026-12-12：新增 `provider=yggdrasil_connect`（LittleSkin OAuth 设备码流）：门户不接触密码，ID 令牌按 JWKS 验签后取 `selectedProfile`；验证页新增验证码与自动轮询；配置新增 `yggdrasil_connect` 块（缺键自动补写）。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
+- 2026-12-12：合并重复的「控制台汉化（ServerLang）」章节，按文档机制把变更记录固定放到文件末尾。

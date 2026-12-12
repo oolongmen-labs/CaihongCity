@@ -58,7 +58,11 @@
 接口：`com.caihongcity.portal.auth.VerificationProvider`，分两种：
 
 - `PasswordVerificationProvider`：在门户页面填第三方账号密码，当前实现 `YggdrasilProvider`
-- `BrowserVerificationProvider`：跳转第三方官方页面登录，当前实现 `MicrosoftProvider`
+- `BrowserVerificationProvider`：跳转第三方官方页面登录，当前实现 `MicrosoftProvider`、`YggdrasilConnectProvider`
+
+第三种实现 `YggdrasilConnectProvider` 虽然也走 `browserFlow`，但页面上没有可点的一次性跳转链接，
+而是「先申请设备码、再轮询」：`/api/pending` 返回 `deviceFlow=true`，页面调 `/api/device/start` 拿验证码，
+按 `interval` 调 `/api/device/poll` 等结果。详见下一节。
 
 ### Yggdrasil
 
@@ -74,6 +78,36 @@
   "title": "LittleSkin"
 }
 ```
+
+### Yggdrasil Connect（`yggdrasil_connect`，LittleSkin 设备码流）
+
+不接触密码的登录方式，走 OAuth 2.0 设备代码流（RFC 8628）：
+
+1. `/api/device/start?token=…` → 用配置的 `client_id` 向发现文档里的
+   `device_authorization_endpoint` 申请设备码，返回 `user_code`、`verification_uri_complete`、`expires_in`、`interval`；
+   门户把 `device_code` 存在内存（`DeviceFlowStore`，键是待验证链接的 token）。
+2. 玩家在 LittleSkin 官方页面登录、授权，并**选中自己正在玩的角色**（scope 含 `Yggdrasil.PlayerProfiles.Select`）。
+3. 页面每 `interval` 秒调一次 `/api/device/poll?token=…`。`authorization_pending` / `slow_down` 一律当作「还在等」；
+   `access_denied` 作废待验证记录；`expired_token` 提示刷新页面。
+4. 拿到令牌后先验 ID 令牌：公钥只从发现文档的 `jwks_uri` 取（RS256 / PS256 / ES256），
+   再校验 `iss`、`aud`（必须等于本站 `client_id`）、`exp` / `nbf`（60 秒容差）。
+5. 从 claims 的 `selectedProfile.id`（32 位无连字符）转 UUID，与游戏角色比对；一致才建号/改密。
+   没有 `selectedProfile` 时，只有 `availableProfiles` 恰好一个才退而用它。
+
+```json
+"provider": "yggdrasil_connect",
+"yggdrasil_connect": {
+  "client_id": "服主自己注册的 LittleSkin OAuth 应用 ID",
+  "title": "LittleSkin",
+  "discovery_url": "https://open.littleskin.cn/.well-known/openid-configuration",
+  "scopes": "openid Yggdrasil.PlayerProfiles.Select"
+}
+```
+
+- 每个服主注册自己的应用：LittleSkin 的设备码流有白名单，未开通会返回 `invalid_client`。
+- 不需要 `client_secret`，也不提供该配置项；`client_id` 是公开信息。
+- access token / ID 令牌验完即弃，不落盘、不写日志。
+- 完整操作与排错见 [`PORTAL_YGGDRASIL_CONNECT.md`](PORTAL_YGGDRASIL_CONNECT.md)。
 
 ### Microsoft
 
@@ -121,6 +155,8 @@
 | `/api/logout` | 退出 | 否 |
 | `/api/pending?token=` | 查询待验证请求的角色名与类型 | 凭 token |
 | `/api/verify` | 提交第三方账号密码完成验证（仅密码型 Provider） | 凭 token |
+| `/api/device/start?token=` | 申请 LittleSkin 设备码 | 凭 token，POST |
+| `/api/device/poll?token=` | 轮询设备码授权结果，成功即完成验证 | 凭 token，POST |
 | `/api/microsoft/start?token=` | 发起微软授权跳转 | 凭 token |
 | `/api/microsoft/callback` | 微软 OAuth 回调，完成验证 | 凭一次性 state |
 | `/map/…` | 地图模块（后续迁入；未装门户时地图仍用 8888） | 由模块决定 |
