@@ -14,8 +14,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 给依赖模组用的门面：注册子页面、取当前登录会话。
  *
  * <p>登录页固定为 {@code /login}，大厅为 {@code /lobby}（{@code /} 也指向大厅）。
- * 子页面需要登录时调用 {@link #ensureLogin(HttpExchange, String)}：未登录就 302 到
- * {@code /login?next=...}，登录成功后自动回到原地址。所有页面共用同一个会话 Cookie。</p>
+ * 门户<strong>不会</strong>替子页面拦截访客；需要登录的模块自己在处理器开头调用
+ * {@link #ensureLogin(HttpExchange)}：未登录就 302 到 {@code /login?next=...}，登录成功后自动回到原地址。
+ * 所有页面共用同一个会话 Cookie。</p>
  */
 public final class Portal {
 
@@ -24,7 +25,7 @@ public final class Portal {
     /** 登录地址。 */
     public static final String LOGIN_PATH = "/login";
 
-    /** 门户里展示的一个子模块。{@code requiresLogin} 只用于页面上的「需登录」标记。 */
+    /** 门户里展示的一个子模块。{@code requiresLogin} 只用于页面上的「需登录」标记，不影响访问。 */
     public record Module(String id, String title, String path, boolean requiresLogin) {
     }
 
@@ -44,7 +45,7 @@ public final class Portal {
         void handle(HttpExchange exchange, SessionStore.Session session) throws IOException;
     }
 
-    /** {@code requiresLogin} 为真时，未登录访问会被统一重定向到登录页，登录后回跳。 */
+    /** {@code requiresLogin} 只是大厅角标；门户不拦截，想拦截请模块自己调 {@link #ensureLogin}。 */
     public record Registration(String id, String title, String path, boolean requiresLogin, Handler handler) {
     }
 
@@ -79,8 +80,8 @@ public final class Portal {
     /**
      * 注册一个子页面。
      *
-     * @param requiresLogin 为真时，未登录请求会被门户统一重定向到 {@code /login?next=<原地址>}，
-     *                      登录成功后自动回跳；处理器拿到的 session 一定非空
+     * @param requiresLogin 仅为页面上的「需登录」角标，<strong>不会</strong>让门户拦截访客；
+     *                      需要拦截的模块在处理器开头调用 {@link #ensureLogin(HttpExchange)} 自行判断
      */
     public static void registerModule(String id, String title, String path, boolean requiresLogin, Handler handler) {
         MODULES.add(new Registration(id, title, path, requiresLogin, handler));
@@ -146,8 +147,8 @@ public final class Portal {
     }
 
     /**
-     * 需要登录的页面在入口调用一次：已登录返回 {@code true}；未登录时已写好 302 到登录页并回跳原地址，
-     * 返回 {@code false}，调用方直接返回即可。
+     * 需要登录的页面在入口调用一次（门户不会自动调用）：已登录返回 {@code true}；
+     * 未登录时已写好 302 到登录页并回跳原地址，返回 {@code false}，调用方直接返回即可。
      */
     public static boolean ensureLogin(HttpExchange exchange) throws IOException {
         if (session(exchange) != null) {

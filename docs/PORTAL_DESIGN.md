@@ -170,14 +170,14 @@
 // 匿名可访问
 Portal.registerModule("map", "彩虹市地图", "/map/", (exchange, session) -> handle(exchange, session));
 
-// 需要登录：门户自己在分发前拦截，未登录 302 到 /login?next=<原地址>，登录后自动回跳
-// 声明为 true 时，handler 拿到的 session 一定非空
-Portal.registerModule("chat", "聊天室", "/chat/", true, (exchange, session) -> handle(exchange, session));
-
-// 模块内部二次校验（例如只有某个子路径要登录）
-if (!Portal.ensureLogin(exchange)) {
-    return; // 已写好 302 响应
-}
+// requiresLogin 只是大厅上的「需登录」角标：门户不会拦访客，session 仍可能为 null
+Portal.registerModule("chat", "聊天室", "/chat/", true, (exchange, session) -> {
+    // 模块需要拦截就自己调；未登录时已写好 302 到 /login?next=<原地址>，登录后自动回跳
+    if (!Portal.ensureLogin(exchange)) {
+        return;
+    }
+    handle(exchange, Portal.session(exchange));
+});
 
 // 当前请求的登录会话
 SessionStore.Session session = Portal.session(exchange);
@@ -200,8 +200,10 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 
 统一登录态的三个保证：
 
-1. 门户在分发子模块前检查 `requiresLogin`，未登录直接 302，模块不必重复判断；
-2. `next` 回跳地址由门户拼好并编码，登录页登录后 `location.href = next`；
+1. **门户不默认拦截**：`requiresLogin` 只决定大厅角标，访客照常进入模块；要拦的模块自己在处理器开头调
+   `Portal.ensureLogin(exchange)`（未登录时它写好 302 并返回 `false`）。这样只读页面、公开页面、部分子路径
+   需要登录的模块都能自己定规则；
+2. `next` 回跳地址由门户拼好并编码，登录页登录后 `location.href = next`；`Portal.safeNext` 只认站内路径；
 3. 所有页面共用一个 Cookie（`cc_portal`，`Path=/`），大厅、登录页、子页面看到的是同一份会话。
 
 ## 7.1 大厅与登录页（整页替换）

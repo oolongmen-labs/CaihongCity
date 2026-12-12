@@ -176,12 +176,8 @@ public final class PortalServer {
             }
             final Portal.Registration module = Portal.match(path);
             if (module != null) {
-                if (module.requiresLogin() && Portal.session(ex) == null) {
-                    final String rawQuery = ex.getRequestURI().getRawQuery();
-                    final String next = rawQuery == null || rawQuery.isEmpty() ? path : path + "?" + rawQuery;
-                    redirect(ex, Portal.loginUrl(next));
-                    return;
-                }
+                // 门户不再替模块做登录拦截：requiresLogin 只是大厅角标。
+                // 模块自己需要拦，就在处理器开头调用 Portal.ensureLogin(exchange)。
                 module.handler().handle(ex, Portal.session(ex));
                 return;
             }

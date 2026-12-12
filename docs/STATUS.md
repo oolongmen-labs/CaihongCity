@@ -41,7 +41,7 @@
 | 设备码流 ID 令牌验签（RS256/PS256/ES256） | ✅ 已自测 | 自签令牌验证通过；篡改 payload、`aud` 不符、`exp` 过期均被拒 |
 | 大厅页 `/lobby`（`/` 也指向大厅）整页可替换 | ✅ 已实现 | `PortalConfig` 的 `pages.lobby`；模板 `caihongcity_portal/web/lobby.html`；大厅列出已挂子页面与地图入口，带「前往登录」按钮 |
 | 登录页 `/login` 整页可替换 | ✅ 已实现 | `pages.login`；样式与文案全在模板里，换文件即可改 |
-| 需登录页未登录自动 302 到 `/login?next=` | ✅ 已实现 | `Portal.ensureLogin`：写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
+| 模块自选登录拦截（`Portal.ensureLogin`） | ✅ 已实现 | 门户**不默认拦截**访客；模块在处理器开头调用时写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
 | 登录态全局共用 | ✅ 已实现 | 一个会话 Cookie 贯穿大厅、聊天室、地图工具等所有门户子页面，不各建一套 |
 | 会话有效期可配（`session_days`，默认 30 天） | ✅ 已实现 | Cookie `Max-Age` 与服务端 `expiresAt` 同源，1–365 天；到期必须重新登录 |
 | 会话落盘、重启不掉登录 | 🟡 部分实测 | `config/caihongcity-portal/sessions.json`（`600`）；类级自测通过（写盘/重启读回/吊销/过期过滤），**未在真实登录后重启服务端验证** |

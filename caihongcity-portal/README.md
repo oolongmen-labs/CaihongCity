@@ -54,7 +54,7 @@ Portal.registerLink("tool", "线路图工具", "http://你的域名:8888/", "说
 | `/verify?token=` | 注册/改密验证页 | 凭一次性 token |
 | 子模块路径（如 `/chat/`） | 由模块注册时声明是否需要登录 | 视模块 |
 
-- **自动重定向**：注册时声明需要登录的子页面（`Portal.registerModule(..., true, handler)`），未登录打开会被门户统一跳到 `/login?next=<原地址>`，登录成功后自动回到原页面；`next` 只接受站内 `/` 开头路径，防开放重定向。
+- **需要登录时由模块自己拦**：门户**不默认拦截**访客，`Portal.registerModule(..., true, handler)` 的 `true` 只是大厅上的「需登录」角标。模块要拦就在处理器开头调 `if (!Portal.ensureLogin(exchange)) return;`，未登录会被 302 到 `/login?next=<原地址>`，登录成功后自动回到原页面；`next` 只接受站内 `/` 开头路径，防开放重定向。
 - **共用登录态**：所有页面同一个 `cc_portal` Cookie，大厅、登录页、子页面看到的都是同一份会话。
 
 ### 整页替换（自定义大厅与登录页）
@@ -301,6 +301,8 @@ const state = await fetch('/api/state').then(r => r.json());
 - 细节：见 [`docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md) 7.2。
 
 ## 变更记录
+
+- 2026-12-12：门户**不再默认拦截**访客进入「需登录」子页面：`requiresLogin` 只作为大厅角标，模块需要拦截时自己调用 `Portal.ensureLogin(exchange)`（302 到 `/login?next=` 的能力保留）。
 
 - 2026-12-12：新增页面 API `/portal-api.js`（`window.CaihongPortal`：`addLink`/`addButton`/`state`/`links`/`container`/`safeUrl`），所有页面（含自定义大厅页）自动引用；新增 `GET /api/links`；自定义页一行就能加按钮。
 
