@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class SyncJob {
 
+    private static final int MAX_ATTEMPTS = 3;
+
     /** 单次任务的结果。 */
     public record Result(int downloaded, int skipped, int failed, List<String> errors, boolean restartRequired) {
     }
@@ -111,17 +113,21 @@ public final class SyncJob {
         }
         Files.createDirectories(target.getParent());
 
+        final Path part = target.resolveSibling(target.getFileName() + ".part");
         Exception last = null;
-        Path part = null;
-        for (int attempt = 1; attempt <= 2; attempt++) {
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                part = fetchVerified(entry, target);
+                fetchInto(entry, part);
                 last = null;
                 break;
             } catch (Exception e) {
                 last = e;
-                if (attempt == 1) {
-                    Thread.sleep(800L * attempt);
+                // 内容本身不对就没有续传的意义，删掉重来；网络中断则保留 .part 下次接着下
+                if (e instanceof IntegrityException) {
+                    Files.deleteIfExists(part);
+                }
+                if (attempt < MAX_ATTEMPTS) {
+                    Thread.sleep(Math.min(4000L, 600L * attempt));
                 }
             }
         }
@@ -129,6 +135,7 @@ public final class SyncJob {
             throw last;
         }
 
+        verify(entry, part);
         if (config.backupBeforeOverwrite() && Files.isRegularFile(target)) {
             Files.copy(target, target.resolveSibling(target.getFileName() + ".bak"),
                     StandardCopyOption.REPLACE_EXISTING);
@@ -140,35 +147,105 @@ public final class SyncJob {
         }
     }
 
-    /** 拉到 {@code <target>.part} 并校验长度与 SHA-1，返回校验通过的临时文件。 */
-    private Path fetchVerified(Manifest.Entry entry, Path target) throws Exception {
-        final Path part = target.resolveSibling(target.getFileName() + ".part");
+    /**
+     * 续传式下载到 {@code part}。
+     *
+     * <p>已有 {@code .part} 就从它的长度处用 {@code Range: bytes=N-} 接着要：
+     * 服务器回 206 就追加；回 200 说明对方不支持 Range，老实地从 0 重写；
+     * 回 416 说明本地的 .part 比远端还大（远端换过文件），删掉重来。
+     * 中途断流不删 {@code .part}，下次进来继续。</p>
+     */
+    private void fetchInto(Manifest.Entry entry, Path part) throws Exception {
+        long have = Files.exists(part) ? Files.size(part) : 0L;
+        if (entry.size() >= 0 && have > entry.size()) {
+            Files.deleteIfExists(part);
+            have = 0L;
+        }
+        if (have > 0 && entry.size() >= 0 && have == entry.size()) {
+            return; // 上次已经下完，只差校验，交给 verify
+        }
+
         final HttpURLConnection conn = (HttpURLConnection) new URL(entry.url()).openConnection();
         conn.setConnectTimeout(config.timeoutSeconds() * 1000);
         conn.setReadTimeout(config.timeoutSeconds() * 1000);
         conn.setRequestProperty("User-Agent", "CaihongCity-Assets/" + CaihongAssets.VERSION);
+        if (have > 0) {
+            CaihongAssets.LOGGER.info("从 {} 字节处续传：{}", have, entry.target());
+            conn.setRequestProperty("Range", "bytes=" + have + "-");
+        }
         try {
             final int code = conn.getResponseCode();
-            if (code != 200) {
+            if (code == 416) {
+                Files.deleteIfExists(part);
+                throw new IntegrityException("续传位置越界（HTTP 416），已删除半成品重下");
+            }
+            if (code != 200 && code != 206) {
                 throw new IllegalStateException("HTTP " + code);
             }
-            try (InputStream in = conn.getInputStream(); OutputStream out = Files.newOutputStream(part)) {
-                in.transferTo(out);
+            final boolean append = code == 206 && have > 0;
+            final long offset = append ? checkContentRange(conn, have) : 0L;
+            final long expected = entry.size() >= 0 ? entry.size() : conn.getContentLengthLong() + offset;
+            if (expected > 0 && entry.size() >= 0 && offset >= expected) {
+                throw new IntegrityException("续传偏移超过文件长度");
+            }
+            try (InputStream in = conn.getInputStream();
+                 OutputStream out = append
+                         ? Files.newOutputStream(part, java.nio.file.StandardOpenOption.APPEND)
+                         : Files.newOutputStream(part)) {
+                final byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
             }
         } finally {
             conn.disconnect();
         }
+    }
 
-        if (entry.size() >= 0 && Files.size(part) != entry.size()) {
+    /** 读 {@code Content-Range: bytes start-end/total}，校验起点与我们请求的位置一致。 */
+    private static long checkContentRange(HttpURLConnection conn, long requested) throws IntegrityException {
+        final String cr = conn.getHeaderField("Content-Range");
+        if (cr == null) {
+            return requested;
+        }
+        try {
+            final String spec = cr.substring(cr.indexOf(' ') + 1);
+            final String startText = spec.substring(0, spec.indexOf('-'));
+            final long start = Long.parseLong(startText.trim());
+            if (start != requested) {
+                throw new IntegrityException("服务器返回的起点 " + start + " 与请求的 " + requested + " 不一致");
+            }
+            return start;
+        } catch (IntegrityException e) {
+            throw e;
+        } catch (Exception e) {
+            return requested;
+        }
+    }
+
+    /** 校验长度与 SHA-1；不符删掉半成品抛 {@link IntegrityException}。 */
+    private void verify(Manifest.Entry entry, Path part) throws Exception {
+        if (!Files.isRegularFile(part)) {
+            throw new IntegrityException("下载后找不到临时文件");
+        }
+        final long length = Files.size(part);
+        if (entry.size() >= 0 && length != entry.size()) {
             Files.deleteIfExists(part);
-            throw new IllegalStateException("长度不符（期望 " + entry.size() + "）");
+            throw new IntegrityException("长度不符（期望 " + entry.size() + "，得到 " + length + "）");
         }
         final String actual = LocalFiles.sha1(part);
         if (!entry.sha1().equals(actual)) {
             Files.deleteIfExists(part);
-            throw new IllegalStateException("哈希不符（得到 " + actual + "）");
+            throw new IntegrityException("哈希不符（得到 " + actual + "）");
         }
-        return part;
+    }
+
+    /** 内容层面的失败（长度/哈希/续传越界）：半成品已经没有保留价值。 */
+    private static final class IntegrityException extends Exception {
+        IntegrityException(String message) {
+            super(message);
+        }
     }
 
     /** 便捷方法：比对 + 下载一条龙。 */

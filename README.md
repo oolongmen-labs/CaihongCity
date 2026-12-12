@@ -14,7 +14,7 @@
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | 网页门户 | `caihongcity-portal` | 专用服务端的统一网页入口：单端口、子页面注册、账号注册/登录/改密，供地图、聊天室等模块复用，见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 | 聊天室 | `caihongcity-chatroom` | 网页侧聊天：游戏聊天同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
-| 资源助手 | `caihongcity-assets` | **仅客户端**：启动读远端 JSON 清单，玩家按键后按 SHA-1 比对本地文件，只补缺失/变更的资源（含 `mods/`，需重启生效），配置可在《模组菜单》里改；配套托管工具 `tools/assets-host`，见 [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
+| 资源助手 | `caihongcity-assets` | **仅客户端**：启动读远端 JSON 清单，玩家按键后按 SHA-1 比对本地文件，只补缺失/变更的资源（含 `mods/`，需重启生效，支持断点续传），配置可在《模组菜单》里改；配套托管工具 `tools/assets-host`，见 [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
 
 后续模块（待建）：城市、商业。
 
@@ -189,7 +189,7 @@ Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi
 | Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | Web portal | `caihongcity-portal` | Single web entry for dedicated servers: one port, sub-page registration, account register/login/change-password, reused by map, chatroom and others, see [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 | Chatroom | `caihongcity-chatroom` | Web-side chat: in-game chat mirrored to the web and persisted (latest 1024 lines), web messages are never sent back into the game, see [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
-| Assets helper | `caihongcity-assets` | **Client-only**: reads a remote JSON manifest on start; a key press compares local files by SHA-1 and fetches only missing/changed assets (including `mods/`, effective after restart); configurable in Mod Menu; hosting tool `tools/assets-host`, see [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
+| Assets helper | `caihongcity-assets` | **Client-only**: reads a remote JSON manifest on start; a key press compares local files by SHA-1 and fetches only missing/changed assets (including `mods/`, effective after restart, with resume); configurable in Mod Menu; hosting tool `tools/assets-host`, see [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
 
 Planned modules (not created yet): city, commerce.
 
@@ -354,6 +354,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
+
 - 2026-12-12：资源助手按确认的形态落地：`path` 相对**当前游戏目录**（版本隔离开启时即 `versions/<版本>/`），清单新增 `name`（**清单名优先于 URL 名**）、`base_url`、`mc` 版本过滤；落盘加 `allowed_dirs` 白名单（默认放行 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`，越界条目显示 `[禁止]`）；下载失败自动重试一次，`mods/` 有改动结束时提示重启；配置项全部可通过《模组菜单》（编译期可选依赖）或界面「设置」修改并即时保存。新增托管工具 `tools/assets-host/AssetsHost.java`（单文件零依赖）：`scan` 生成清单、`serve` 内嵌只读 HTTP（清单现算、支持 `Range` 与 `ETag`、禁目录列表）。
 
 
@@ -413,9 +415,5 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 - 2026-12-06：绑定历史改成**时间线 + 游标**：撤回只是把光标往回挪（不删记录），可 `重做`（`Ctrl+Shift+Z` / `Ctrl+Y`），
   也能在「绑定时间线」里跳到任意一步；只有在撤回状态下做新操作时才丢弃光标之后的记录。快捷键 `Ctrl+Z` 撤回。
-
-- 2026-12-06：交路绑定支持**自选起点与终点**（默认取交路首末站、绑到终点即止），RMP 段比 MTR 段长时直接报「绑定失败」
-  并给出中文原因，MTR 段更长时列出不会被绑定的站名；两个页面（线路图页 8888 / 工具页 3000）的**所有下拉菜单都带搜索框**；
-  线路图页的可见性计算收敛为「跨档位边界整体算一次 + 每帧只算视口内车站」，缩放时不再全量重算。
 
 
