@@ -1,0 +1,2 @@
+CaihongCity assets helper sample pack
+改动这行再重新 scan，就能看到客户端把它标成“不同”。

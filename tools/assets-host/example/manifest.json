@@ -1,0 +1,8 @@
+{
+  "version": "manual-1797061672960",
+  "base_url": "./",
+  "files": [
+    {"path": "config/caihongcity-assets-example/demo.json", "url": "config/caihongcity-assets-example/demo.json", "sha1": "f58c508851e4020d1c5b1c125292c9f650c9ac3f", "size": 87, "mc": ["1.20.1"]},
+    {"path": "resourcepacks/sample.txt", "url": "resourcepacks/sample.txt", "sha1": "ede6bf436737df0b09d8b76c1a48849ab93fdcbc", "size": 116, "mc": ["1.20.1"]}
+  ]
+}

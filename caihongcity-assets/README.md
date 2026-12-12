@@ -107,6 +107,21 @@
 - 支持断点续传：中断后保留 `<文件名>.part`，下次从这个长度用 `Range` 接着下（服务器不支持 Range 时自动从头重来）；文件下完但哈希不符才删掉重下
 - 不改 `options.txt`：资源包下载后仍需在游戏里手动启用
 
+## 测试
+
+仓库自带一份可直接跑的最小资源 `tools/assets-host/example/`，五分钟能跑通一遍：
+
+```bash
+cd tools/assets-host
+java AssetsHost.java serve --dir ./example --listen 8097
+```
+
+客户端把 `manifest_url` 填成 `http://<服务器IP>:8097/manifest.json`，开界面 → 勾选 → 下载，
+文件应出现在 `versions/<版本>/resourcepacks/sample.txt`。
+
+逐条用例（清单加载、勾选、增量、续传、签名、越界拒绝、版本过滤、设置生效）见
+[`docs/ASSETS_HELPER_TESTING.md`](../docs/ASSETS_HELPER_TESTING.md)。
+
 ## 构建
 
 ```bash

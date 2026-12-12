@@ -139,10 +139,11 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 官方线路图功能研判 | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 官方页面功能清单、API 形状与证据 | 还原官方功能、核对接口行为 |
 | 线路图主题可行性 | `docs/TRANSIT_MAP_THEME.md` | 注入式改样式 vs 整页替换的边界与成本 | 决定主题方案、评估 CSS 能改什么 |
 | RMP 导入设计 | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON 契约、渲染、orphan、车站绑定与分期 | 导入/渲染 RMP，或改绑定规则 |
-| 链路状态 | `docs/STATUS.md` | 十条链路（门户/反代/地图/聊天室/交通/投影仪/货币/兼容/存档/构建）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
+| 链路状态 | `docs/STATUS.md` | 十一条链路（门户/反代/地图/聊天室/交通/投影仪/货币/兼容/存档/构建/资源助手）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
 | 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
-| 资源助手设计 | `docs/ASSETS_HELPER_DESIGN.md` | 启动拉清单 → 玩家触发 → 哈希比对 → 增量下载的链路、清单格式、安全边界、待定项 | 改资源助手，或部署清单托管 |
+| 资源助手设计 | `docs/ASSETS_HELPER_DESIGN.md` | 入口、勾选、哈希比对、增量下载、签名、硬边界 | 改资源助手，或部署清单托管 |
+| 资源助手测试 | `docs/ASSETS_HELPER_TESTING.md` | 服务端自测命令、12 条客户端用例、判据速查、排错表 | **发版前**、第一次部署、排查「没生效」 |
 | 资源助手模块 | `caihongcity-assets/README.md` | 配置项、清单格式、使用步骤、边界 | 安装/配置客户端资源助手 |
 | 资源托管工具 | `tools/assets-host/README.md` | `scan` 生成清单 / `serve` 内嵌 HTTP、目录约定、参数、安全提醒 | 在服务器上托管清单与资源文件 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
@@ -314,10 +315,11 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Official map feature study | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 official page feature list, API shapes and evidence | Rebuilding official features, checking API behaviour |
 | Map theme feasibility | `docs/TRANSIT_MAP_THEME.md` | Injected restyling vs full page replacement: boundaries and cost | Choosing a theme approach, judging what CSS can change |
 | RMP import design | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON contract, rendering, orphans, station binding, phases | Importing/rendering RMP, or changing binding rules |
-| Link status | `docs/STATUS.md` | Ten links (portal/proxy/map/chatroom/transit/projector/currency/compat/save/build) stage by stage + live test checklist | **Before a release** to see what is still 🟡; fill in results after testing |
+| Link status | `docs/STATUS.md` | Eleven links (portal/proxy/map/chatroom/transit/projector/currency/compat/save/build/assets) stage by stage + live test checklist | **Before a release** to see what is still 🟡; fill in results after testing |
 | Route tool / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | Web tool, OPanel extension, port/key/login, API contract | Changing the tool page, OPanel integration or permissions |
 | Portal design | `docs/PORTAL_DESIGN.md` | Portal architecture, routing, account flow, module API, security boundary | Changing the portal, login, sessions or module integration |
-| Assets helper design | `docs/ASSETS_HELPER_DESIGN.md` | Manifest pull on start → player trigger → hash compare → incremental download; manifest format, security boundary, open items | Changing the helper, or hosting the manifest |
+| Assets helper design | `docs/ASSETS_HELPER_DESIGN.md` | Entry points, selection, hash compare, incremental download, signing, hard boundaries | Changing the helper, or hosting the manifest |
+| Assets helper testing | `docs/ASSETS_HELPER_TESTING.md` | Server-side self-check commands, 12 client cases, evidence table, troubleshooting | **Before a release**, first deployment, debugging "it did nothing" |
 | Assets helper module | `caihongcity-assets/README.md` | Config keys, manifest format, usage, boundaries | Installing or configuring the client helper |
 | Assets hosting tool | `tools/assets-host/README.md` | `scan` to build a manifest / `serve` embedded HTTP, layout, options, safety notes | Hosting the manifest and files on a server |
 | Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
@@ -353,6 +355,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 ---
 
 ## 变更记录（仅中文）
+
+- 2026-12-12：补**资源助手测试文档** [`docs/ASSETS_HELPER_TESTING.md`](docs/ASSETS_HELPER_TESTING.md)：服务端 `curl` 自测（两次 scan 哈希一致、`Range` 206、越界 404、签名验签）、12 条客户端用例（清单加载/三入口/默认勾选/落盘/SHA 一致/幂等/变更只下一条/断点续传/签名四种场景/越界拒绝/不合规仅提示/版本过滤/设置生效）、判据速查与排错表；仓库内置 `tools/assets-host/example/`（两个小文件 + 清单）供五分钟冒烟；`docs/STATUS.md` 新增第 11 条「资源助手」链路，`docs/COMMANDS.md` 记录 `/caihong assets` 为客户端命令。
 
 - 2026-12-12：资源助手改为**清单式勾选下载**：新增「下载文件」界面（标题屏幕左下角按钮、物品栏界面左下角按钮、`/caihong assets`，`/caihong assets sync` 打开即下），每行一个复选框，默认勾选「合规 + 本地不存在」的文件，支持全选/清空/滚轮翻页；勾到不合规项给提示但不阻止下载。合规范围默认改为**所有目录 + 所有后缀**（`allowed_dirs`、`allowed_extensions` 留空即全放开，`allow_mods` 关掉只影响提示）。同时**删除 `root` 配置**：落盘根永远是当前版本文件夹，`..`/绝对路径/盘符与越界一律硬拒绝，这三条没有任何开关。
 
@@ -411,7 +415,5 @@ The changelog is kept in Chinese only, in the last section of this file.
   缩放范围改为「最小＝整张图刚好占屏幕高/宽 2/3、最大＝精确 `maxZoom`（默认 6）」，滚轮/按钮/接口统一走同一套上下限；
   每次进入页面自动用「适中」比例（全览比例 × 1.6）；`window.CaihongMap` 补齐视图/缩放/可见性/维度/玩家等接口，
   并提供 `window.M` 别名（固定维护在 `caihongcity-map/CUSTOMIZE.md`）。
-
-- 2026-12-06：交路绑定不再因「RMP 段比 MTR 段长」拒绝：按较短一段对位绑完，剩下的不绑定并在预览里列出站名。
 
 

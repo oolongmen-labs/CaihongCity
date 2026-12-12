@@ -18,6 +18,7 @@
 | `caihongcity-map` | `map` | 已有 `/caihongmap`（`/caihongtransit` 为兼容别名） |
 | `caihongcity-transit` | `transit` | 骨架，命令待玩法落地 |
 | `caihongcity-chatroom` | `chat` | 已有 `/caihong chat url`（显示聊天网页地址） |
+| `caihongcity-assets` | `assets` | 已有 `/caihong assets`（客户端命令，开下载界面） |
 
 - 为什么不用一模块一根命令：`/help` 能集中成一组、权限在一处声明、命令方块里前缀统一、i18n 前缀统一。
 
@@ -26,6 +27,8 @@
 **动词前置**，沿用原版语义，不自造动词：
 
 `give` / `take` / `set` / `get` / `clear` / `list` / `grant` / `reload`
+
+例外的形态：**纯客户端**命令（如 `/caihong assets`）只在客户端注册，服务端不认识，也不需要权限——它只开界面，不改世界。
 
 顺序固定为 **操作对象 → 主体 → 修饰**：
 

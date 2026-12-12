@@ -35,6 +35,17 @@ java AssetsHost.java serve --dir ./assets --sign-key priv.key   # 请求 /manife
 私钥别提交到仓库、别放可被下载的目录。公钥是公开的，贴进客户端 `public_key` 即可。
 签名模式下清单版本号由目录内容指纹决定（不用时间戳），否则每次现算的字节不同、签名一直变。
 
+## 自带示例
+
+`example/` 里有两个小文件和已生成的清单，起服务就能联调：
+
+```bash
+java AssetsHost.java serve --dir ./example --listen 8097
+# 客户端 manifest_url 填 http://<服务器IP>:8097/manifest.json
+```
+
+想验证「改了文件客户端能不能认出来」，改 `example/resourcepacks/sample.txt` 任意一行即可。
+
 ## 参数
 
 | 参数 | 说明 |
