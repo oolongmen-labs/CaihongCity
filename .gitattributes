@@ -1,0 +1,29 @@
+# 换行与二进制口径（组织内统一，8 个仓库同一份）
+#
+# 目的：仓库一律以 LF 存储，Windows 检出时也不再把整文件变成 CRLF，
+# 从根上消除“git status 满屏 modified / git pull 被本地改动阻塞”。
+#
+# https://help.github.com/articles/dealing-with-line-endings/
+
+# 所有文本：入库 LF，检出也用 LF（不随平台变）
+* text=auto eol=lf
+
+# 启动脚本必须 LF：CRLF 会导致 ./gradlew: Permission denied / bad interpreter
+gradlew         text eol=lf
+*.sh            text eol=lf
+
+# Windows 脚本必须 CRLF，否则 cmd/PowerShell 解析可能出错
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+*.ps1           text eol=crlf
+
+# 二进制：不做换行转换，不让 diff 把 jar 当文本处理
+*.jar           binary
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.ogg           binary
+*.wav           binary
+*.zip           binary
+*.pdf           binary
