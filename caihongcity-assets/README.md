@@ -15,6 +15,7 @@
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `manifest_url` | 空 | 清单 JSON 的地址；为空时不会下载任何东西 |
+| `public_key` | 空 | 清单签名公钥（X.509 base64）；**留空＝不验签，填了就一定验**，验不过整份拒绝 |
 | `root` | `.` | 落盘根目录，`.` 就是当前游戏目录 |
 | `allowed_dirs` | `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/` | 允许写入的目录白名单，不在表内的条目一律标「禁止」 |
 | `timeout_seconds` | `20` | 连接/读取超时，5–600 |
@@ -42,6 +43,15 @@
 - `sha1`：必填，40 位小写十六进制；缺了整份清单拒绝
 - `size`：可选，给了就多校验一次长度
 - `mc`：可选，适用版本列表；与本机不符的条目直接跳过
+
+## 清单签名
+
+清单里的 `sha1` 也是清单给的，所以能改清单的人可以顺手把 `path` 指向 `mods/xxx.jar`——哈希拦不住。签名解决的是「这份清单确实由我发布」。
+
+- 服务端：`java AssetsHost.java keygen --out priv.key` 生成一对 Ed25519 密钥，私钥留在服务器，公钥贴进客户端
+- 发布：`scan`/`serve` 带 `--sign-key priv.key`，会额外产出 `manifest.json.sig`（对清单原始字节签名，64 字节 base64）
+- 客户端：`public_key` 填公钥后，先拉 `<manifest_url>.sig` 验签，通过才解析；`.sig` 缺失或验不过直接报错，不加载清单
+- 换钥要改客户端配置（ModMenu 里填也行），旧签名立即失效
 
 ## 界面状态
 

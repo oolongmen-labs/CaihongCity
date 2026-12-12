@@ -354,6 +354,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-12：资源助手支持**清单签名（Ed25519）**：`tools/assets-host` 新增 `keygen`（私钥写文件、公钥打印），`scan`/`serve` 加 `--sign-key` 后产出 `manifest.json.sig`；客户端新增配置 `public_key`（配置文件或《模组菜单》设置页可改，支持整段 PEM 粘贴），非空即强制验签，`.sig` 缺失或验不过整份拒绝；签名模式下 `serve` 的清单版本号改用「文件数 + 最新 mtime」指纹，保证每次现算的字节一致。已用独立程序验证：正常清单 `verify=true`、改一字节 `false`。
+
 - 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
 
 - 2026-12-12：资源助手按确认的形态落地：`path` 相对**当前游戏目录**（版本隔离开启时即 `versions/<版本>/`），清单新增 `name`（**清单名优先于 URL 名**）、`base_url`、`mc` 版本过滤；落盘加 `allowed_dirs` 白名单（默认放行 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`，越界条目显示 `[禁止]`）；下载失败自动重试一次，`mods/` 有改动结束时提示重启；配置项全部可通过《模组菜单》（编译期可选依赖）或界面「设置」修改并即时保存。新增托管工具 `tools/assets-host/AssetsHost.java`（单文件零依赖）：`scan` 生成清单、`serve` 内嵌只读 HTTP（清单现算、支持 `Range` 与 `ETag`、禁目录列表）。
@@ -412,8 +414,5 @@ The changelog is kept in Chinese only, in the last section of this file.
   修正扩展页在 `/panel/ext/…` 与 `/api/extension-res/…` 下的接口基址识别；实测侧边栏入口、状态接口 `host: ready`、绑定/时间线接口均正常。
 
 - 2026-12-06：新增 `caihongcity-map-opanel` 子项目（GPL-3.0）与线路图工具网页化设计 [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md)；确定与 OPanel 2.2.x 的兼容方式（扩展页 + 独立端口二选一），仓库其余部分转为 MIT。
-
-- 2026-12-06：绑定历史改成**时间线 + 游标**：撤回只是把光标往回挪（不删记录），可 `重做`（`Ctrl+Shift+Z` / `Ctrl+Y`），
-  也能在「绑定时间线」里跳到任意一步；只有在撤回状态下做新操作时才丢弃光标之后的记录。快捷键 `Ctrl+Z` 撤回。
 
 

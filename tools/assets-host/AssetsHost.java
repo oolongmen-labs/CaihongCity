@@ -10,7 +10,15 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.util.Base64;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -59,6 +67,7 @@ public final class AssetsHost {
         switch (args[0]) {
             case "scan" -> scan(dir, opts);
             case "serve" -> serve(dir, opts);
+            case "keygen" -> keygen(opts);
             default -> usage();
         }
     }
@@ -67,11 +76,15 @@ public final class AssetsHost {
         System.out.println("""
                 彩虹市资源托管工具
                   scan  --dir <目录> [--base-url <URL>] [--out manifest.json] [--version <版本>] [--mc <1.20.1>]
-                  serve --dir <目录> [--listen 8099] [--base-url <URL>] [--mc <1.20.1>]
+                  serve --dir <目录> [--listen 8099] [--base-url <URL>] [--mc <1.20.1>] [--sign-key priv.key]
+                  keygen [--out priv.key]
 
                 --dir        游戏目录的镜像（resourcepacks/、mods/、config/ … 放在里面）
                 --base-url   清单里 url 的前缀；serve 模式省略时按请求的 Host 自动拼
                 --mc         给全部条目打上 MC 版本标签（可多次传，逗号分隔）
+                --sign-key   Ed25519 私钥文件；给了就额外产出 manifest.json.sig（客户端配了公钥才会验）
+
+                keygen       生成一对 Ed25519 密钥：私钥写文件，公钥打印到标准输出（贴进客户端 public_key）
                 """);
     }
 
@@ -85,6 +98,13 @@ public final class AssetsHost {
         final String json = buildManifest(dir, baseUrl, version, mc, null);
         Files.writeString(out, json, StandardCharsets.UTF_8);
         System.out.println("已写入 " + out + "（" + json.lines().count() + " 行）");
+        final String keyPath = opts.get("sign-key");
+        if (keyPath != null && !keyPath.equals("true")) {
+            final byte[] sig = sign(json.getBytes(StandardCharsets.UTF_8), loadPrivateKey(Path.of(keyPath)));
+            final Path sigOut = Path.of(out.toString() + ".sig");
+            Files.writeString(sigOut, Base64.getEncoder().encodeToString(sig) + System.lineSeparator(), StandardCharsets.UTF_8);
+            System.out.println("已签名 " + sigOut);
+        }
     }
 
     // ----------------------------------------------------------------- serve
@@ -94,11 +114,13 @@ public final class AssetsHost {
         final String fixedBase = opts.get("base-url");
         final List<String> mc = mcList(opts);
         final Map<String, Cached> cache = new java.util.concurrent.ConcurrentHashMap<>();
+        final String keyPath = opts.get("sign-key");
+        final PrivateKey signKey = (keyPath != null && !keyPath.equals("true")) ? loadPrivateKey(Path.of(keyPath)) : null;
 
         final HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/", (HttpExchange ex) -> {
             try {
-                handle(ex, dir, fixedBase, mc, cache);
+                handle(ex, dir, fixedBase, mc, cache, signKey);
             } catch (Exception e) {
                 byte[] body = ("500 " + e).getBytes(StandardCharsets.UTF_8);
                 ex.sendResponseHeaders(500, body.length);
@@ -114,13 +136,30 @@ public final class AssetsHost {
     }
 
     private static void handle(HttpExchange ex, Path dir, String fixedBase, List<String> mc,
-                               Map<String, Cached> cache) throws Exception {
+                               Map<String, Cached> cache, PrivateKey signKey) throws Exception {
         final String rawPath = ex.getRequestURI().getPath();
-        if (rawPath.equals("/") || rawPath.equals("/" + MANIFEST_NAME)) {
+        if (rawPath.equals("/") || rawPath.equals("/" + MANIFEST_NAME)
+                || rawPath.equals("/" + MANIFEST_NAME + ".sig")) {
+            final boolean wantSig = rawPath.endsWith(".sig");
             final String base = fixedBase != null ? fixedBase : "http://" + hostOf(ex) + "/";
-            final String json = buildManifest(dir, base, "auto-" + System.currentTimeMillis(), mc, cache);
-            final byte[] body = json.getBytes(StandardCharsets.UTF_8);
-            ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+            // 注意：清单里不要放时间戳，否则每次请求字节都不同、签名也跟着变
+            final byte[] json = buildManifest(dir, base, signatureSafeVersion(dir), mc, cache)
+                    .getBytes(StandardCharsets.UTF_8);
+            final byte[] body;
+            final String type;
+            if (wantSig) {
+                if (signKey == null) {
+                    ex.sendResponseHeaders(404, -1);
+                    return;
+                }
+                body = (Base64.getEncoder().encodeToString(sign(json, signKey)) + "\n")
+                        .getBytes(StandardCharsets.UTF_8);
+                type = "text/plain; charset=utf-8";
+            } else {
+                body = json;
+                type = "application/json; charset=utf-8";
+            }
+            ex.getResponseHeaders().add("Content-Type", type);
             ex.getResponseHeaders().add("Cache-Control", "no-cache");
             ex.sendResponseHeaders(200, body.length);
             ex.getResponseBody().write(body);
@@ -287,6 +326,45 @@ public final class AssetsHost {
             sb.append(URLEncoder.encode(seg, StandardCharsets.UTF_8).replace("+", "%20"));
         }
         return sb.toString();
+    }
+
+    /** 清单版本号：签名模式下必须稳定，用目录内容指纹而不是时间戳。 */
+    private static String signatureSafeVersion(Path dir) throws Exception {
+        long newest = 0;
+        long count = 0;
+        try (Stream<Path> walk = Files.walk(dir)) {
+            for (Path p : walk.filter(Files::isRegularFile).toList()) {
+                newest = Math.max(newest, Files.getLastModifiedTime(p).toMillis());
+                count++;
+            }
+        }
+        return "auto-" + count + "-" + Long.toHexString(newest);
+    }
+
+    private static void keygen(Map<String, String> opts) throws Exception {
+        final KeyPairGenerator gen = KeyPairGenerator.getInstance("Ed25519");
+        final KeyPair pair = gen.generateKeyPair();
+        final Path out = Path.of(opts.getOrDefault("out", "priv.key")).toAbsolutePath().normalize();
+        Files.writeString(out, Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()) + System.lineSeparator(),
+                StandardCharsets.UTF_8);
+        final String pub = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        System.out.println("私钥已写入 " + out + "（别外传、别提交到仓库）");
+        System.out.println("公钥（贴进客户端 config.json 的 public_key，或资源助手设置页）：");
+        System.out.println(pub);
+    }
+
+    private static PrivateKey loadPrivateKey(Path file) throws Exception {
+        final String text = Files.readString(file, StandardCharsets.UTF_8).replaceAll("-----[A-Z ]+-----", "")
+                .replaceAll("\\s", "");
+        final byte[] der = Base64.getDecoder().decode(text);
+        return KeyFactory.getInstance("Ed25519").generatePrivate(new PKCS8EncodedKeySpec(der));
+    }
+
+    private static byte[] sign(byte[] data, PrivateKey key) throws Exception {
+        final Signature sig = Signature.getInstance("Ed25519");
+        sig.initSign(key);
+        sig.update(data);
+        return sig.sign();
     }
 
     private static String sha1Of(Path file) throws Exception {

@@ -21,6 +21,7 @@ public final class AssetsConfigScreen extends Screen {
     private TextFieldWidget rootField;
     private TextFieldWidget threadsField;
     private TextFieldWidget timeoutField;
+    private TextFieldWidget keyField;
     private ButtonWidget autoCheckButton;
     private ButtonWidget backupButton;
     private String error = "";
@@ -72,6 +73,12 @@ public final class AssetsConfigScreen extends Screen {
         }).dimensions(left + 154, y, 146, 20).build();
         addDrawableChild(backupButton);
 
+        y += 28;
+        keyField = new TextFieldWidget(this.textRenderer, left, y, 300, 20, Text.literal("签名公钥"));
+        keyField.setMaxLength(2048);
+        keyField.setText(config.publicKey());
+        addDrawableChild(keyField);
+
         y = this.height - 52;
         addDrawableChild(ButtonWidget.builder(Text.literal("保存"), b -> save())
                 .dimensions(cx - 104, y, 100, 20).build());
@@ -97,6 +104,12 @@ public final class AssetsConfigScreen extends Screen {
         final AssetsConfig config = AssetsConfig.get();
         config.setManifestUrl(url);
         config.setRoot(rootField.getText());
+        final String key = keyField.getText().replaceAll("-----[A-Z ]+-----", "").replaceAll("\\s", "").trim();
+        if (!key.isEmpty() && !com.caihongcity.assets.manifest.Signing.looksLikePublicKey(key)) {
+            error = "签名公钥不是合法的 base64";
+            return;
+        }
+        config.setPublicKey(key);
         config.setThreads(parse(threadsField.getText(), 3));
         config.setTimeoutSeconds(parse(timeoutField.getText(), 20));
         config.save();
@@ -124,6 +137,9 @@ public final class AssetsConfigScreen extends Screen {
                 cx - 150, 67, 0x909090);
         ctx.drawTextWithShadow(this.textRenderer, Text.literal("并发"), cx - 150, 101, 0x909090);
         ctx.drawTextWithShadow(this.textRenderer, Text.literal("超时(秒)"), cx - 30, 101, 0x909090);
+        ctx.drawTextWithShadow(this.textRenderer,
+                Text.literal("签名公钥（留空＝不验签；填了就一定验，验不过整份拒绝）"),
+                cx - 150, 175, 0x909090);
         if (!error.isEmpty()) {
             ctx.drawTextWithShadow(this.textRenderer, Text.literal(error), cx - 150, this.height - 72, 0xE07050);
         }

@@ -24,6 +24,17 @@ assets/
 文件名不做任何改写，CDN 想用哈希名的话，把文件重命名成哈希名、在清单里补 `name` 即可
 （`name` 优先于 URL 名，这一版工具不自动填，手改或后续加 `--name-map`）。
 
+## 签名（可选）
+
+```bash
+java AssetsHost.java keygen --out priv.key                 # 私钥写文件，公钥打印出来
+java AssetsHost.java scan  --dir ./assets --sign-key priv.key   # 额外产出 manifest.json.sig
+java AssetsHost.java serve --dir ./assets --sign-key priv.key   # 请求 /manifest.json.sig 时现签
+```
+
+私钥别提交到仓库、别放可被下载的目录。公钥是公开的，贴进客户端 `public_key` 即可。
+签名模式下清单版本号由目录内容指纹决定（不用时间戳），否则每次现算的字节不同、签名一直变。
+
 ## 参数
 
 | 参数 | 说明 |
@@ -34,6 +45,7 @@ assets/
 | `--version` | 清单版本号，默认时间戳 |
 | `--mc` | 给所有条目打 MC 版本标签，逗号分隔，可省略 |
 | `--listen` | `serve` 的端口，默认 8099 |
+| `--sign-key` | Ed25519 私钥文件；给了就产出/提供 `manifest.json.sig` |
 
 ## serve 的行为
 

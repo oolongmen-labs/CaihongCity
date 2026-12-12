@@ -34,6 +34,7 @@ public final class AssetsConfig {
     private static volatile AssetsConfig instance;
 
     private String manifestUrl;
+    private String publicKey;
     private String root;
     private int timeoutSeconds;
     private int threads;
@@ -56,6 +57,7 @@ public final class AssetsConfig {
     public static synchronized AssetsConfig load() {
         final AssetsConfig c = new AssetsConfig();
         c.manifestUrl = "";
+        c.publicKey = "";
         c.root = ".";
         c.timeoutSeconds = 20;
         c.threads = 3;
@@ -72,6 +74,7 @@ public final class AssetsConfig {
             } else {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
                 c.manifestUrl = str(o, "manifest_url", c.manifestUrl);
+                c.publicKey = str(o, "public_key", c.publicKey);
                 c.root = str(o, "root", c.root);
                 c.timeoutSeconds = clamp(o, "timeout_seconds", c.timeoutSeconds, 5, 600);
                 c.threads = clamp(o, "threads", c.threads, 1, 8);
@@ -95,6 +98,7 @@ public final class AssetsConfig {
     public synchronized void save() {
         final JsonObject o = new JsonObject();
         o.addProperty("manifest_url", manifestUrl);
+        o.addProperty("public_key", publicKey);
         o.addProperty("root", root);
         o.addProperty("timeout_seconds", timeoutSeconds);
         o.addProperty("threads", threads);
@@ -139,6 +143,8 @@ public final class AssetsConfig {
 
     public String manifestUrl() { return manifestUrl; }
     public String rootRaw() { return root; }
+    /** 清单签名公钥（X.509 base64）；留空表示不验签。 */
+    public String publicKey() { return publicKey; }
     public int timeoutSeconds() { return timeoutSeconds; }
     public int threads() { return threads; }
     public boolean backupBeforeOverwrite() { return backupBeforeOverwrite; }
@@ -147,6 +153,7 @@ public final class AssetsConfig {
     public List<String> allowedDirs() { return Collections.unmodifiableList(allowedDirs); }
 
     public void setManifestUrl(String v) { this.manifestUrl = v == null ? "" : v.trim(); }
+    public void setPublicKey(String v) { this.publicKey = v == null ? "" : v.trim(); }
     public void setRoot(String v) { this.root = v == null || v.isBlank() ? "." : v.trim(); }
     public void setThreads(int v) { this.threads = Math.max(1, Math.min(8, v)); }
     public void setTimeoutSeconds(int v) { this.timeoutSeconds = Math.max(5, Math.min(600, v)); }
