@@ -160,7 +160,7 @@
 | `/api/microsoft/start?token=` | 发起微软授权跳转 | 凭 token |
 | `/api/microsoft/callback` | 微软 OAuth 回调，完成验证 | 凭一次性 state |
 | `/map/…` | 地图模块（后续迁入；未装门户时地图仍用 8888） | 由模块决定 |
-| `/chat/…` | 聊天室模块（`require_login_to_read` 为真时需登录） | 由模块决定 |
+| `/chat/…` | 聊天室模块（永远可打开；`require_login_to_read` 为真时访客只读，为假时访客可以「访客」身份发言） | 由模块决定 |
 
 地图迁入时，门户还需要把页面里用到的 `/mtr/api/*` 反代到 MTR 自己的 `8888`。
 

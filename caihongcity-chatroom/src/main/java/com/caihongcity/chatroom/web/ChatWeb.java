@@ -32,12 +32,15 @@ import java.util.function.Function;
  *   <li>独立模式：自己监听 {@code standalone_port}，身份是网页里填的昵称。</li>
  * </ul>
  *
- * <p>两种模式都允许匿名只读，发言需要登录。</p>
+ * <p>两种模式都允许匿名访问；登录后才能发言，除非服主关掉 {@code require_login_to_read}
+ * （此时匿名可以以「访客」身份发言，但只读模式一开就只有登录用户能发言）。</p>
  */
 public final class ChatWeb {
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final String PAGE_RESOURCE = "caihongcity_chatroom/web/index.html";
+    /** 未登录发言时的显示名，写入消息记录。 */
+    static final String GUEST_NAME = "访客";
 
     /** 独立模式的昵称会话：token → 昵称。 */
     private final Map<String, String> nickSessions = new ConcurrentHashMap<>();
@@ -47,6 +50,8 @@ public final class ChatWeb {
     private final ChatroomConfig config;
     private final Function<HttpExchange, Viewer> viewerResolver;
     private final String mode;
+    /** 头像地址模板（含 {@code {uuid}}），空串表示不显示头像。 */
+    private final String avatarTemplate;
 
     /**
      * @param base           挂载前缀，门户模式为 {@code /chat}，独立模式为 {@code ""}
@@ -54,12 +59,13 @@ public final class ChatWeb {
      * @param viewerResolver 从请求解析当前访问者
      */
     public ChatWeb(String base, String mode, ChatService service, ChatroomConfig config,
-                   Function<HttpExchange, Viewer> viewerResolver) {
+                   Function<HttpExchange, Viewer> viewerResolver, String avatarTemplate) {
         this.base = base;
         this.mode = mode;
         this.service = service;
         this.config = config;
         this.viewerResolver = viewerResolver;
+        this.avatarTemplate = avatarTemplate == null ? "" : avatarTemplate.trim();
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -146,7 +152,7 @@ public final class ChatWeb {
         final JsonObject out = ok();
         out.addProperty("mode", mode);
         out.addProperty("loggedIn", viewer.loggedIn());
-        out.addProperty("canSpeak", viewer.loggedIn());
+        out.addProperty("canSpeak", canSpeak(viewer));
         out.addProperty("name", viewer.name() == null ? "" : viewer.name());
         out.addProperty("uuid", viewer.uuid() == null ? "" : viewer.uuid().toString());
         out.addProperty("loginUrl", viewer.loginUrl() == null ? "" : viewer.loginUrl());
@@ -156,6 +162,8 @@ public final class ChatWeb {
         out.addProperty("latest", service.latestSeq());
         out.addProperty("capacity", config.historySize());
         out.addProperty("nicknameMaxLength", config.nicknameMaxLength());
+        out.addProperty("avatarUrl", avatarTemplate);
+        out.addProperty("guestName", GUEST_NAME);
         json(exchange, 200, out);
     }
 
@@ -181,20 +189,37 @@ public final class ChatWeb {
             json(exchange, 403, error("跨站请求被拒绝"));
             return;
         }
-        if (!viewer.loggedIn()) {
-            json(exchange, 401, error(mode.equals("portal") ? "请先在门户登录再发言" : "请先填写昵称再发言"));
+        final boolean guest = !viewer.loggedIn();
+        if (guest && config.requireLoginToRead()) {
+            json(exchange, 403, error(mode.equals("portal") ? "当前为只读模式，登录后才能发言" : "当前为只读模式，填写昵称后才能发言"));
             return;
         }
         final JsonObject body = body(exchange);
         final String text = body.has("text") ? body.get("text").getAsString() : "";
         try {
-            final ChatStore.Entry entry = service.sendFromWeb(viewer.key(), viewer.name(), viewer.uuid(), text);
+            final ChatStore.Entry entry = guest
+                    ? service.sendFromWeb(guestKey(exchange), GUEST_NAME, null, text)
+                    : service.sendFromWeb(viewer.key(), viewer.name(), viewer.uuid(), text);
             final JsonObject out = ok();
             out.add("item", entryJson(entry));
             json(exchange, 200, out);
         } catch (IllegalStateException e) {
             json(exchange, 400, error(e.getMessage()));
         }
+    }
+
+    /** 匿名访客的限流键：按来源 IP，避免一个人刷屏拖累其他人。 */
+    private static String guestKey(HttpExchange exchange) {
+        try {
+            return "guest:" + exchange.getRemoteAddress().getAddress().getHostAddress();
+        } catch (Exception e) {
+            return "guest:unknown";
+        }
+    }
+
+    /** 只读模式下一律只有登录用户能发言；非只读模式允许匿名以「访客」发言。 */
+    private boolean canSpeak(Viewer viewer) {
+        return viewer.loggedIn() || !config.requireLoginToRead();
     }
 
     private void nick(HttpExchange exchange, String rest) throws IOException {

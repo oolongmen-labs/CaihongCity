@@ -364,6 +364,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 - 2026-12-12：新增 [`docs/COMMANDS_REFERENCE.md`](docs/COMMANDS_REFERENCE.md) **命令总表**：`/account create|change`、`/caihong chat url`（`/chc` 别名）、`/caihongmap`（`/caihongtransit` 别名，7 个子命令 + 仅 CLI 的 `bind` 系列）、客户端 `/caihong assets[ sync]`，逐条写清端、权限、参数、效果与拒绝条件；并标注 `currency`/`projector`/`debug`/`caihong transit` 尚未实现。测试服实测 `/caihongmap help`、`/chc chat url`、未实现命令报错行为与 `pending_minutes=15`、`min_password_length=8` 默认值。
 
+- 2026-12-12：聊天室消息带头像（登录用户按服务器登录方式取 mc-heads / LittleSkin，失败退回首字方块），未登录发言显示为「访客」且无头像；`require_login_to_read=true` 改为「访客只读」而不拦访问。
+
 - 2026-12-12：聊天室 `require_login_to_read` 默认改为 `true`（门户模式下看聊天需先登录）；门户新增页面 API `/portal-api.js`（`CaihongPortal.addLink` 等）与 `GET /api/links`，自定义大厅页一行即可加按钮。
 
 - 2026-12-12：门户 LittleSkin 登录新增**授权码流**（`flow=code`）：`/api/browser/start` + `/api/browser/callback`（`/api/microsoft/*` 保留别名），配置新增 `flow` / `client_secret` / `redirect_uri` / `authorization_endpoint` / `token_endpoint`，`auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案按 `title` 显示。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)。

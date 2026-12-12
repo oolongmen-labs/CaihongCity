@@ -22,6 +22,18 @@ final class StandaloneServer {
         return "http://localhost:" + port + "/";
     }
 
+    /** 独立模式没有门户信息，auto 视为不显示头像；服主可用 avatar_url 或显式 source 指定。 */
+    private static String avatars(ChatroomConfig config) {
+        if (!config.avatarUrl().isBlank()) {
+            return config.avatarUrl();
+        }
+        return switch (config.avatarSource().toLowerCase(java.util.Locale.ROOT)) {
+            case "mojang" -> "https://mc-heads.net/avatar/{uuid}/64";
+            case "littleskin" -> "https://littleskin.cn/avatar/player/{uuid}";
+            default -> "";
+        };
+    }
+
     synchronized void start(ChatService service, ChatroomConfig config) {
         if (server != null) {
             return;
@@ -30,7 +42,7 @@ final class StandaloneServer {
         webRef[0] = new ChatWeb("", "standalone", service, config, exchange -> {
             final String name = webRef[0].nickname(exchange);
             return name == null ? Viewer.ANONYMOUS : new Viewer(name, null, true, null);
-        });
+        }, avatars(config));
         try {
             executor = Executors.newCachedThreadPool(r -> {
                 final Thread t = new Thread(r, "CaihongChatroom-Web");

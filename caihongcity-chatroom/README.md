@@ -50,9 +50,18 @@
 | `stream_ping_seconds` | `15` | SSE 空闲心跳间隔，防代理掐断长连接 |
 | `stream_queue_size` | `128` | 每条 SSE 连接的待发队列长度，溢出丢弃最新 |
 | `sse_retry_ms` | `3000` | 浏览器断线后的重连间隔 |
-| `require_login_to_read` | `true` | 门户模式下打开 `/chat/` 是否必须登录；默认开启，未登录会先跳登录页，登录完自动回到聊天页 |
+| `require_login_to_read` | `true` | 是否强制登录才能发言。开启时页面**照样能打开**（不跳转、不拦截），访客只读；关闭时访客可以以「访客」身份发言 |
+| `avatar_source` | `auto` | 头像来源：`auto` / `mojang` / `littleskin` / `off`。`auto` 跟随门户的登录方式：`microsoft` 用原版皮肤站（mc-heads），`yggdrasil_connect` 或 `api_root` 指向 LittleSkin 时用 LittleSkin 头像 |
+| `avatar_url` | 空 | 自定义头像地址模板，用 `{uuid}` 占位（如 `https://example.com/skin/{uuid}.png`）；非空时优先于 `avatar_source` |
 
 老版本升级时，配置里缺的新键会自动补写进文件，不用手动加。
+
+### 身份、头像与「访客」
+
+- 已登录（门户账号或独立模式昵称）：消息显示**玩家名称 + 头像**，头像按服务器登录方式取（正版走 mc-heads，LittleSkin 走 `littleskin.cn/avatar/player/<uuid>`）。
+- 未登录且允许不登录访问（`require_login_to_read=false`）：可以发言，名字固定显示「访客」，**没有头像**（显示名字首字的灰色方块）。游戏内玩家的消息同样按 UUID 显示头像。
+- `require_login_to_read=true`：页面仍然打开、聊天记录仍可看，但访客**只读**；发送接口返回 403「当前为只读模式，登录后才能发言」，输入框禁用。
+- 头像获取失败（离线 UUID、皮肤站没有该角色）时自动退回名字首字方块，不会出现破图。
 
 ## 记录文件
 
@@ -95,6 +104,7 @@
 - **想清空**：停服后删除 `history.jsonl`
 ## 变更记录
 
+- 2026-12-12：新增**头像**与**访客发言**：已登录用户消息带名称与头像（头像随登录方式自动选 mc-heads / LittleSkin，可用 `avatar_source`、`avatar_url` 覆盖）；`require_login_to_read=false` 时未登录可发言，显示为「访客」且无头像；该键改为「只读开关」——开启时页面照常打开、仅禁止访客发言，不再跳登录页。
 - 2026-12-12：`require_login_to_read` 默认值改为 `true`（新生成的配置文件即要求登录才能看聊天）；老配置里已显式写成 `false` 的保持原样，需要时手动改。
 - 2026-12-12：网页端消息流沿用 SSE（`stream_ping_seconds` / `sse_retry_ms` 可调），未改协议。
 - 2026-12-11：用户可见数值全部进配置（`standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`）。

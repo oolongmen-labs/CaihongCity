@@ -32,10 +32,13 @@ public final class ChatroomConfig {
     private final int streamQueueSize;
     private final int sseRetryMs;
     private final boolean requireLoginToRead;
+    private final String avatarSource;
+    private final String avatarUrl;
 
     private ChatroomConfig(int historySize, int maxLength, int cooldownMs, int port, String bind,
                            int nicknameSessionDays, int nicknameMaxLength, int streamPingSeconds,
-                           int streamQueueSize, int sseRetryMs, boolean requireLoginToRead) {
+                           int streamQueueSize, int sseRetryMs, boolean requireLoginToRead,
+                           String avatarSource, String avatarUrl) {
         this.historySize = historySize;
         this.maxLength = maxLength;
         this.cooldownMs = cooldownMs;
@@ -47,6 +50,8 @@ public final class ChatroomConfig {
         this.streamQueueSize = streamQueueSize;
         this.sseRetryMs = sseRetryMs;
         this.requireLoginToRead = requireLoginToRead;
+        this.avatarSource = avatarSource;
+        this.avatarUrl = avatarUrl;
     }
 
     public static ChatroomConfig get() {
@@ -70,6 +75,8 @@ public final class ChatroomConfig {
         int queueSize = 128;
         int retryMs = 3000;
         boolean requireLoginToRead = true;
+        String avatarSource = "auto";
+        String avatarUrl = "";
         try {
             if (Files.exists(path)) {
                 final JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -84,6 +91,8 @@ public final class ChatroomConfig {
                 queueSize = clamp(o, "stream_queue_size", queueSize, 8, 4096);
                 retryMs = clamp(o, "sse_retry_ms", retryMs, 500, 60_000);
                 requireLoginToRead = bool(o, "require_login_to_read", requireLoginToRead);
+                avatarSource = str(o, "avatar_source", avatarSource);
+                avatarUrl = optional(o, "avatar_url", avatarUrl);
 
                 // 老配置里没有的新键补写进去，升级后能在文件里看到并直接改
                 final JsonObject defaults = new JsonObject();
@@ -98,6 +107,8 @@ public final class ChatroomConfig {
                 defaults.addProperty("stream_queue_size", queueSize);
                 defaults.addProperty("sse_retry_ms", retryMs);
                 defaults.addProperty("require_login_to_read", requireLoginToRead);
+                defaults.addProperty("avatar_source", avatarSource);
+                defaults.addProperty("avatar_url", avatarUrl);
                 boolean changed = false;
                 for (String key : defaults.keySet()) {
                     if (!o.has(key)) {
@@ -121,6 +132,8 @@ public final class ChatroomConfig {
                 o.addProperty("stream_queue_size", queueSize);
                 o.addProperty("sse_retry_ms", retryMs);
                 o.addProperty("require_login_to_read", requireLoginToRead);
+                o.addProperty("avatar_source", avatarSource);
+                o.addProperty("avatar_url", avatarUrl);
                 Files.createDirectories(path.getParent());
                 Files.writeString(path, GSON.toJson(o), StandardCharsets.UTF_8);
             }
@@ -128,7 +141,7 @@ public final class ChatroomConfig {
             CaihongChatroom.LOGGER.warn("读取 {} 失败，使用默认配置：{}", RELATIVE, e.toString());
         }
         final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown, port, bind, nickDays,
-                nickMaxLength, pingSeconds, queueSize, retryMs, requireLoginToRead);
+                nickMaxLength, pingSeconds, queueSize, retryMs, requireLoginToRead, avatarSource, avatarUrl);
         instance = config;
         return config;
     }
@@ -140,6 +153,18 @@ public final class ChatroomConfig {
         try {
             final String v = o.get(key).getAsString().trim();
             return v.isEmpty() ? def : v;
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    /** 允许空串（头像地址留空表示不显示头像），只做去空格。 */
+    private static String optional(JsonObject o, String key, String def) {
+        if (!o.has(key) || o.get(key).isJsonNull()) {
+            return def;
+        }
+        try {
+            return o.get(key).getAsString().trim();
         } catch (Exception e) {
             return def;
         }
@@ -187,4 +212,8 @@ public final class ChatroomConfig {
     public int streamQueueSize() { return streamQueueSize; }
     public int sseRetryMs() { return sseRetryMs; }
     public boolean requireLoginToRead() { return requireLoginToRead; }
+    /** 头像来源：auto / mojang / littleskin / off。 */
+    public String avatarSource() { return avatarSource; }
+    /** 自定义头像地址模板（用 {uuid} 占位），非空时优先于 avatar_source。 */
+    public String avatarUrl() { return avatarUrl; }
 }

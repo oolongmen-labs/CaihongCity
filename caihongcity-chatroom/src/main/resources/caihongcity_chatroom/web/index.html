@@ -33,7 +33,12 @@
   .messages::-webkit-scrollbar{width:8px}
   .messages::-webkit-scrollbar-thumb{background:#2b3340;border-radius:8px}
   .empty{margin:auto;color:var(--muted);text-align:center;font-size:13px;line-height:1.9}
-  .msg{max-width:86%;padding:9px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);overflow-wrap:anywhere}
+  .msg{max-width:86%;padding:9px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);overflow-wrap:anywhere;display:flex;gap:9px;align-items:flex-start}
+  .msg .body{min-width:0;flex:1}
+  .av{width:32px;height:32px;border-radius:8px;flex:none;background:#20262f;border:1px solid var(--line);object-fit:cover;display:block}
+  .av.fallback{display:grid;place-items:center;font-size:13px;font-weight:650;color:#9fb2cc;text-transform:uppercase;line-height:1}
+  .msg.self .av{order:2}
+  .msg.self .body{order:1}
   .msg .who{font-size:12px;color:var(--muted);margin-bottom:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .msg .who b{color:#cdd6e4;font-weight:600}
   .msg .text{white-space:pre-wrap}
@@ -121,7 +126,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var prefix = location.pathname.endsWith("/") ? location.pathname : location.pathname + "/";
-  var state = { me: null, since: 0, latest: 0, es: null, polling: null, maxLength: 256, loading: false, mode: "portal", loginUrl: "" };
+  var state = { me: null, since: 0, latest: 0, es: null, polling: null, maxLength: 256, loading: false, mode: "portal", loginUrl: "", canSpeak: false, avatarUrl: "", guestName: "访客" };
   var messages = $("messages"), empty = $("empty"), input = $("input"), sendBtn = $("send"), hint = $("hint");
 
   function api(path, opts) {
@@ -142,6 +147,26 @@
 
   function nearBottom() { return messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80; }
   function scrollBottom(force) { if (force || nearBottom()) { messages.scrollTop = messages.scrollHeight; } }
+
+  function fallbackAvatar(m) {
+    var d = document.createElement("div");
+    d.className = "av fallback";
+    d.textContent = (m.name || state.guestName || "?").slice(0, 1);
+    return d;
+  }
+
+  function avatarFor(m) {
+    var tpl = state.avatarUrl || "";
+    if (!tpl || !m.uuid) { return fallbackAvatar(m); }
+    var img = document.createElement("img");
+    img.className = "av";
+    img.alt = "";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.src = tpl.replace("{uuid}", m.uuid);
+    img.onerror = function () { if (img.parentNode) { img.parentNode.replaceChild(fallbackAvatar(m), img); } };
+    return img;
+  }
 
   function addMessage(m, animate) {
     if (empty && empty.parentNode) { empty.parentNode.removeChild(empty); }
@@ -169,8 +194,13 @@
     text.className = "text";
     text.textContent = m.text;
 
-    wrap.appendChild(who);
-    wrap.appendChild(text);
+    var body = document.createElement("div");
+    body.className = "body";
+    body.appendChild(who);
+    body.appendChild(text);
+
+    wrap.appendChild(avatarFor(m));
+    wrap.appendChild(body);
     messages.appendChild(wrap);
     scrollBottom(animate);
     while (messages.childElementCount > 1024) { messages.removeChild(messages.firstElementChild); }
@@ -183,18 +213,26 @@
 
   function applyMe(s) {
     state.me = s.loggedIn ? { name: s.name, uuid: s.uuid } : null;
+    state.canSpeak = !!s.canSpeak;
+    state.avatarUrl = s.avatarUrl || "";
+    state.guestName = s.guestName || "访客";
     var logged = !!state.me;
     $("logout").hidden = !logged;
     $("loginBtn").hidden = logged || state.mode !== "portal";
     $("loginBtn").onclick = function () { location.href = state.loginUrl; };
-    input.disabled = !logged;
-    sendBtn.disabled = !logged;
+    input.disabled = !state.canSpeak;
+    sendBtn.disabled = !state.canSpeak;
+    input.placeholder = logged ? "输入消息，Enter 发送，Shift+Enter 换行"
+      : "以「" + state.guestName + "」身份发言，Enter 发送";
     if (logged) {
       $("whoLine").textContent = "已登录：" + state.me.name + (state.mode === "portal" ? "" : "（昵称）");
       setHint("Enter 发送 · Shift+Enter 换行 · 网页发言只在网页里显示，不会进游戏", false);
+    } else if (state.canSpeak) {
+      $("whoLine").textContent = "未登录 · 以「" + state.guestName + "」身份发言";
+      setHint("未登录发言会显示为「" + state.guestName + "」且没有头像 · 登录后显示名称与头像", false);
     } else {
-      $("whoLine").textContent = state.mode === "portal" ? "只读模式 · 聊天网页与门户共用账号" : "只读模式 · 填个昵称就能发言";
-      setHint(state.mode === "portal" ? "登录门户后可以发言" : "填写昵称后可以发言", false);
+      $("whoLine").textContent = "只读模式 · 聊天网页与门户共用账号";
+      setHint(state.mode === "portal" ? "只读模式：登录后才能发言" : "只读模式：填写昵称后才能发言", false);
     }
   }
 
@@ -236,7 +274,7 @@
   }
 
   function send() {
-    if (!state.me || state.loading) { return; }
+    if (!state.canSpeak || state.loading) { return; }
     var text = input.value.trim();
     if (!text) { return; }
     state.loading = true;
@@ -244,7 +282,7 @@
     api("api/send", { method: "POST", body: JSON.stringify({ text: text }) })
       .then(function () { input.value = ""; autosize(); })
       .catch(function (e) { setHint(e.message, true); })
-      .finally(function () { state.loading = false; sendBtn.disabled = !state.me; });
+      .finally(function () { state.loading = false; sendBtn.disabled = !state.canSpeak; });
   }
 
   function autosize() {
