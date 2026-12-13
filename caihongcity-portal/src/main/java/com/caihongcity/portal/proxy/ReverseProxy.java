@@ -185,7 +185,7 @@ public final class ReverseProxy {
 
     /**
      * 注入 {@code <base>}，把 HTML 里的绝对路径引用改成带前缀的形式，
-     * 再挂上门户的自定义样式 {@code /custom.css} 与 {@code cc-page-map cc-page-<地图>} 标识，
+     * 再挂上地图页专用的 {@code /maps.css} 与 {@code cc-page-map cc-page-<地图>} 标识，
      * 这样服主改一份 CSS 就能把地图页也一起调了。
      */
     static String rewriteHtml(String html, String prefix, String pageId) {
@@ -198,7 +198,7 @@ public final class ReverseProxy {
         } else {
             out = "<base href=\"" + prefix + "\">" + out;
         }
-        out = HtmlInject.addToHead(out, HtmlInject.customCssTag());
+        out = HtmlInject.addToHead(out, HtmlInject.styleTag(HtmlInject.MAP_CSS));
         return HtmlInject.addBodyClass(out, "cc-page cc-page-map cc-page-" + pageId);
     }
 

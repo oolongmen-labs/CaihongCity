@@ -3,14 +3,13 @@
  * ---------------------------------------------------------------------------
  * 位置：config/caihongcity-portal/pages/custom.css
  * 生效：门户每次请求都重读，改完刷新浏览器就行，不用重启服务器。
- * 范围：大厅 / 登录 / 验证页，以及反代的 dynmap、squaremap、MTR 原版地图页；
- *       挂了门户的聊天室也用它（门户模式下全站只有这一份）。
+ * 范围：只有门户自己的页面——大厅 / 登录 / 验证。
+ *       地图页（dynmap / squaremap / MTR）用同目录的 maps.css；
+ *       聊天室是独立模组，用自己的 config/caihongcity-chatroom/custom.css。
  *
  * 加载顺序：内置样式 → 本文件。同样权重时这里写的赢，不用加 !important。
  * 想只改某一页，用 body 上的页面标识当前缀：
- *   .cc-page-lobby   大厅      .cc-page-login    登录
- *   .cc-page-verify  验证页    .cc-page-chat     聊天室
- *   .cc-page-dynmap / .cc-page-squaremap / .cc-page-mtr   地图页（同时带 .cc-page-map）
+ *   .cc-page-lobby   大厅      .cc-page-login    登录      .cc-page-verify  验证页
  *
  * 下面「变量」段是推荐做法：改几行就能换整体风格；再往下是常用选择器示例，都注释着，
  * 想用就把注释去掉。
@@ -82,36 +81,3 @@
 
 /* 只在大屏生效：给内容区加左右留白 */
 /* @media (min-width:1400px){ .cc-page-lobby main{max-width:1000px} } */
-
-
-/* ---------------------------------------------------------------------------
- * 三、聊天室（.cc-page-chat，暗色主题，变量名不同）
- * ------------------------------------------------------------------------ */
-/*
-.cc-page-chat{
-  --bg:#0b0f16;            页面底色
-  --panel:#161a21;         顶栏胶囊、输入区底色
-  --panel-2:#1d232c;       消息气泡底色
-  --line:#262d38;
-  --text:#e6e9ef;
-  --muted:#8b94a3;
-  --accent:#5b9cff;
-  --accent-2:#8b6cff;
-  --radius:14px;
-  --composer-bg:rgba(15,17,21,.55); --input-bg:#0e1117;
-  --glow:#1b2740;           左上角光晕，换浅色主题时要一起改
-}
-.cc-page-chat .msg{max-width:70%}
-.cc-page-chat .av{border-radius:50%}
-*/
-
-
-/* ---------------------------------------------------------------------------
- * 四、地图页（dynmap / squaremap / MTR 原版页）
- * 注意：地图页的 DOM 是它们自己的，本文件只能改通用外观；不确定类名就用浏览器
- *      开发者工具看一眼再写。地图容器通常占满全屏，改 body 背景最常见。
- * ------------------------------------------------------------------------ */
-/*
-.cc-page-map body{background:#0b0f16}
-.cc-page-dynmap body{font-family:"PingFang SC","Microsoft YaHei",sans-serif}
-*/

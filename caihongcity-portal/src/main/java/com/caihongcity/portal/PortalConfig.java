@@ -286,11 +286,15 @@ public final class PortalConfig {
             syncBundledPage(dir.resolve(config.lobbyPage()), "/caihongcity_portal/web/lobby.html",
                     "0b78f8f39fd1a9b9b11045b9ddd7cf0473ffbb8de54fe6c81feb8ac6dab3bdbf");
             syncBundledPage(dir.resolve(config.loginPage()), "/caihongcity_portal/web/login.html");
-            // 自定义样式只写一次：服主改过就一直用他的，不会被覆盖
-            final Path css = dir.resolve("custom.css");
-            if (!Files.exists(css)) {
+            // 两份自定义样式只写一次：服主改过就一直用他的，不会被覆盖。
+            // custom.css 管门户自己的页面，maps.css 管反代来的地图页，互不共用。
+            for (String name : new String[]{"custom.css", "maps.css"}) {
+                final Path css = dir.resolve(name);
+                if (Files.exists(css)) {
+                    continue;
+                }
                 try (var in = PortalConfig.class.getClassLoader()
-                        .getResourceAsStream("caihongcity_portal/web/custom.css")) {
+                        .getResourceAsStream("caihongcity_portal/web/" + name)) {
                     if (in != null) {
                         Files.write(css, in.readAllBytes());
                     }

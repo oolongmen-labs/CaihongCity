@@ -134,7 +134,11 @@ public final class PortalServer {
                 return;
             }
             if (path.equals(HtmlInject.CUSTOM_CSS)) {
-                customCss(ex);
+                customCss(ex, HtmlInject.CUSTOM_CSS);
+                return;
+            }
+            if (path.equals(HtmlInject.MAP_CSS)) {
+                customCss(ex, HtmlInject.MAP_CSS);
                 return;
             }
             if (path.equals("/api/state")) {
@@ -673,7 +677,7 @@ public final class PortalServer {
             html = HtmlInject.addToHead(html, data);
         }
         // 自定义样式排在内置样式之后：同权重下服主写的那份说了算
-        html = HtmlInject.addToHead(html, HtmlInject.customCssTag());
+        html = HtmlInject.addToHead(html, HtmlInject.styleTag(HtmlInject.CUSTOM_CSS));
         html = HtmlInject.addBodyClass(html, "cc-page cc-page-" + pageId);
         return html.getBytes(StandardCharsets.UTF_8);
     }
@@ -819,12 +823,12 @@ public final class PortalServer {
     }
 
     /**
-     * 自定义样式 {@code /custom.css}：读 {@code config/caihongcity-portal/pages/custom.css}，
-     * 每次请求重读（改完刷新就生效、不用重启）；没这个文件就发内置的示例模板。
+     * 自定义样式：{@code /custom.css} 管门户自己的页面，{@code /maps.css} 管反代来的地图页。
+     * 两者都是 {@code pages/} 下的同名文件，每次请求重读（改完刷新就生效），没有文件就发内置模板。
      */
-    private void customCss(HttpExchange ex) throws IOException {
+    private void customCss(HttpExchange ex, String name) throws IOException {
         byte[] bytes = null;
-        final java.nio.file.Path file = PortalConfig.pagesDir().resolve("custom.css");
+        final java.nio.file.Path file = PortalConfig.pagesDir().resolve(name.substring(1));
         if (java.nio.file.Files.isRegularFile(file)) {
             try {
                 bytes = java.nio.file.Files.readAllBytes(file);
@@ -833,7 +837,7 @@ public final class PortalServer {
             }
         }
         if (bytes == null) {
-            bytes = readBundled("custom.css").getBytes(StandardCharsets.UTF_8);
+            bytes = readBundled(name.substring(1)).getBytes(StandardCharsets.UTF_8);
         }
         final Headers h = ex.getResponseHeaders();
         h.set("Content-Type", "text/css; charset=utf-8");

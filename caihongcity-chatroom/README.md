@@ -79,9 +79,16 @@
 
 ## 自定义样式
 
-- **装了门户（门户模式）**：聊天页挂在门户 `/chat/` 下，用的是门户那一份样式——改 `config/caihongcity-portal/pages/custom.css`，用 `.cc-page-chat{...}` 只针对聊天室。本模块不另设文件（`/chat/custom.css` 返回 404）。
-- **独立模式（自带端口）**：改 `config/caihongcity-chatroom/custom.css`，首次请求时自动写出一份带注释的模板，之后每次请求重读、刷新即生效。
-- 页面 `<body>` 带 `cc-page cc-page-chat`，与门户其它页共用同一套写法。
+聊天室的样式文件是**本模块自己的**，不和门户共用：
+
+```text
+config/caihongcity-chatroom/custom.css
+```
+
+- 独立模式：路由 `/custom.css`；装了门户（挂在 `/chat/`）：路由 `/chat/custom.css`。**两种模式读的都是这一个文件。**
+- 首次请求时自动写出一份带注释的模板，之后每次请求重读，改完刷新即生效。
+- 页面 `<body>` 带 `cc-page cc-page-chat` 标识；门户自己的页面改 `config/caihongcity-portal/pages/custom.css`，两边互不影响。
+- 聊天页可调的变量：`--bg`、`--panel`、`--panel-2`、`--line`、`--text`、`--muted`、`--accent`、`--accent-2`、`--radius`、`--board-bg`、`--av-bg`、`--composer-bg`、`--input-bg`、`--input-text`、`--glow`（左上角光晕，调浅色主题要一起改）。
 
 ## 网页接口
 
@@ -117,3 +124,5 @@
 - 2026-12-11：用户可见数值全部进配置（`standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`）。
 
 - 2026-12-13：支持**自定义样式**：门户模式复用门户的 `/custom.css`，独立模式提供 `/custom.css`（读 `config/caihongcity-chatroom/custom.css`，首访生成模板、每次重读）；`<body>` 加 `cc-page cc-page-chat` 标识；页面配色补齐 `--board-bg`、`--av-bg`、`--composer-bg`、`--input-bg`、`--input-text` 变量。
+
+- 2026-12-13：样式文件改为**本模块独占** `config/caihongcity-chatroom/custom.css`（门户模式 `/chat/custom.css`、独立模式 `/custom.css`），不再复用门户的 `custom.css`；左上角光晕改为 `--glow` 变量，输入区补 `--composer-bg`、`--input-bg`、`--input-text`。

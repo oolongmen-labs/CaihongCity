@@ -52,9 +52,9 @@ public final class ChatWeb {
     private final String mode;
     /** 头像地址模板（含 {@code {uuid}}），空串表示不显示头像。 */
     private final String avatarTemplate;
-    /** 自定义样式地址：门户模式直接复用门户的 {@code /custom.css}，独立模式是自己那个文件。 */
+    /** 本模块自己的样式地址：门户模式下是 {@code /chat/custom.css}，独立模式是 {@code /custom.css}。 */
     private final String styleHref;
-    /** 独立模式下 {@code custom.css} 的落盘位置；{@code null} 表示不由本模块提供（门户模式）。 */
+    /** 样式落盘位置：{@code config/caihongcity-chatroom/custom.css}，两种模式都是它。 */
     private final java.nio.file.Path customCssFile;
 
     /**
@@ -63,16 +63,17 @@ public final class ChatWeb {
      * @param viewerResolver 从请求解析当前访问者
      */
     public ChatWeb(String base, String mode, ChatService service, ChatroomConfig config,
-                   Function<HttpExchange, Viewer> viewerResolver, String avatarTemplate,
-                   String styleHref, java.nio.file.Path customCssFile) {
+                   Function<HttpExchange, Viewer> viewerResolver, String avatarTemplate) {
         this.base = base;
         this.mode = mode;
         this.service = service;
         this.config = config;
         this.viewerResolver = viewerResolver;
         this.avatarTemplate = avatarTemplate == null ? "" : avatarTemplate.trim();
-        this.styleHref = styleHref == null ? "" : styleHref.trim();
-        this.customCssFile = customCssFile;
+        // 聊天室是独立模组，样式也自己一份：不再和门户共用文件
+        this.styleHref = (base == null ? "" : base) + "/custom.css";
+        this.customCssFile = net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getConfigDir().resolve("caihongcity-chatroom").resolve("custom.css");
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -100,8 +101,7 @@ public final class ChatWeb {
                 send(exchange, viewer);
                 return;
             }
-            if (rest.equals("/custom.css") && customCssFile != null) {
-                // 门户模式下样式走门户那份 /custom.css，这里不提供
+            if (rest.equals("/custom.css")) {
                 customCss(exchange);
                 return;
             }
@@ -167,8 +167,9 @@ public final class ChatWeb {
     }
 
     /**
-     * 独立模式的 {@code /custom.css}：读 {@code config/caihongcity-chatroom/custom.css}，
-     * 每次请求重读；文件不在就先写一份内置模板出去。门户模式下本模块不提供这个地址（走门户那份）。
+     * 本模块的 {@code /custom.css}（门户模式下是 {@code /chat/custom.css}）：读
+     * {@code config/caihongcity-chatroom/custom.css}，每次请求重读；文件不在就先写一份内置模板出去。
+     * 两种模式都是这一份，和门户的 custom.css 互不相干。
      */
     private void customCss(HttpExchange exchange) throws IOException {
         byte[] bytes = null;

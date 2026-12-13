@@ -1,0 +1,30 @@
+/*
+ * 彩虹市 · 地图页样式（门户反代的 dynmap / squaremap / MTR 原版页）
+ * ---------------------------------------------------------------------------
+ * 位置：config/caihongcity-portal/pages/maps.css
+ * 生效：每次请求重读，改完刷新浏览器即可，不用重启。
+ * 范围：只作用于反代过来的地图页；门户自己的页面走 custom.css，聊天室走它自己的文件。
+ *
+ * 页面标识：<body class="cc-page cc-page-map cc-page-dynmap">（另外两个是
+ *   cc-page-squaremap、cc-page-mtr），所以想只调某一张地图就用对应前缀。
+ *
+ * 注意：地图页的 DOM 是各插件自己生成的，不是我们的模板。这里能改的多半是
+ * body 背景、字体、滚动条、以及插件提供的顶层容器；具体类名用浏览器开发者工具
+ * 看一眼，或参考插件自己的主题设置（dynmap、squaremap 都有自己的外观配置项，
+ * 优先用它们自带的，改不动再往这里写）。
+ * ========================================================================= */
+
+/* 例：统一字体 */
+/*
+.cc-page-map body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+*/
+
+/* 例：只改 dynmap 的背景 */
+/*
+.cc-page-dynmap body{background:#0b0f16}
+*/
+
+/* 例：隐藏某张地图的某个角标（类名以实际为准） */
+/*
+.cc-page-squaremap #alert-box{display:none}
+*/

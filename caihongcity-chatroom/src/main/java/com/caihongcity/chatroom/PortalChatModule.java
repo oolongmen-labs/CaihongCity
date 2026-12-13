@@ -28,9 +28,7 @@ final class PortalChatModule {
                 return new Viewer(null, null, false, Portal.loginUrl(PATH));
             }
             return new Viewer(session.name(), session.uuid(), true, null);
-        }, avatars(config),
-                // 挂在门户下时直接复用门户那份 custom.css，全站只有一份样式文件
-                com.caihongcity.portal.web.HtmlInject.CUSTOM_CSS, null);
+        }, avatars(config));
         // 聊天室永远允许打开：require_login_to_read=true 时只是把访客改成只读（不发跳转、不拦访问）
         Portal.registerModule("chat", "聊天室", PATH, false,
                 (exchange, session) -> web.handle(exchange));

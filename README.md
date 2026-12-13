@@ -362,6 +362,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-13：自定义样式改为**按模块分文件**：门户页面用 `config/caihongcity-portal/pages/custom.css`（`/custom.css`），反代的地图页单独用 `pages/maps.css`（`/maps.css`），聊天室用自己模组的 `config/caihongcity-chatroom/custom.css`（门户模式 `/chat/custom.css`、独立模式 `/custom.css`），三者互不共用。
+
 - 2026-12-13：门户新增**样式自定义** `config/caihongcity-portal/pages/custom.css`：首启生成带注释模板、每次请求重读、写进 `</head>` 末尾，自动挂到大厅 / 登录 / 验证、反代的 dynmap / squaremap / MTR 页面与挂载的聊天室；内置页把颜色、圆角、内容宽度、头图高度抽成 CSS 变量，`<body>` 加 `cc-page-<页面>` 标识便于分页覆盖。聊天室独立模式另有 `config/caihongcity-chatroom/custom.css`。整页替换能力保留，二者可叠加。
 
 - 2026-12-13：门户内置页统一改为**浅色主题 + 顶部头图**：新增 `/hero.jpg` 路由（可用 `config/caihongcity-portal/pages/hero.*` 覆盖，内置一张方块风占位图，91 KB），头图向下渐隐到白色、正文卡片压在渐变下沿，其余区域纯白；大厅 / 登录 / 验证三页共用同一套头图、配色与卡片规格。

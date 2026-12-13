@@ -224,9 +224,12 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 
 内置页之外再开一条「只改样式」的口子，避免为了改一个颜色去整页替换。
 
-- 路由：`GET /custom.css`，读 `config/caihongcity-portal/pages/custom.css`，**每次请求重读**（`Cache-Control: no-cache`）；文件不在就发 jar 内置模板，首启会把模板写进 `pages/`。
+- 两份文件、两个路由，按「谁拥有这个页面」划分：
+  - `GET /custom.css` → `pages/custom.css`：门户自己的大厅 / 登录 / 验证页（`renderPage`）。
+  - `GET /maps.css` → `pages/maps.css`：反代来的 dynmap / squaremap / MTR 页面（`ReverseProxy.rewriteHtml`，本来就缓冲 HTML 改写，多插一个 `<link>` 不增加阻塞）。
+- 都**每次请求重读**（`Cache-Control: no-cache`）；文件不在就发 jar 内置模板，首启把两份模板都写进 `pages/`。
 - 注入位置：`</head>` 前，排在页面自带 `<style>` 之后 —— 同权重下服主写的覆盖内置样式，不需要 `!important`。
-- 覆盖范围：大厅、登录、验证页（`renderPage`），反代的 dynmap / squaremap / MTR 页面（`ReverseProxy.rewriteHtml`，本来就是缓冲 HTML 再改写，多插一个 `<link>` 不额外增加阻塞），以及挂载的聊天室（`PortalChatModule` 把 `/custom.css` 传给 `ChatWeb`）。
+- **跨模组不共用**：聊天室是独立模组，样式在 `config/caihongcity-chatroom/custom.css`，门户模式下由它自己提供 `/chat/custom.css`，门户这两份不注入聊天页。
 - 页面标识：`<body class="cc-page cc-page-<页面>">`；地图页额外带 `cc-page-map`，聊天室带 `cc-page-chat`。
 - 主题变量：内置页把主色、圆角、内容宽度、头图高度与渐隐层都写成 CSS 变量，`custom.css` 里重写 `:root` 即整站换肤。
 - 与整页替换的关系：整页替换管结构与内容，`custom.css` 管外观，两者叠加，互不影响。

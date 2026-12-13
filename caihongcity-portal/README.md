@@ -91,18 +91,20 @@ const state = await fetch('/api/state').then(r => r.json());
 - **换自己的头图**：把图片放成 `config/caihongcity-portal/pages/hero.jpg`（建议 1600×520 以上的横图，主体偏上，底部会渐隐成白色，不必自己加渐变）。
 - 想改布局就按上一节整页替换 `pages/lobby.html` / `pages/login.html` / `pages/verify.html`，`/hero.jpg` 照样能用。
 
-### 只改样式：`custom.css`（不用整页替换）
+### 只改样式：`custom.css` / `maps.css`（不用整页替换）
 
-不想重写整页、只想改几处外观时，编辑：
+不想重写整页、只想改几处外观时，编辑下面两个文件（首次启动会自动写出带注释的模板）：
 
-```text
-config/caihongcity-portal/pages/custom.css
-```
+| 文件 | 路由 | 作用范围 |
+| --- | --- | --- |
+| `config/caihongcity-portal/pages/custom.css` | `/custom.css` | 只有门户自己的页面：大厅 / 登录 / 验证 |
+| `config/caihongcity-portal/pages/maps.css` | `/maps.css` | 只有反代来的地图页：dynmap / squaremap / MTR |
 
-首次启动会自动写出一份带注释的模板。这个文件**每次请求重读**，改完刷新浏览器即可，不用重启。
-它会被自动挂到门户发出的每个 HTML 页面上，包括反代的 `dynmap` / `squaremap` / `MTR` 页面，以及挂在门户下的聊天室。
+两者都**每次请求重读**，改完刷新浏览器即可，不用重启。分成两份是为了不让门户换肤波及别人的地图页。
 
-**加载顺序**：内置样式 → `custom.css`。同权重下你写的赢，不用 `!important`。
+**各模块各一份，不共用**：聊天室是独立模组，样式在它自己的 `config/caihongcity-chatroom/custom.css`（门户模式下地址是 `/chat/custom.css`），门户这两份不会影响它。
+
+**加载顺序**：内置样式 → 对应的样式文件。同权重下你写的赢，不用 `!important`。
 
 先改变量就能换整体风格（模板里都列好了）：
 
@@ -118,13 +120,13 @@ config/caihongcity-portal/pages/custom.css
 
 再往下用选择器精修个别元素。`<body>` 上带页面标识，可以只改某一页：
 
-| 页面 | body class | 常用选择器 |
-| --- | --- | --- |
-| 大厅 | `cc-page cc-page-lobby` | `.hero h1` 标题、`.card` 卡片、`.tile` 入口卡、`.btn` 按钮、`.badge` 角标 |
-| 登录 | `cc-page cc-page-login` | `input` 输入框、`button` 登录按钮、`.msg` 提示、`code` 命令 |
-| 验证 | `cc-page cc-page-verify` | `.target` 角色信息框、`.code` 验证码大字、`.msbtn` 授权按钮 |
-| 聊天室 | `cc-page cc-page-chat` | `.board` 消息面板、`.msg` 消息气泡、`.av` 头像、`.composer` 输入区 |
-| 地图页 | `cc-page cc-page-map cc-page-dynmap`（另有 `-squaremap`、`-mtr`） | 地图 DOM 由各插件提供，通常只改 `body` 背景、字体 |
+| 页面 | body class | 常用选择器 | 改哪个文件 |
+| --- | --- | --- | --- |
+| 大厅 | `cc-page cc-page-lobby` | `.hero h1` 标题、`.card` 卡片、`.tile` 入口卡、`.btn` 按钮、`.badge` 角标 | `custom.css` |
+| 登录 | `cc-page cc-page-login` | `input` 输入框、`button` 登录按钮、`.msg` 提示、`code` 命令 | `custom.css` |
+| 验证 | `cc-page cc-page-verify` | `.target` 角色信息框、`.code` 验证码大字、`.msbtn` 授权按钮 | `custom.css` |
+| 地图页 | `cc-page cc-page-map cc-page-dynmap`（另有 `-squaremap`、`-mtr`） | 地图 DOM 由各插件提供，通常只改 `body` 背景、字体 | `maps.css` |
+| 聊天室 | `cc-page cc-page-chat` | `.board` 消息面板、`.msg` 消息气泡、`.av` 头像、`.composer` 输入区 | 聊天室自己的 `custom.css` |
 
 举例：
 
@@ -135,13 +137,11 @@ config/caihongcity-portal/pages/custom.css
 /* 只改大厅：标题拉开字距 */
 .cc-page-lobby .hero h1{letter-spacing:10px}
 
-/* 只改聊天室：切成浅色（--glow 是左上角那团光晕，不一起改会留一块深色） */
-.cc-page-chat{--bg:#f6f8fc;--panel:#fff;--panel-2:#eef2f9;--line:#dfe5f0;
-  --text:#1d2533;--muted:#66707f;--board-bg:rgba(255,255,255,.92);
-  --composer-bg:#fff;--input-bg:#f4f7fc;--input-text:#1d2533;--glow:#e4ecff}
+/* 只改地图页（写进 maps.css） */
+.cc-page-dynmap body{background:#0b0f16;font-family:"PingFang SC",sans-serif}
 ```
 
-整页替换和 `custom.css` 不冲突：整页替换管结构与内容，`custom.css` 管外观，两者同时生效。
+整页替换和这两个样式文件不冲突：整页替换管结构与内容，样式文件管外观，两者同时生效。
 
 ## 配置
 

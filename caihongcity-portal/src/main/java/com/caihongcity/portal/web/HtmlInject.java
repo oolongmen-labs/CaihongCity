@@ -10,8 +10,10 @@ import java.util.regex.Pattern;
  */
 public final class HtmlInject {
 
-    /** 统一的自定义样式地址：一份文件管全站。 */
+    /** 门户自己那几张页面（大厅 / 登录 / 验证）的样式文件。 */
     public static final String CUSTOM_CSS = "/custom.css";
+    /** 反代过来的地图页（dynmap / squaremap / MTR）单独一份，免得门户换肤把别人的页面也带跑。 */
+    public static final String MAP_CSS = "/maps.css";
 
     private static final Pattern BODY = Pattern.compile("(?i)<body\\b([^>]*)>");
     private static final Pattern CLASS_ATTR = Pattern.compile("(?i)class\\s*=\\s*\"([^\"]*)\"");
@@ -21,8 +23,8 @@ public final class HtmlInject {
     }
 
     /** 自定义样式标签；放在 {@code </head>} 前，排在页面自带样式之后，同权重下自然覆盖。 */
-    public static String customCssTag() {
-        return "<link rel=\"stylesheet\" href=\"" + CUSTOM_CSS + "\">";
+    public static String styleTag(String href) {
+        return "<link rel=\"stylesheet\" href=\"" + href + "\">";
     }
 
     /** 把一段标签插到 {@code </head>} 前；没有 head 就放到最前面。 */
