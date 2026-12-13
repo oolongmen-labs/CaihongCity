@@ -1,0 +1,44 @@
+/*
+ * 彩虹市 · 聊天室自定义样式（仅独立模式）
+ * ---------------------------------------------------------------------------
+ * 位置：config/caihongcity-chatroom/custom.css
+ * 生效：每次请求重读，改完刷新浏览器即可。
+ * 装了门户时不用这个文件——聊天室挂在门户 /chat/ 下，用的是门户那份：
+ *   config/caihongcity-portal/pages/custom.css（写成 .cc-page-chat{...} 即可）
+ *
+ * 页面标识：body 上有 cc-page cc-page-chat，想只针对聊天室就加这个前缀。
+ * ========================================================================= */
+
+/*
+.cc-page-chat{
+  --bg:#0b0f16;            页面底色
+  --panel:#161a21;         顶栏胶囊、输入区
+  --panel-2:#1d232c;       消息气泡
+  --line:#262d38;          描边
+  --text:#e6e9ef;          正文
+  --muted:#8b94a3;         次要文字
+  --accent:#5b9cff;        主色（logo、按钮渐变起点）
+  --accent-2:#8b6cff;      按钮渐变终点
+  --ok:#4cc38a; --warn:#f0b34d; --danger:#ef6b6b;
+  --radius:14px;           面板与气泡圆角
+  --board-bg:rgba(22,26,33,.86);   消息面板底色
+  --av-bg:#20262f;         头像底色
+}
+*/
+
+/* 例：换成浅色聊天室 */
+/*
+.cc-page-chat{--bg:#f6f8fc;--panel:#ffffff;--panel-2:#eef2f9;--line:#dfe5f0;
+  --text:#1d2533;--muted:#66707f;--board-bg:rgba(255,255,255,.9);--av-bg:#e8edf6}
+.cc-page-chat body{background:radial-gradient(1200px 600px at 20% -10%,#e4ecff 0%,transparent 60%),var(--bg)}
+*/
+
+/* 例：气泡更窄、头像改圆形 */
+/*
+.cc-page-chat .msg{max-width:70%;border-radius:16px}
+.cc-page-chat .av{border-radius:50%}
+*/
+/* 例：浅色下把输入区也换掉（上面浅色示例配套写） */
+/*
+.cc-page-chat{--composer-bg:#ffffff;--input-bg:#f4f7fc;--input-text:#1d2533}
+*/

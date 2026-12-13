@@ -34,6 +34,13 @@ final class StandaloneServer {
         };
     }
 
+    /** 独立模式的样式文件位置：{@code config/caihongcity-chatroom/custom.css}。 */
+    private static java.nio.file.Path standaloneCss() {
+        final java.nio.file.Path cfg = net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getConfigDir().resolve("caihongcity-chatroom");
+        return cfg.resolve("custom.css");
+    }
+
     synchronized void start(ChatService service, ChatroomConfig config) {
         if (server != null) {
             return;
@@ -42,7 +49,7 @@ final class StandaloneServer {
         webRef[0] = new ChatWeb("", "standalone", service, config, exchange -> {
             final String name = webRef[0].nickname(exchange);
             return name == null ? Viewer.ANONYMOUS : new Viewer(name, null, true, null);
-        }, avatars(config));
+        }, avatars(config), "/custom.css", standaloneCss());
         try {
             executor = Executors.newCachedThreadPool(r -> {
                 final Thread t = new Thread(r, "CaihongChatroom-Web");

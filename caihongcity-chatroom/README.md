@@ -77,6 +77,12 @@
 - 追加到超过 `history_size` 时整体重写，文件里始终只有最近 N 条
 - 删掉文件等于清空历史，下次启动从 `seq = 1` 重新开始
 
+## 自定义样式
+
+- **装了门户（门户模式）**：聊天页挂在门户 `/chat/` 下，用的是门户那一份样式——改 `config/caihongcity-portal/pages/custom.css`，用 `.cc-page-chat{...}` 只针对聊天室。本模块不另设文件（`/chat/custom.css` 返回 404）。
+- **独立模式（自带端口）**：改 `config/caihongcity-chatroom/custom.css`，首次请求时自动写出一份带注释的模板，之后每次请求重读、刷新即生效。
+- 页面 `<body>` 带 `cc-page cc-page-chat`，与门户其它页共用同一套写法。
+
 ## 网页接口
 
 挂在 `<基路径>` 下（门户模式基路径 `/chat`，独立模式为空）：
@@ -109,3 +115,5 @@
 - 2026-12-12：`require_login_to_read` 默认值改为 `true`（新生成的配置文件即要求登录才能看聊天）；老配置里已显式写成 `false` 的保持原样，需要时手动改。
 - 2026-12-12：网页端消息流沿用 SSE（`stream_ping_seconds` / `sse_retry_ms` 可调），未改协议。
 - 2026-12-11：用户可见数值全部进配置（`standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`）。
+
+- 2026-12-13：支持**自定义样式**：门户模式复用门户的 `/custom.css`，独立模式提供 `/custom.css`（读 `config/caihongcity-chatroom/custom.css`，首访生成模板、每次重读）；`<body>` 加 `cc-page cc-page-chat` 标识；页面配色补齐 `--board-bg`、`--av-bg`、`--composer-bg`、`--input-bg`、`--input-text` 变量。

@@ -91,6 +91,58 @@ const state = await fetch('/api/state').then(r => r.json());
 - **换自己的头图**：把图片放成 `config/caihongcity-portal/pages/hero.jpg`（建议 1600×520 以上的横图，主体偏上，底部会渐隐成白色，不必自己加渐变）。
 - 想改布局就按上一节整页替换 `pages/lobby.html` / `pages/login.html` / `pages/verify.html`，`/hero.jpg` 照样能用。
 
+### 只改样式：`custom.css`（不用整页替换）
+
+不想重写整页、只想改几处外观时，编辑：
+
+```text
+config/caihongcity-portal/pages/custom.css
+```
+
+首次启动会自动写出一份带注释的模板。这个文件**每次请求重读**，改完刷新浏览器即可，不用重启。
+它会被自动挂到门户发出的每个 HTML 页面上，包括反代的 `dynmap` / `squaremap` / `MTR` 页面，以及挂在门户下的聊天室。
+
+**加载顺序**：内置样式 → `custom.css`。同权重下你写的赢，不用 `!important`。
+
+先改变量就能换整体风格（模板里都列好了）：
+
+| 变量 | 默认 | 作用 |
+| --- | --- | --- |
+| `--accent` / `--accent-2` | `#3f7ee8` / `#6f5cf0` | 主色、按钮渐变 |
+| `--text` / `--muted` / `--line` | `#1d2533` / `#5f6b7d` / `#e3e8f2` | 正文、次要文字、描边 |
+| `--radius` / `--radius-sm` | `16px` / `10px` | 卡片、按钮输入框圆角 |
+| `--card-w` | `860px`（登录 480、验证 520） | 内容区宽度 |
+| `--hero-h` / `--hero-pos` | `330px`（登录验证 280）/ `center 55%` | 头图高度与裁切位置 |
+| `--tile-bg` / `--chip-bg` / `--field-bg` | `#f8faff` / `#f5f7fb` / `#fbfcff` | 入口卡片、角标、输入框底色 |
+| `--shadow` / `--hero-scrim` | 见模板 | 卡片阴影、头图那层渐变 |
+
+再往下用选择器精修个别元素。`<body>` 上带页面标识，可以只改某一页：
+
+| 页面 | body class | 常用选择器 |
+| --- | --- | --- |
+| 大厅 | `cc-page cc-page-lobby` | `.hero h1` 标题、`.card` 卡片、`.tile` 入口卡、`.btn` 按钮、`.badge` 角标 |
+| 登录 | `cc-page cc-page-login` | `input` 输入框、`button` 登录按钮、`.msg` 提示、`code` 命令 |
+| 验证 | `cc-page cc-page-verify` | `.target` 角色信息框、`.code` 验证码大字、`.msbtn` 授权按钮 |
+| 聊天室 | `cc-page cc-page-chat` | `.board` 消息面板、`.msg` 消息气泡、`.av` 头像、`.composer` 输入区 |
+| 地图页 | `cc-page cc-page-map cc-page-dynmap`（另有 `-squaremap`、`-mtr`） | 地图 DOM 由各插件提供，通常只改 `body` 背景、字体 |
+
+举例：
+
+```css
+/* 换主色 + 把卡片做方 */
+:root{--accent:#12b886;--accent-2:#1c9bd0;--radius:6px;--shadow:none}
+
+/* 只改大厅：标题拉开字距 */
+.cc-page-lobby .hero h1{letter-spacing:10px}
+
+/* 只改聊天室：切成浅色 */
+.cc-page-chat{--bg:#f6f8fc;--panel:#fff;--panel-2:#eef2f9;--line:#dfe5f0;
+  --text:#1d2533;--muted:#66707f;--board-bg:rgba(255,255,255,.92);
+  --composer-bg:#fff;--input-bg:#f4f7fc;--input-text:#1d2533}
+```
+
+整页替换和 `custom.css` 不冲突：整页替换管结构与内容，`custom.css` 管外观，两者同时生效。
+
 ## 配置
 
 `config/caihongcity-portal/config.json`，首次启动生成；老版本升级时缺失的新键会自动补写进文件。改完重启生效（页面文件除外）。
@@ -306,7 +358,7 @@ const state = await fetch('/api/state').then(r => r.json());
 - 地址只收 `http(s)://` 或站内 `/` 路径，其他（`javascript:`、`//host`、相对路径）会被拒绝。
 - 其他接口：`CaihongPortal.data`（服务端注入的状态）、`.links()`、`.container()`、`.safeUrl()`。
 - 服务端接口 `GET /api/links` 返回同样的按钮列表，配合 `Portal.registerLink(...)` 给第三方模组用。
-- 细节：见 [`docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md) 7.2。
+- 细节：见 [`docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md) 7.3。
 
 ## 变更记录
 
@@ -320,3 +372,5 @@ const state = await fetch('/api/state').then(r => r.json());
 - 2026-12-12：合并重复的「控制台汉化（ServerLang）」章节，按文档机制把变更记录固定放到文件末尾。
 
 - 2026-12-13：内置页改为**浅色主题 + 顶部头图**：新增 `/hero.jpg` 路由（支持 `pages/hero.*` 覆盖，内置方块风占位图），头图向下渐隐到白色，正文卡片压在渐变下沿；大厅 / 登录 / 验证三页统一配色（白底、`#e3e8f2` 描边、蓝紫渐变按钮、16px 圆角卡片）。门户 README 新增「页面外观与头图」一节。
+
+- 2026-12-13：新增**样式自定义** `config/caihongcity-portal/pages/custom.css`（首启自动生成带注释模板，每次请求重读）：自动挂到门户三页、反代的 dynmap / squaremap / MTR 页面和挂载的聊天室；内置页把颜色/圆角/宽度/头图高度抽成 CSS 变量（`--accent`、`--radius`、`--card-w`、`--hero-h` 等），`<body>` 上加 `cc-page-<页面>` 标识用于分页覆盖。整页替换能力不变，两者可同时使用。

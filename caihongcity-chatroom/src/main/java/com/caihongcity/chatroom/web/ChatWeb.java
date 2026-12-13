@@ -52,6 +52,10 @@ public final class ChatWeb {
     private final String mode;
     /** 头像地址模板（含 {@code {uuid}}），空串表示不显示头像。 */
     private final String avatarTemplate;
+    /** 自定义样式地址：门户模式直接复用门户的 {@code /custom.css}，独立模式是自己那个文件。 */
+    private final String styleHref;
+    /** 独立模式下 {@code custom.css} 的落盘位置；{@code null} 表示不由本模块提供（门户模式）。 */
+    private final java.nio.file.Path customCssFile;
 
     /**
      * @param base           挂载前缀，门户模式为 {@code /chat}，独立模式为 {@code ""}
@@ -59,13 +63,16 @@ public final class ChatWeb {
      * @param viewerResolver 从请求解析当前访问者
      */
     public ChatWeb(String base, String mode, ChatService service, ChatroomConfig config,
-                   Function<HttpExchange, Viewer> viewerResolver, String avatarTemplate) {
+                   Function<HttpExchange, Viewer> viewerResolver, String avatarTemplate,
+                   String styleHref, java.nio.file.Path customCssFile) {
         this.base = base;
         this.mode = mode;
         this.service = service;
         this.config = config;
         this.viewerResolver = viewerResolver;
         this.avatarTemplate = avatarTemplate == null ? "" : avatarTemplate.trim();
+        this.styleHref = styleHref == null ? "" : styleHref.trim();
+        this.customCssFile = customCssFile;
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -93,6 +100,11 @@ public final class ChatWeb {
                 send(exchange, viewer);
                 return;
             }
+            if (rest.equals("/custom.css") && customCssFile != null) {
+                // 门户模式下样式走门户那份 /custom.css，这里不提供
+                customCss(exchange);
+                return;
+            }
             if (rest.equals("/api/nick") || rest.equals("/api/logout")) {
                 nick(exchange, rest);
                 return;
@@ -117,8 +129,7 @@ public final class ChatWeb {
             text(exchange, 405, "method not allowed");
             return;
         }
-        final String html = loadPage();
-        final byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+        final byte[] bytes = decorate(loadPage()).getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-cache");
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
@@ -127,6 +138,76 @@ public final class ChatWeb {
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
         }
+    }
+
+    /**
+     * 把自定义样式挂上去，并给 {@code <body>} 打 {@code cc-page cc-page-chat} 标识，
+     * 这样一份 {@code custom.css} 就能用页面前缀区分聊天室和门户其它页。
+     */
+    private String decorate(String html) {
+        if (!styleHref.isEmpty() && !html.contains(styleHref)) {
+            final int head = html.toLowerCase(java.util.Locale.ROOT).lastIndexOf("</head>");
+            final String link = "<link rel=\"stylesheet\" href=\"" + styleHref + "\">";
+            html = head >= 0 ? html.substring(0, head) + link + "\n" + html.substring(head) : link + "\n" + html;
+        }
+        final java.util.regex.Matcher body = java.util.regex.Pattern
+                .compile("(?i)<body\\b([^>]*)>").matcher(html);
+        if (body.find()) {
+            final String attrs = body.group(1);
+            final java.util.regex.Matcher cls = java.util.regex.Pattern
+                    .compile("(?i)class\\s*=\\s*\"([^\"]*)\"").matcher(attrs);
+            final String cls2 = "cc-page cc-page-chat";
+            final String newAttrs = cls.find()
+                    ? attrs.substring(0, cls.start(1)) + (cls.group(1).isBlank() ? cls2 : cls.group(1) + " " + cls2)
+                    + attrs.substring(cls.end(1))
+                    : attrs + " class=\"" + cls2 + "\"";
+            html = html.substring(0, body.start()) + "<body" + newAttrs + ">" + html.substring(body.end());
+        }
+        return html;
+    }
+
+    /**
+     * 独立模式的 {@code /custom.css}：读 {@code config/caihongcity-chatroom/custom.css}，
+     * 每次请求重读；文件不在就先写一份内置模板出去。门户模式下本模块不提供这个地址（走门户那份）。
+     */
+    private void customCss(HttpExchange exchange) throws IOException {
+        byte[] bytes = null;
+        if (customCssFile != null) {
+            try {
+                if (java.nio.file.Files.isRegularFile(customCssFile)) {
+                    bytes = java.nio.file.Files.readAllBytes(customCssFile);
+                } else {
+                    bytes = starterCss();
+                    java.nio.file.Files.createDirectories(customCssFile.getParent());
+                    java.nio.file.Files.write(customCssFile, bytes);
+                    CaihongChatroom.LOGGER.info("已生成自定义样式模板：{}", customCssFile);
+                }
+            } catch (Exception e) {
+                CaihongChatroom.LOGGER.warn("读取自定义样式 {} 失败：{}", customCssFile, e.toString());
+            }
+        }
+        if (bytes == null) {
+            bytes = starterCss();
+        }
+        exchange.getResponseHeaders().set("Content-Type", "text/css; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.sendResponseHeaders(200, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private static byte[] starterCss() {
+        try (InputStream in = ChatWeb.class.getClassLoader()
+                .getResourceAsStream("caihongcity_chatroom/web/custom.css")) {
+            if (in != null) {
+                return in.readAllBytes();
+            }
+        } catch (IOException ignored) {
+            // 资源缺失就当空样式
+        }
+        return "/* 自定义样式（模板缺失） */\n".getBytes(StandardCharsets.UTF_8);
     }
 
     private static volatile String cachedPage;

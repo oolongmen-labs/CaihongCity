@@ -1,0 +1,115 @@
+/*
+ * 彩虹市 · 自定义样式
+ * ---------------------------------------------------------------------------
+ * 位置：config/caihongcity-portal/pages/custom.css
+ * 生效：门户每次请求都重读，改完刷新浏览器就行，不用重启服务器。
+ * 范围：大厅 / 登录 / 验证页，以及反代的 dynmap、squaremap、MTR 原版地图页；
+ *       挂了门户的聊天室也用它（门户模式下全站只有这一份）。
+ *
+ * 加载顺序：内置样式 → 本文件。同样权重时这里写的赢，不用加 !important。
+ * 想只改某一页，用 body 上的页面标识当前缀：
+ *   .cc-page-lobby   大厅      .cc-page-login    登录
+ *   .cc-page-verify  验证页    .cc-page-chat     聊天室
+ *   .cc-page-dynmap / .cc-page-squaremap / .cc-page-mtr   地图页（同时带 .cc-page-map）
+ *
+ * 下面「变量」段是推荐做法：改几行就能换整体风格；再往下是常用选择器示例，都注释着，
+ * 想用就把注释去掉。
+ * ========================================================================= */
+
+
+/* ---------------------------------------------------------------------------
+ * 一、主题变量（改这里 = 全站换肤）
+ * ------------------------------------------------------------------------ */
+:root{
+  /*
+  --accent:#3f7ee8;           主色：链接、焦点框、按钮渐变起点
+  --accent-2:#6f5cf0;         按钮渐变终点
+  --text:#1d2533;             正文颜色
+  --muted:#5f6b7d;            说明文字、次要信息
+  --line:#e3e8f2;             描边
+  --bad:#d94a45;              错误提示
+  --good:#1f9d63;             成功提示
+
+  --radius:16px;              卡片圆角
+  --radius-sm:10px;           按钮、输入框、小卡片圆角
+  --card-w:860px;             内容区宽度（大厅默认 860，登录 480，验证 520）
+  --hero-h:330px;             头图高度（大厅默认 330，登录/验证 280）
+  --hero-pos:center 55%;      头图裁切位置（竖版图要露上半身就写 center 30%）
+
+  --tile-bg:#f8faff;          入口小卡片底色
+  --chip-bg:#f5f7fb;          角标底色
+  --field-bg:#fbfcff;         输入框底色
+
+  --shadow:0 10px 30px rgba(18,36,68,.11);   卡片阴影（不想要就写 none）
+  --hero-scrim:linear-gradient(180deg,rgba(7,15,32,.70) 0%,rgba(7,15,32,.60) 34%,
+                 rgba(7,15,32,.44) 56%,rgba(7,15,32,.20) 70%,rgba(255,255,255,.55) 85%,#fff 100%);
+                              头图上那层「上暗下白」的渐变，头图很亮就加深，很暗就减淡
+  */
+}
+
+
+/* ---------------------------------------------------------------------------
+ * 二、常用元素（默认全注释，取消注释即生效）
+ * ------------------------------------------------------------------------ */
+
+/* 头图：换成自己的图，或调暗一点 */
+/* .hero-img{filter:brightness(.85) saturate(1.05)} */
+
+/* 头图上的标题 */
+/* .hero h1{font-size:44px;letter-spacing:6px}
+   .hero p{font-size:16px} */
+
+/* 卡片：更扁、更方、去掉阴影 */
+/* .cc-page .card{border-radius:8px;box-shadow:none;border-color:#dfe5f0} */
+
+/* 入口小卡片 */
+/* .cc-page .tile{padding:18px 18px}
+   .cc-page .tile:hover{border-color:var(--accent)} */
+
+/* 按钮：纯色、换色、去掉渐变 */
+/* .cc-page .btn{background:var(--accent);background-image:none}
+   .cc-page-login button{background:#12b886;background-image:none} */
+
+/* 角标（需登录 / 无需登录） */
+/* .cc-page .badge{background:transparent;border-style:dashed}
+   .cc-page .tile .b.lock{color:#c92a2a;background:#fff0f0;border-color:#ffc9c9} */
+
+/* 登录页输入框 */
+/* .cc-page-login input{border-radius:999px;padding-left:16px} */
+
+/* 验证页验证码大字 */
+/* .cc-page-verify .code{font-size:34px;letter-spacing:.3em} */
+
+/* 只在大屏生效：给内容区加左右留白 */
+/* @media (min-width:1400px){ .cc-page-lobby main{max-width:1000px} } */
+
+
+/* ---------------------------------------------------------------------------
+ * 三、聊天室（.cc-page-chat，暗色主题，变量名不同）
+ * ------------------------------------------------------------------------ */
+/*
+.cc-page-chat{
+  --bg:#0b0f16;            页面底色
+  --panel:#161a21;         顶栏胶囊、输入区底色
+  --panel-2:#1d232c;       消息气泡底色
+  --line:#262d38;
+  --text:#e6e9ef;
+  --muted:#8b94a3;
+  --accent:#5b9cff;
+  --accent-2:#8b6cff;
+  --radius:14px;
+}
+.cc-page-chat .msg{max-width:70%}
+.cc-page-chat .av{border-radius:50%}
+*/
+
+
+/* ---------------------------------------------------------------------------
+ * 四、地图页（dynmap / squaremap / MTR 原版页）
+ * 注意：地图页的 DOM 是它们自己的，本文件只能改通用外观；不确定类名就用浏览器
+ *      开发者工具看一眼再写。地图容器通常占满全屏，改 body 背景最常见。
+ * ------------------------------------------------------------------------ */
+/*
+.cc-page-map body{background:#0b0f16}
+.cc-page-dynmap body{font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+*/

@@ -215,12 +215,23 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 - 内置页升级：首次写出时把内容哈希记到 `pages/.<文件名>.bundled`；下次启动若当前文件哈希与记录一致（服主没改过），
   自动换成新版；一旦改过就保留并记一行日志。老版本升级上来的目录没有记录文件，用「旧内置页哈希白名单」判定。
 - 注入时把 `<`、`>`、`&` 转成 `\u003c` 等，避免页面内容截断脚本标签。
-- 每个页面（含自定义页、验证页）都会自动引用 `/portal-api.js`，暴露 `window.CaihongPortal`（见 7.2）；自定义页
+- 每个页面（含自定义页、验证页）都会自动引用 `/portal-api.js`，暴露 `window.CaihongPortal`（见 7.3）；自定义页
   如果自己写了同名脚本标签，服务端不再重复注入。
 - **外观**：三张内置页共用一套浅色主题——顶部 280–330px 的头图（`/hero.jpg`），叠一层「上暗下白」的渐变（`rgba(7,15,32,.70)` → 白），正文卡片用负 margin 压在渐变下沿，其余区域纯白。
   头图按 `pages/hero.jpg|jpeg|png|webp` 顺序查找，都没有才用 jar 内置占位图；因此服主只换图、不改页面也能换风格。
 
-## 7.2 页面 API（`/portal-api.js`）
+## 7.2 样式自定义（`/custom.css`）
+
+内置页之外再开一条「只改样式」的口子，避免为了改一个颜色去整页替换。
+
+- 路由：`GET /custom.css`，读 `config/caihongcity-portal/pages/custom.css`，**每次请求重读**（`Cache-Control: no-cache`）；文件不在就发 jar 内置模板，首启会把模板写进 `pages/`。
+- 注入位置：`</head>` 前，排在页面自带 `<style>` 之后 —— 同权重下服主写的覆盖内置样式，不需要 `!important`。
+- 覆盖范围：大厅、登录、验证页（`renderPage`），反代的 dynmap / squaremap / MTR 页面（`ReverseProxy.rewriteHtml`，本来就是缓冲 HTML 再改写，多插一个 `<link>` 不额外增加阻塞），以及挂载的聊天室（`PortalChatModule` 把 `/custom.css` 传给 `ChatWeb`）。
+- 页面标识：`<body class="cc-page cc-page-<页面>">`；地图页额外带 `cc-page-map`，聊天室带 `cc-page-chat`。
+- 主题变量：内置页把主色、圆角、内容宽度、头图高度与渐隐层都写成 CSS 变量，`custom.css` 里重写 `:root` 即整站换肤。
+- 与整页替换的关系：整页替换管结构与内容，`custom.css` 管外观，两者叠加，互不影响。
+
+## 7.3 页面 API（`/portal-api.js`）
 
 自定义大厅页不用自己画按钮，一行就能加：
 

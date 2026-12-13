@@ -1,6 +1,7 @@
 package com.caihongcity.portal.proxy;
 
 import com.caihongcity.portal.CaihongPortal;
+import com.caihongcity.portal.web.HtmlInject;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
@@ -155,7 +156,7 @@ public final class ReverseProxy {
         try (InputStream in = response.body()) {
             if (html && !encoded && status >= 200 && status < 300) {
                 final String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                final byte[] body = rewriteHtml(text, prefix).getBytes(StandardCharsets.UTF_8);
+                final byte[] body = rewriteHtml(text, prefix, target.id()).getBytes(StandardCharsets.UTF_8);
                 ex.sendResponseHeaders(status, body.length);
                 try (OutputStream out = ex.getResponseBody()) {
                     out.write(body);
@@ -182,8 +183,12 @@ public final class ReverseProxy {
         }
     }
 
-    /** 注入 {@code <base>}，并把 HTML 里的绝对路径引用改成带前缀的形式。 */
-    static String rewriteHtml(String html, String prefix) {
+    /**
+     * 注入 {@code <base>}，把 HTML 里的绝对路径引用改成带前缀的形式，
+     * 再挂上门户的自定义样式 {@code /custom.css} 与 {@code cc-page-map cc-page-<地图>} 标识，
+     * 这样服主改一份 CSS 就能把地图页也一起调了。
+     */
+    static String rewriteHtml(String html, String prefix, String pageId) {
         final String base = prefix.substring(0, prefix.length() - 1);
         // 先改绝对引用，再插 base；顺序反过来会把自己插进去的 /前缀/ 再改一遍
         String out = ABSOLUTE_REF.matcher(html).replaceAll("$1=\"" + base + "/");
@@ -193,7 +198,8 @@ public final class ReverseProxy {
         } else {
             out = "<base href=\"" + prefix + "\">" + out;
         }
-        return out;
+        out = HtmlInject.addToHead(out, HtmlInject.customCssTag());
+        return HtmlInject.addBodyClass(out, "cc-page cc-page-map cc-page-" + pageId);
     }
 
     /**

@@ -122,7 +122,7 @@ public final class PortalServer {
                 return;
             }
             if (path.equals("/verify") || path.equals("/verify.html")) {
-                page(ex, renderPage(null, "verify.html", Portal.session(ex)));
+                page(ex, renderPage(null, "verify.html", Portal.session(ex), "verify"));
                 return;
             }
             if (path.equals("/portal-api.js")) {
@@ -131,6 +131,10 @@ public final class PortalServer {
             }
             if (path.equals("/hero.jpg")) {
                 hero(ex);
+                return;
+            }
+            if (path.equals(HtmlInject.CUSTOM_CSS)) {
+                customCss(ex);
                 return;
             }
             if (path.equals("/api/state")) {
@@ -636,18 +640,20 @@ public final class PortalServer {
     // ---------------- 大厅与登录页 ----------------
 
     private void lobby(HttpExchange ex) throws IOException {
-        page(ex, renderPage(config.lobbyPageFile(), "lobby.html", Portal.session(ex)));
+        page(ex, renderPage(config.lobbyPageFile(), "lobby.html", Portal.session(ex), "lobby"));
     }
 
     private void loginPage(HttpExchange ex) throws IOException {
-        page(ex, renderPage(config.loginPageFile(), "login.html", Portal.session(ex)));
+        page(ex, renderPage(config.loginPageFile(), "login.html", Portal.session(ex), "login"));
     }
 
     /**
      * 取页面：{@code config/caihongcity-portal/pages/} 下能读到就用它（每次请求重读，改完刷新即生效），
-     * 否则用 jar 内置的默认页。返回前把门户状态塞进 {@code <head>}，页面不必再请求一次。
+     * 否则用 jar 内置的默认页。返回前把门户状态塞进 {@code <head>}，页面不必再请求一次；
+     * 同时挂上自定义样式 {@code /custom.css}，并给 {@code <body>} 打上 {@code cc-page-<页面>} 标识。
      */
-    private byte[] renderPage(java.nio.file.Path custom, String bundled, SessionStore.Session session) {
+    private byte[] renderPage(java.nio.file.Path custom, String bundled, SessionStore.Session session,
+                             String pageId) {
         String html = null;
         if (custom != null && java.nio.file.Files.isRegularFile(custom)) {
             try {
@@ -664,13 +670,11 @@ public final class PortalServer {
                 // 自定义页面也能直接用 CaihongPortal.addLink(...) 加按钮
                 + "\n<script src=\"/portal-api.js\" defer></script>";
         if (!html.contains("portal-api.js")) {
-            final int head = html.lastIndexOf("</head>");
-            if (head >= 0) {
-                html = html.substring(0, head) + data + "\n" + html.substring(head);
-            } else {
-                html = data + "\n" + html;
-            }
+            html = HtmlInject.addToHead(html, data);
         }
+        // 自定义样式排在内置样式之后：同权重下服主写的那份说了算
+        html = HtmlInject.addToHead(html, HtmlInject.customCssTag());
+        html = HtmlInject.addBodyClass(html, "cc-page cc-page-" + pageId);
         return html.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -808,6 +812,33 @@ public final class PortalServer {
         h.set("Cache-Control", "no-cache");
         security(h);
         final byte[] bytes = js.getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    /**
+     * 自定义样式 {@code /custom.css}：读 {@code config/caihongcity-portal/pages/custom.css}，
+     * 每次请求重读（改完刷新就生效、不用重启）；没这个文件就发内置的示例模板。
+     */
+    private void customCss(HttpExchange ex) throws IOException {
+        byte[] bytes = null;
+        final java.nio.file.Path file = PortalConfig.pagesDir().resolve("custom.css");
+        if (java.nio.file.Files.isRegularFile(file)) {
+            try {
+                bytes = java.nio.file.Files.readAllBytes(file);
+            } catch (Exception e) {
+                CaihongPortal.LOGGER.warn("读取自定义样式 {} 失败，改用内置模板：{}", file, e.toString());
+            }
+        }
+        if (bytes == null) {
+            bytes = readBundled("custom.css").getBytes(StandardCharsets.UTF_8);
+        }
+        final Headers h = ex.getResponseHeaders();
+        h.set("Content-Type", "text/css; charset=utf-8");
+        h.set("Cache-Control", "no-cache");
+        security(h);
         ex.sendResponseHeaders(200, bytes.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(bytes);
