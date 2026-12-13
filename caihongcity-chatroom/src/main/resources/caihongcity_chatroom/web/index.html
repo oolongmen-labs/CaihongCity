@@ -12,11 +12,12 @@
     --radius:14px;
     --board-bg:rgba(22,26,33,.86); --av-bg:#20262f;
     --composer-bg:rgba(15,17,21,.55); --input-bg:#0e1117; --input-text:var(--text);
+    --glow:#1b2740; --glow-strength:1200px 600px at 20% -10%;
   }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{
-    margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2740 0%,transparent 60%),var(--bg);
+    margin:0;background:radial-gradient(var(--glow-strength),var(--glow) 0%,transparent 60%),var(--bg);
     color:var(--text);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
     -webkit-font-smoothing:antialiased;
   }

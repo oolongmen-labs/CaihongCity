@@ -135,10 +135,10 @@ config/caihongcity-portal/pages/custom.css
 /* 只改大厅：标题拉开字距 */
 .cc-page-lobby .hero h1{letter-spacing:10px}
 
-/* 只改聊天室：切成浅色 */
+/* 只改聊天室：切成浅色（--glow 是左上角那团光晕，不一起改会留一块深色） */
 .cc-page-chat{--bg:#f6f8fc;--panel:#fff;--panel-2:#eef2f9;--line:#dfe5f0;
   --text:#1d2533;--muted:#66707f;--board-bg:rgba(255,255,255,.92);
-  --composer-bg:#fff;--input-bg:#f4f7fc;--input-text:#1d2533}
+  --composer-bg:#fff;--input-bg:#f4f7fc;--input-text:#1d2533;--glow:#e4ecff}
 ```
 
 整页替换和 `custom.css` 不冲突：整页替换管结构与内容，`custom.css` 管外观，两者同时生效。

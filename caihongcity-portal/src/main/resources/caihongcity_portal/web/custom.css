@@ -98,6 +98,8 @@
   --accent:#5b9cff;
   --accent-2:#8b6cff;
   --radius:14px;
+  --composer-bg:rgba(15,17,21,.55); --input-bg:#0e1117;
+  --glow:#1b2740;           左上角光晕，换浅色主题时要一起改
 }
 .cc-page-chat .msg{max-width:70%}
 .cc-page-chat .av{border-radius:50%}

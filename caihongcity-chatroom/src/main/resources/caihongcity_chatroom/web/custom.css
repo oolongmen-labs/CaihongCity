@@ -23,14 +23,18 @@
   --radius:14px;           面板与气泡圆角
   --board-bg:rgba(22,26,33,.86);   消息面板底色
   --av-bg:#20262f;         头像底色
+  --composer-bg:rgba(15,17,21,.55);  底部输入区底色
+  --input-bg:#0e1117; --input-text:var(--text);   输入框底色与文字
+  --glow:#1b2740;          左上角那团径向光晕的颜色（调浅色主题时一起改，不然会留一块深色）
 }
 */
 
-/* 例：换成浅色聊天室 */
+/* 例：换成浅色聊天室（--glow 是左上角那团光晕的颜色，换浅色主题一定要一起改） */
 /*
 .cc-page-chat{--bg:#f6f8fc;--panel:#ffffff;--panel-2:#eef2f9;--line:#dfe5f0;
-  --text:#1d2533;--muted:#66707f;--board-bg:rgba(255,255,255,.9);--av-bg:#e8edf6}
-.cc-page-chat body{background:radial-gradient(1200px 600px at 20% -10%,#e4ecff 0%,transparent 60%),var(--bg)}
+  --text:#1d2533;--muted:#66707f;--board-bg:rgba(255,255,255,.9);--av-bg:#e8edf6;
+  --composer-bg:#ffffff;--input-bg:#f4f7fc;--input-text:#1d2533;
+  --glow:#e4ecff}
 */
 
 /* 例：气泡更窄、头像改圆形 */
