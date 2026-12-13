@@ -362,6 +362,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-13：三个服务端模块重做**与 ServerLang 0.2 的兼容**（上游 `ff5927b` 是破坏性变更：包名 `io.github.railwayloverlm.serverlang.api` → `com.lamian.serverlang.api`、删掉有歧义的两参 `translate`、`API_VERSION` 升到 `0.2`、构建改 Architectury 双端）。`L10n` 改为按候选列表找 API 类（新包名优先、旧包名兜底），优先用新增的 `registerAll(language, map)` 一次注册整张表、老版本自动退回逐 key `register`；启动日志打印 `API_VERSION`，注册后再用 `hasTranslation` 自检一次。测试服实测新版注册 28 / 2 / 4 条、`/serverlang set en_us` 后输出英文；换回旧版 jar 同样通过。注意新版 serverlang 硬依赖 Architectury API 9.2.14。
+
 - 2026-12-13：自定义样式改为**按模块分文件**：门户页面用 `config/caihongcity-portal/pages/custom.css`（`/custom.css`），反代的地图页单独用 `pages/maps.css`（`/maps.css`），聊天室用自己模组的 `config/caihongcity-chatroom/custom.css`（门户模式 `/chat/custom.css`、独立模式 `/custom.css`），三者互不共用。
 
 - 2026-12-13：门户新增**样式自定义** `config/caihongcity-portal/pages/custom.css`：首启生成带注释模板、每次请求重读、写进 `</head>` 末尾，自动挂到大厅 / 登录 / 验证、反代的 dynmap / squaremap / MTR 页面与挂载的聊天室；内置页把颜色、圆角、内容宽度、头图高度抽成 CSS 变量，`<body>` 加 `cc-page-<页面>` 标识便于分页覆盖。聊天室独立模式另有 `config/caihongcity-chatroom/custom.css`。整页替换能力保留，二者可叠加。
@@ -394,39 +396,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 - 2026-12-12：资源助手按确认的形态落地：`path` 相对**当前游戏目录**（版本隔离开启时即 `versions/<版本>/`），清单新增 `name`（**清单名优先于 URL 名**）、`base_url`、`mc` 版本过滤；落盘加 `allowed_dirs` 白名单（默认放行 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`，越界条目显示 `[禁止]`）；下载失败自动重试一次，`mods/` 有改动结束时提示重启；配置项全部可通过《模组菜单》（编译期可选依赖）或界面「设置」修改并即时保存。新增托管工具 `tools/assets-host/AssetsHost.java`（单文件零依赖）：`scan` 生成清单、`serve` 内嵌只读 HTTP（清单现算、支持 `Range` 与 `ETag`、禁目录列表）。
 
-
-- 2026-12-11：门户拆出**大厅 `/lobby` 与登录 `/login`** 两个页面，均支持整页替换（`config/caihongcity-portal/pages/*.html`，改完刷新即生效，缺失回落内置页）；新增 `Portal.registerModule(id, title, path, requiresLogin, handler)` 与 `Portal.ensureLogin()`，需登录页面统一 302 到 `/login?next=` 并在登录后回跳，`next` 只认站内路径；门户新增 `login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages` 配置，老配置自动补写新键。实机验证：大厅 → 聊天室 → 跳登录 → 登录 → 自动回到 `/chat/`，同一 Cookie 三页一致。
-
-- 2026-12-11：**用户可见数值全部进配置**（只走服务端配置文件，不加命令）：聊天室新增 `standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`；门户新增登录限速与验证链接次数；老配置缺失键自动补写。
-
-- 2026-12-11：地图模组新增 **OPanel 兼容检查**（`OpanelCompat`）：装了 OPanel 但 `opanel/extensions/` 里没有 `caihongcity-map-opanel-*.jar` 时，启动打 WARN 横幅、有权限玩家进服收到中英双语提示，每次进服重新检查。**不合并 OPanel 扩展进地图模块**（许可与类加载器隔离都不划算），继续以独立扩展 jar 分发。
-
 - 2026-12-12：门户大厅首页改为**按钮卡片**（子页面 / 地图入口 / 其他入口），新增 `Portal.registerLink(...)` 让其他模组把自己的网址提供为首页按钮、配置新增 `links` 数组供服主手写入口（非法地址拒绝），大厅内置页支持按哈希智能升级（未修改则自动更新）。门户 README 新增「页面一览」表。
+
 - 2026-12-12：设备码登录改**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），浏览器空闲请求由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理，玩家关页面不会把条目留在内存。网页会话改为**落盘持久化**（`config/caihongcity-portal/sessions.json`，权限 `600`），`session_days` 按天配置（默认 30，1–365），**服务端重启不再掉登录**，改密仍立即吊销该账号全部会话。`STATUS.md` 新增设备码登录 12 条测试表。
+
 - 2026-12-12：门户新增 **LittleSkin 设备码登录** `provider=yggdrasil_connect`：服主各自注册 LittleSkin OAuth 应用并填 `client_id`，玩家在 LittleSkin 官方页面登录并选角色，门户按 OAuth 设备码流轮询，ID 令牌按 JWKS 验签（RS256/PS256/ES256，校验 `iss`/`aud`/`exp`）后从 `selectedProfile` 取 UUID 与游戏角色比对；**门户全程不接触密码**，2FA 账号也能用。新增 `/api/device/start`、`/api/device/poll`，验证页新增验证码展示与自动轮询，配置新增 `yggdrasil_connect` 块（缺键自动补写）。新增 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)，门户 README 合并重复章节并把变更记录移到末尾。
-- 2026-12-10：新增 **链路状态文档** `docs/STATUS.md`：按「产物 → 传输 → 消费端」拆出门户、地图反代、地图/线路图、聊天室、交通、投影仪、货币、跨仓库兼容、存档、构建共 10 条链路，逐环标 ✅/🟡/🟠/⛔，附 P0/P1/P2 实机清单与实测记录表；README 文档索引已加链接。同时统一文档机制：**更新日志固定放文档末尾**，只保留最近 20 条，多出的归档到 `docs/CHANGELOG_ARCHIVE.md`。
-
-- 2026-12-10：门户新增 **地图反代**：`dynmap`、`squaremap`、以及未装彩虹市地图时的 `MTR` 原版网页统一由门户端口以 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀对外，无需登录；配置见 `config/caihongcity-portal/proxy.json`，WebSocket 降级为轮询，门户首页新增「地图入口」。
-
-- 2026-12-09：新增 **彩虹市：聊天室**（`caihongcity-chatroom`，id `caihongcity_chatroom`）：游戏内玩家聊天实时同步到网页并落盘（`config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条），网页发言**不回传**游戏、不写服务端日志；装了门户时挂在门户 `/chat/` 并复用门户账号（可选前置），没装则自带 `8891` 端口用昵称登录；两种模式都允许匿名只读。
-
-- 2026-12-07：清理历史分支 `feat/texture-parity`（与 main 无共同祖先的旧快照，内容已被 main 取代）。
-  其中唯一未进 main 的文件 `docs/VERSIONING.md` 已补到 main 并登记进文档索引；分支本身已删除。
-
-- - 2026-12-06：**修复投影仪挖了不掉 / 加载器口径统一**。
-  `caihongcity-projector:projector` 硬度 20 却既不要求工具、也不在任何 `mineable` 标签里，徒手挖等于白挖；
-  现在加 `requiresCorrectToolForDrops()` 并登记 `data/minecraft/tags/blocks/mineable/pickaxe.json`（任意镐，不设等级门槛），
-  掉落表 `data/caihongcity_projector/loot_tables/blocks/projector.json` 原本正确、未改。
-  同时五个模块的 `fabricloader` 下界与 `gradle.properties` 的 `loader_version` 统一为 **0.16.10**（原 0.15.0 / 0.15.11 混杂），与钢云纪元、BottleCapMod 对齐，一个 loader 版本即可装齐三个模组。
-
-- 2026-12-06：`caihongcity-map` 的 MTR 依赖从 `>=4.0.5` 收窄为 `>=4.0.5 <4.1.0`：`WebserverMixin` 打的是 MTR 内部类
-  `org.mtr.core.servlet.Webserver#addServlet`（`defaultRequire: 1`），大版本换了内部结构就是启动崩服，不如让加载器前置报「依赖不满足」。
-  同时把该 mixin 的 `@Mixin(targets = "...")` 改成 `@Mixin(value = Webserver.class, remap = false)`，消除「public 类应写在 value」的编译告警，行为不变。
-
-- 2026-12-06：建立文档索引：根 README 只做总索引，跨模块/契约/运维文档放 `docs/`，模块安装与使用放各模块 README；新增/移动文档须同步索引与“什么时候看”。
-
-- 2026-12-06：门户加入 **Microsoft 正版登录**（授权码 + PKCE + Web 回调）与可选前置说明；新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
-  统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
-  拦截 `execute` 冒充；微软验证走 Azure Web 应用授权码 + PKCE + HTTPS 回调，每个服主配置自己的 client id/secret。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
-
-- 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。

@@ -179,7 +179,9 @@
 | 未装 ServerLang 回退中文 | ✅ 实测 | 测试服控制台 `caihong chat url` → `聊天室：http://localhost:8890/chat/` |
 | 装 ServerLang 切 `en_us` / `zh_cn` | ✅ 实测 | `Chatroom: http://…` 与 `聊天室：http://…` 双向通过 |
 | `serverlang missing` 不含本模组 key | ✅ 实测 | 切语言后 `No missing translation keys recorded since startup.` |
-| 对齐 serverlang `0f0554c`（新增 `translateIn`、查找顺序加 provider/兜底语言） | ✅ 已复验 | `register` 签名未变，代码无需改动；`zh_tw` 会落到 `en_us` 兜底 |
+| 对齐 serverlang `ff5927b`（API 0.2：包名 `com.lamian.*`、删歧义 `translate`、新增 `registerAll`） | ✅ 已复验 | 三个模块启动日志 `已向 ServerLang（API 0.2）注册 28 / 2 / 4 条…`，`/serverlang set en_us` 后 `caihong chat url` → `Chatroom: http://…` |
+| 旧版 serverlang（`0f0554c`，`io.github.railwayloverlm.*`，无 `registerAll`） | ✅ 已实测 | 换回旧 jar 后日志为 `已向 ServerLang（API 0.1）注册 28 条…`，逐 key 注册分支生效，输出仍正确 |
+| 新版 serverlang 的 Architectury 硬依赖 | ℹ️ 外部 | 装 0.2 起的 serverlang 必须同时装 Architectury API 9.2.14，否则 Loader 拒绝启动；我们仍只 `recommends` |
 | 日志行（`LOGGER.info`）跟随控制台语言 | ⛔ 不做 | ServerLang 只钩命令输出链，SLF4J 日志不在其范围 |
 | 玩家客户端显示英文 | ⛔ 不做 | 玩家一般不装服务端模组，按兜底显示中文，与原行为一致 |
 

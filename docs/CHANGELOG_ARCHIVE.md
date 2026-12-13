@@ -4,6 +4,39 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
 
 ## 2026
 
+- 2026-12-11：地图模组新增 **OPanel 兼容检查**（`OpanelCompat`）：装了 OPanel 但 `opanel/extensions/` 里没有 `caihongcity-map-opanel-*.jar` 时，启动打 WARN 横幅、有权限玩家进服收到中英双语提示，每次进服重新检查。**不合并 OPanel 扩展进地图模块**（许可与类加载器隔离都不划算），继续以独立扩展 jar 分发。
+
+- 2026-12-11：**用户可见数值全部进配置**（只走服务端配置文件，不加命令）：聊天室新增 `standalone_bind`、`nickname_max_length`、`stream_ping_seconds`、`stream_queue_size`、`sse_retry_ms`、`require_login_to_read`；门户新增登录限速与验证链接次数；老配置缺失键自动补写。
+
+- 2026-12-11：门户拆出**大厅 `/lobby` 与登录 `/login`** 两个页面，均支持整页替换（`config/caihongcity-portal/pages/*.html`，改完刷新即生效，缺失回落内置页）；新增 `Portal.registerModule(id, title, path, requiresLogin, handler)` 与 `Portal.ensureLogin()`，需登录页面统一 302 到 `/login?next=` 并在登录后回跳，`next` 只认站内路径；门户新增 `login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages` 配置，老配置自动补写新键。实机验证：大厅 → 聊天室 → 跳登录 → 登录 → 自动回到 `/chat/`，同一 Cookie 三页一致。
+
+- 2026-12-10：门户新增 **地图反代**：`dynmap`、`squaremap`、以及未装彩虹市地图时的 `MTR` 原版网页统一由门户端口以 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀对外，无需登录；配置见 `config/caihongcity-portal/proxy.json`，WebSocket 降级为轮询，门户首页新增「地图入口」。
+
+- 2026-12-10：新增 **链路状态文档** `docs/STATUS.md`：按「产物 → 传输 → 消费端」拆出门户、地图反代、地图/线路图、聊天室、交通、投影仪、货币、跨仓库兼容、存档、构建共 10 条链路，逐环标 ✅/🟡/🟠/⛔，附 P0/P1/P2 实机清单与实测记录表；README 文档索引已加链接。同时统一文档机制：**更新日志固定放文档末尾**，只保留最近 20 条，多出的归档到 `docs/CHANGELOG_ARCHIVE.md`。
+
+- 2026-12-09：新增 **彩虹市：聊天室**（`caihongcity-chatroom`，id `caihongcity_chatroom`）：游戏内玩家聊天实时同步到网页并落盘（`config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条），网页发言**不回传**游戏、不写服务端日志；装了门户时挂在门户 `/chat/` 并复用门户账号（可选前置），没装则自带 `8891` 端口用昵称登录；两种模式都允许匿名只读。
+
+- 2026-12-07：清理历史分支 `feat/texture-parity`（与 main 无共同祖先的旧快照，内容已被 main 取代）。
+  其中唯一未进 main 的文件 `docs/VERSIONING.md` 已补到 main 并登记进文档索引；分支本身已删除。
+
+- - 2026-12-06：**修复投影仪挖了不掉 / 加载器口径统一**。
+  `caihongcity-projector:projector` 硬度 20 却既不要求工具、也不在任何 `mineable` 标签里，徒手挖等于白挖；
+  现在加 `requiresCorrectToolForDrops()` 并登记 `data/minecraft/tags/blocks/mineable/pickaxe.json`（任意镐，不设等级门槛），
+  掉落表 `data/caihongcity_projector/loot_tables/blocks/projector.json` 原本正确、未改。
+  同时五个模块的 `fabricloader` 下界与 `gradle.properties` 的 `loader_version` 统一为 **0.16.10**（原 0.15.0 / 0.15.11 混杂），与钢云纪元、BottleCapMod 对齐，一个 loader 版本即可装齐三个模组。
+
+- 2026-12-06：模组拆分：原「彩虹市：交通」整体改名为 **彩虹市：地图**（`caihongcity-map`，mod id `caihongcity_map`，配置 `config/caihongcity-map/`，OPanel 扩展改名 `caihongcity-map-opanel`，扩展 id 与页面地址不变）；新建独立骨架 **彩虹市：交通**（`caihongcity-transit`，id `caihongcity_transit`，不依赖地图）。
+
+- 2026-12-06：门户加入 **Microsoft 正版登录**（授权码 + PKCE + Web 回调）与可选前置说明；新增 **彩虹市：网页门户**（`caihongcity-portal`，id `caihongcity_portal`，端口 8890）：专用服务端限定、
+  统一网页宿主与子页面注册、`/account create|change` + 浏览器 Yggdrasil 验证、PBKDF2 账号存储、登录会话与 CSRF/Origin 校验；
+  拦截 `execute` 冒充；微软验证走 Azure Web 应用授权码 + PKCE + HTTPS 回调，每个服主配置自己的 client id/secret。见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)。
+
+- 2026-12-06：建立文档索引：根 README 只做总索引，跨模块/契约/运维文档放 `docs/`，模块安装与使用放各模块 README；新增/移动文档须同步索引与“什么时候看”。
+
+- 2026-12-06：`caihongcity-map` 的 MTR 依赖从 `>=4.0.5` 收窄为 `>=4.0.5 <4.1.0`：`WebserverMixin` 打的是 MTR 内部类
+  `org.mtr.core.servlet.Webserver#addServlet`（`defaultRequire: 1`），大版本换了内部结构就是启动崩服，不如让加载器前置报「依赖不满足」。
+  同时把该 mixin 的 `@Mixin(targets = "...")` 改成 `@Mixin(value = Webserver.class, remap = false)`，消除「public 类应写在 value」的编译告警，行为不变。
+
 - 2026-12-04：交通新增线路图工具（独立程序，不新建 Gradle 模块）：`doctor` / `import-page` / `import-rmp` / `tool`，控制台 `/caihongtransit` 与离线 `java -jar` 共用同一份代码；工具随模组 jar 分发并在首启释放到 `config/caihongcity-map/tools/`；支持导入 RMP 线路图（归一化 + 样式支持清单 + 校验）。设计见 `docs/RMP_IMPORT_DESIGN.md`。
 
 - 2026-12-04：交通默认使用内置页面（无自定义页时不再回落 MTR 原版页），新增 `config.json` 开关与启动时的指引/源文件自动生成 + 控制台提示。

@@ -334,7 +334,8 @@ const state = await fetch('/api/state').then(r => r.json());
 
 命令回执改成「key + 中文兜底」：装了 [ServerLang](../docs/SERVERLANG_COMPAT.md) 时注册 `en_us` / `zh_cn`
 语言表，控制台跟着 `/serverlang set` 的语言输出；没装就和以前一样显示中文。日志行不参与（ServerLang 只处理
-命令输出链）。新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
+命令输出链）。ServerLang 0.2 换了包名（`com.lamian.serverlang.api`，旧版仍是 `io.github.railwayloverlm.*`），本模组的 `L10n` 同时认两个包名，并优先用 `registerAll` 一次注册整张表；服务端装新版 ServerLang 时还要一起装 Architectury API 9.2.14。细节见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 7 节。
+新增文案的步骤见 [`docs/SERVERLANG_COMPAT.md`](../docs/SERVERLANG_COMPAT.md) 第 4 节。
 
 ## 构建
 

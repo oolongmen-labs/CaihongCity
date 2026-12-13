@@ -62,12 +62,23 @@ key 前缀与目录必须一致，`L10n.registerIntoServerLang()` 只注册带�
 
 ## 5. 依赖关系
 
-`fabric.mod.json` 里只写 `"recommends": {"serverlang": "*"}`，**不写 depends**：没装 ServerLang 完全正常，装了才多一层控制台语言。注册走反射（`Class.forName` + `getMethod("register", String, String, String)`），所以构建期不需要 ServerLang 的 jar。
+`fabric.mod.json` 里只写 `"recommends": {"serverlang": "*"}`，**不写 depends**：没装 ServerLang 完全正常，装了才多一层控制台语言。注册全程反射，构建期不需要 ServerLang 的 jar。
+
+反射按下面的顺序适配，两个版本的 ServerLang 都能用：
+
+| 步骤 | 做法 | 为什么 |
+| --- | --- | --- |
+| 找类 | 依次试 `com.lamian.serverlang.api.ServerLangApi`（0.2 起）、`io.github.railwayloverlm.serverlang.api.ServerLangApi`（0.1 及更早） | 对方换过一次包名，服务器不一定同步升级 |
+| 找方法 | 先找 `registerAll(String, Map)`，没有再退回 `register(String, String, String)` | 一次交整张表，少几百次反射；老版本没有 `registerAll` |
+| 读版本 | 反射读 `API_VERSION` 静态字段，写进日志 | 出问题时一眼看出对方是哪版 |
+| 自检 | 注册完调用一次 `hasTranslation(language, key)`，返回 `false` 时 WARN | 注册被静默忽略时能立刻发现 |
+
+注意 ServerLang 0.2 起是 Architectury 双端构建，**服务端装上它就必须同时装 Architectury API 9.2.14 的对应加载器版本**（Fabric 还要 Fabric API），否则 Loader 会因为 `architectury` 依赖不满足直接拒绝启动。这是它的硬依赖，不是我们的。
 
 ## 6. 复验命令
 
 ```bash
-# 服务端 mods/ 里放：fabric-api、serverlang-<ver>+mc1.20.1.jar、我们的模块
+# 服务端 mods/ 里放：fabric-api、architectury-<ver>-fabric.jar（0.2 起必需）、serverlang-fabric-<ver>+mc1.20.1.jar、我们的模块
 # config/serverlang.json 先设 {"language": "en_us", ...}
 > caihong chat url
 Chatroom: http://<地址>/chat/
@@ -82,25 +93,35 @@ This command can only be run in game by the player themselves (prevents execute 
 
 把 `mods/serverlang-*.jar` 移走再跑一遍，输出应回到中文（兜底生效）。
 
-## 7. 与 serverlang 最新接口对齐（2026-12-12，commit `0f0554c`）
+## 7. 与 serverlang 最新接口对齐（2026-12-13，commit `ff5927b`，API 0.2）
 
-对方这次改的是**查找顺序和几个重载**，`register(String key, String language, String pattern)` 签名没变，所以我们不用改代码；但有三点要知道：
+这次是**破坏性变更**，我们的 `L10n` 已按新接口重写（三份代码同构，只差 key 前缀）：
 
-| 变化 | 对我们的影响 |
+| 变化 | 我们的处理 |
 | --- | --- |
-| 查找顺序改为「当前语言 → 动态 provider → 兜底语言 → 原始文本（`Text` 自带 fallback）」 | 我们注册的 `en_us` / `zh_cn` 两张表位置不变；控制台选 `zh_tw` 这类我们没注册的语言时，会先落到 `fallbackLanguage`（默认 `en_us`）→ 显示英文，而不是中文兜底。要繁体就再补一张 `zh_tw.json`，逻辑不用动 |
-| `en_us` 现在打包完整原版语言文件（6217 条）当最后兜底 | 我们的 key 不在原版里，所以「没注册成功」时仍会走到 `Text` 的中文兜底，不会被它吃掉 |
-| 新增 `translateIn(...)`、修掉两参 `translate(key, arg)` 误绑到 language-first 重载返回 null 的问题 | 我们只调 `register`，不碰 `translate`，无影响；以后若要在代码里手动渲染文案，用 `translateIn` 或单参版本，别写 `translate("a", "b")` |
+| 包名 `io.github.railwayloverlm.serverlang.api` → `com.lamian.serverlang.api`（中间还短暂叫过 `com.lamian.translation`） | 类名候选列表同时保留新旧两个包名，先新后旧；找得到旧包名就退化为旧行为，不会因为服务器没升级而失联 |
+| `API_VERSION` 由 `0.1` 升到 `0.2` | 启动日志打出来：`已向 ServerLang（API 0.2）注册 28 条控制台文案（en_us, zh_cn）`。读不到版本写「未知」 |
+| 删掉有歧义的 `translate(String language, String key, Object...)` 和定长 `translate(String, Object)` | 我们只调 `register` / `registerAll`，不碰 `translate`，无影响。以后要在代码里手动渲染，用 `translateIn(language, key, args)` |
+| 新增 `registerAll(String language, Map<String,String>)` | 优先用它，一张表一次交过去；失败自动退回逐 key `register` |
+| 新增 `send(CommandOutput, key, args...)`、`resolve(Text)`、`hasTranslation` | `hasTranslation` 拿来做注册自检；`send` 我们不用——回执照旧走 `Text` + 中文兜底，这样没装 ServerLang 时玩家看到的仍是中文 |
+| 构建改成 Architectury 一份源码出 Fabric/Forge，`fabric.mod.json` 新增 `depends: {"architectury": "*"}` | 与我们无关（我们是 Fabric-only、只 `recommends`），但装它的时候要连 Architectury API 一起装 |
 
-复验（用 `0f0554c` 构建、2026-12-12 测试服）：
+`register(key, language, pattern)` 的参数顺序没变，`fabric.mod.json` 的 mod id 仍是 `serverlang`，配置路径 `config/serverlang.json`、语言资源路径 `assets/<modid>/serverlang/*.json`、`/serverlang` 子命令也都没变，所以 `isModLoaded("serverlang")` 和语言表位置不用动。
+
+语言表分层（README 原文）：API 注册 → `config/serverlang/lang/*.json` → 内置语言文件 → 动态 provider → 兜底语言（默认 `en_us`）→ 原始 key。我们的 17 条 key 都在第一层，控制台选 `zh_tw` 时会落到 `en_us` 兜底（显示英文），要繁体就再补一张 `zh_tw.json`。
+
+复验（2026-12-13，`ff5927b` 自建 `serverlang-fabric-0.1.0+mc1.20.1.jar` + `architectury-9.2.14-fabric.jar`）：
 
 ```
-> caihong chat url      → Chatroom: http://localhost:8890/chat/          （en_us）
-> account create x      → This command can only be run in game by the player themselves (prevents execute spoofing)
-> serverlang missing    → No missing translation keys recorded since startup.
-> serverlang set zh_cn
-> caihong chat url      → 聊天室：http://localhost:8890/chat/
-> account create x      → 该命令只能在游戏内由玩家本人执行（防止 execute 冒充）
+启动日志  已向 ServerLang（API 0.2）注册 28 条控制台文案（en_us, zh_cn）   ← 门户
+          已向 ServerLang（API 0.2）注册 2 条控制台文案（en_us, zh_cn）    ← 聊天室
+          已向 ServerLang（API 0.2）注册 4 条控制台文案（en_us, zh_cn）    ← 地图
+> serverlang set en_us
+> caihong chat url      → Chatroom: http://localhost:8890/chat/
 ```
 
-`API_VERSION` 仍是 `0.1`，我们的反射只按方法名 + 三个 `String` 参数匹配，对方加方法不影响。
+回退验证：把旧版（`0f0554c`，`io.github.railwayloverlm.serverlang.api`，没有 `registerAll`）换进 `mods/`，日志变成 `已向 ServerLang（API 0.1）注册 28 条…`，`caihong chat url` 依旧 `Chatroom: http://localhost:8890/chat/`，说明逐 key 分支也通。
+
+## 8. 更早的一次对齐（2026-12-12，commit `0f0554c`）
+
+那一版改的是查找顺序和几个重载：查找顺序变成「当前语言 → 动态 provider → 兜底语言 → 原始文本」；`en_us` 打包完整原版语言文件（6217 条）当最后兜底；修掉两参 `translate(key, arg)` 误绑。对当时的我们只有「`zh_tw` 落到 `en_us`」这一条实际影响，现已并入上一节。
