@@ -362,6 +362,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-13：门户内置页统一改为**浅色主题 + 顶部头图**：新增 `/hero.jpg` 路由（可用 `config/caihongcity-portal/pages/hero.*` 覆盖，内置一张方块风占位图，91 KB），头图向下渐隐到白色、正文卡片压在渐变下沿，其余区域纯白；大厅 / 登录 / 验证三页共用同一套头图、配色与卡片规格。
+
 - 2026-12-12：新增 [`docs/COMMANDS_REFERENCE.md`](docs/COMMANDS_REFERENCE.md) **命令总表**：`/account create|change`、`/caihong chat url`（`/chc` 别名）、`/caihongmap`（`/caihongtransit` 别名，7 个子命令 + 仅 CLI 的 `bind` 系列）、客户端 `/caihong assets[ sync]`，逐条写清端、权限、参数、效果与拒绝条件；并标注 `currency`/`projector`/`debug`/`caihong transit` 尚未实现。测试服实测 `/caihongmap help`、`/chc chat url`、未实现命令报错行为与 `pending_minutes=15`、`min_password_length=8` 默认值。
 
 - 2026-12-12：门户**默认不拦截**「需登录」子页面的访客：`requiresLogin` 降级为大厅角标，拦截能力保留为 `Portal.ensureLogin`，由模块自行调用。

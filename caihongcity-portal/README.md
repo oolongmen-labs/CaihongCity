@@ -83,6 +83,14 @@ const state = await fetch('/api/state').then(r => r.json());
 
 提交登录可以直接 POST `/api/login`（`{name, password}`），成功后 `location.href = next || '/lobby'`。
 
+### 页面外观与头图
+
+三张内置页（大厅 / 登录 / 验证）共用一套浅色主题：**顶部一张头图，向下渐隐到白色**，正文卡片压在渐变下沿，其余区域纯白。
+
+- 头图路由是 `/hero.jpg`（依次尝试 `pages/hero.jpg|jpeg|png|webp`，都没有才用 jar 内置占位图），`Cache-Control: max-age=300`，换图刷新即可。
+- **换自己的头图**：把图片放成 `config/caihongcity-portal/pages/hero.jpg`（建议 1600×520 以上的横图，主体偏上，底部会渐隐成白色，不必自己加渐变）。
+- 想改布局就按上一节整页替换 `pages/lobby.html` / `pages/login.html` / `pages/verify.html`，`/hero.jpg` 照样能用。
+
 ## 配置
 
 `config/caihongcity-portal/config.json`，首次启动生成；老版本升级时缺失的新键会自动补写进文件。改完重启生效（页面文件除外）。
@@ -310,3 +318,5 @@ const state = await fetch('/api/state').then(r => r.json());
 - 2026-12-12：设备码流改为**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），空闲请求量由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理。会话改为落盘持久化（`sessions.json`），`session_days` 默认 30 天且重启不掉登录。
 - 2026-12-12：新增 `provider=yggdrasil_connect`（LittleSkin OAuth 设备码流）：门户不接触密码，ID 令牌按 JWKS 验签后取 `selectedProfile`；验证页新增验证码与自动轮询；配置新增 `yggdrasil_connect` 块（缺键自动补写）。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](../docs/PORTAL_YGGDRASIL_CONNECT.md)。
 - 2026-12-12：合并重复的「控制台汉化（ServerLang）」章节，按文档机制把变更记录固定放到文件末尾。
+
+- 2026-12-13：内置页改为**浅色主题 + 顶部头图**：新增 `/hero.jpg` 路由（支持 `pages/hero.*` 覆盖，内置方块风占位图），头图向下渐隐到白色，正文卡片压在渐变下沿；大厅 / 登录 / 验证三页统一配色（白底、`#e3e8f2` 描边、蓝紫渐变按钮、16px 圆角卡片）。门户 README 新增「页面外观与头图」一节。

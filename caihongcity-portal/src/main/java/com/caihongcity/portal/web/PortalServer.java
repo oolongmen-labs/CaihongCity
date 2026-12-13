@@ -129,6 +129,10 @@ public final class PortalServer {
                 script(ex);
                 return;
             }
+            if (path.equals("/hero.jpg")) {
+                hero(ex);
+                return;
+            }
             if (path.equals("/api/state")) {
                 state(ex);
                 return;
@@ -804,6 +808,43 @@ public final class PortalServer {
         h.set("Cache-Control", "no-cache");
         security(h);
         final byte[] bytes = js.getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    /** 大厅/登录页顶部的头图：优先用 {@code pages/hero.*}，没放就用内置占位图。 */
+    private void hero(HttpExchange ex) throws IOException {
+        for (String name : new String[]{"hero.jpg", "hero.jpeg", "hero.png", "hero.webp"}) {
+            final java.nio.file.Path custom = PortalConfig.pagesDir().resolve(name);
+            if (java.nio.file.Files.isRegularFile(custom)) {
+                try {
+                    final byte[] bytes = java.nio.file.Files.readAllBytes(custom);
+                    image(ex, bytes, name);
+                    return;
+                } catch (Exception e) {
+                    CaihongPortal.LOGGER.warn("读取自定义头图 {} 失败，改用内置图：{}", custom, e.toString());
+                }
+            }
+        }
+        final String resource = "caihongcity_portal/web/hero.jpg";
+        try (java.io.InputStream in = PortalServer.class.getClassLoader().getResourceAsStream(resource)) {
+            if (in == null) {
+                text(ex, 404, "hero image missing");
+                return;
+            }
+            image(ex, in.readAllBytes(), "hero.jpg");
+        }
+    }
+
+    private void image(HttpExchange ex, byte[] bytes, String name) throws IOException {
+        final String type = name.endsWith(".png") ? "image/png"
+                : name.endsWith(".webp") ? "image/webp" : "image/jpeg";
+        final Headers h = ex.getResponseHeaders();
+        h.set("Content-Type", type);
+        h.set("Cache-Control", "public, max-age=300");
+        security(h);
         ex.sendResponseHeaders(200, bytes.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(bytes);
