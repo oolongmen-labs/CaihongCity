@@ -1,9 +1,15 @@
 .gradle/
-build/
-*/build/
+# 只放行模块产物（build/libs/*.jar），编译中间件、sources、shadow 仍忽略
+**/build/**
+!**/build/libs/
+**/build/libs/*
+!**/build/libs/*.jar
+**/build/libs/*-sources.jar
+**/build/libs/*-javadoc.jar
+**/build/libs/*-shadow.jar
 run/
 */run/
 *.log
 
-# 本地编译用的第三方 mod jar，不入库
-libs/
+# 本地编译用的第三方 mod jar，不入库（只忽略仓库根的 libs，别误伤模块的 build/libs）
+/libs/

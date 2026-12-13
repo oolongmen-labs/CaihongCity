@@ -97,6 +97,8 @@
 
 JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
+产物在 `<模块>/build/libs/caihongcity-<模块>-0.1.0.jar`，**这些 jar 直接入库**：`.gitignore` 只忽略 `build/` 下的编译中间件、`*-sources.jar` 与 `*-shadow.jar`，`build/libs/*.jar` 会被跟踪，改完代码构建一次并提交即可，GitHub 上随时能下到最新可用的 jar。
+
 ## 线路图工具（网页端）
 
 把「导入线路图网页 / 两图车站绑定 / 成品预览」从本地命令搬到网页上，只对管理员开放：
@@ -276,6 +278,8 @@ All three icons belong to one "CaihongCity city emblem" family: a gradient doubl
 
 JDK 17; the wrapper uses the official Gradle 8.10 distribution.
 
+Outputs land in `<module>/build/libs/caihongcity-<module>-0.1.0.jar`. **These jars are committed**: only the compiler intermediates plus `*-sources.jar` / `*-shadow.jar` stay ignored, so `build/libs/*.jar` is tracked and the repo always carries the latest downloadable jars.
+
 ## Route tool (web)
 
 Moved "import a route page / bind stations between the two maps / preview the result" from local commands onto the web, admin-only:
@@ -361,6 +365,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 ---
 
 ## 变更记录（仅中文）
+
+- 2026-12-13：模块 jar 入库。`.gitignore` 从「整体忽略 `build/`」改为「只放行 `build/libs/*.jar`」，`*-sources.jar`、`*-shadow.jar` 与编译中间件仍不入库；首次提交 7 个模块 jar（portal / chatroom / map / map-opanel / transit / currency / projector），以后每次构建完顺手提交。
 
 - 2026-12-13：三个服务端模块重做**与 ServerLang 0.2 的兼容**（上游 `ff5927b` 是破坏性变更：包名 `io.github.railwayloverlm.serverlang.api` → `com.lamian.serverlang.api`、删掉有歧义的两参 `translate`、`API_VERSION` 升到 `0.2`、构建改 Architectury 双端）。`L10n` 改为按候选列表找 API 类（新包名优先、旧包名兜底），优先用新增的 `registerAll(language, map)` 一次注册整张表、老版本自动退回逐 key `register`；启动日志打印 `API_VERSION`，注册后再用 `hasTranslation` 自检一次。测试服实测新版注册 28 / 2 / 4 条、`/serverlang set en_us` 后输出英文；换回旧版 jar 同样通过。注意新版 serverlang 硬依赖 Architectury API 9.2.14。
 
