@@ -8,7 +8,7 @@
     "CaihongCity"
   ],
   "license": "MIT",
-  "environment": "*",
+  "environment": "server",
   "entrypoints": {
     "main": [
       "com.caihongcity.chatroom.CaihongChatroom"
