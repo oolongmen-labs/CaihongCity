@@ -253,7 +253,8 @@ resolveStationVM(mode, stationKey) → {
 /caihongtransit doctor
 /caihongtransit import-page <文件>
 /caihongtransit import-rmp <文件> [--id <名字>] [--force]
-/caihongtransit tool            # 起绑定工作台
+/caihongtransit tool            # 起绑定工作台（8899，IP 白名单）
+/caihongtransit tool allow      # 把执行者 IP 加入白名单（7 天）
 
 # 离线（同一个 jar，不需要额外程序）
 java -jar mods/caihongcity-map-<ver>.jar --game-dir /srv/mc doctor
@@ -262,9 +263,10 @@ java -jar mods/caihongcity-map-<ver>.jar --game-dir /srv/mc import-rmp egg.json 
 
 ### 6.3 工作台安全
 
-- 只监听 `127.0.0.1`；仅当 `tool.allow_lan = true` 才绑 `0.0.0.0`
-- 端口默认 8899，被占用则 +1 顺延至 8909，打印实际端口
-- 一次性 token 打印在控制台，30 分钟过期，进程退出即失效
+- 固定绑 `0.0.0.0`，端口读 `config/caihongcity-map/config.json` 的 `tool.port`（默认 8899），被占用直接报错
+- 访问控制改为 **客户端 IP 白名单**：本机（回环）始终放行，其余 IP 由玩家在游戏内执行
+  `/caihongmap tool allow` 授权，固定 7 天；记录在 `config/caihongcity-map/tool-access.json`
+- 不再有一次性 token / 登录 / 会话 cookie；网页也不能编辑任何文件
 - 无桌面环境只起 HTTP，不尝试打开浏览器
 
 ---

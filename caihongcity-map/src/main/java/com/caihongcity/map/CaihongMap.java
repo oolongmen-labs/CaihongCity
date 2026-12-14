@@ -28,9 +28,12 @@ public final class CaihongMap implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 MapCommand.register(dispatcher));
 
-        // 线路图工具：装了 OPanel 就让位给扩展，否则自己监听 config/opanel.json 的端口
+        // 线路图工具：独立监听 config/caihongcity-map/config.json 的 tool.port，IP 白名单放行
         OpanelCompat.registerJoinNotice();
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> ToolBootstrap.start());
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            OpanelCompat.logStartupState();
+            ToolBootstrap.start();
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> ToolBootstrap.stop());
 
         if (config.printStartupInfo()) {
@@ -65,8 +68,9 @@ public final class CaihongMap implements ModInitializer {
         LOGGER.info("内置页面源码 {}", dir.resolve("examples").resolve("index.html"));
         LOGGER.info("换成自己的页面：把任意 HTML 放到 {} 即可（支持 /caihong/assets/ 下的静态资源）", dir.resolve("index.html"));
         LOGGER.info("只在原版页面上换肤：放 theme.css / theme.js，并把 default_page 设为 official");
-        LOGGER.info("--- 线路图工具（写盘只走这里，网页只读）---");
-        LOGGER.info("控制台用法   /caihongtransit doctor | import-page <文件> | import-rmp <文件> [名字] | tool | stop");
+        LOGGER.info("--- 线路图工具（写盘只走这里，网页只读；样式与页面直接放文件）---");
+        LOGGER.info("控制台用法   /caihongtransit doctor | import-page <文件> | import-rmp <文件> [名字] | tool | tool allow | tool whitelist | stop");
+        LOGGER.info("访问授权     玩家在游戏内执行 /caihongmap tool allow，把该玩家当前 IP 加入白名单（7 天）；本机地址始终放行");
         LOGGER.info("离线用法     java -jar mods/caihongcity-map-{}.jar --game-dir <游戏目录> doctor（同一个 jar，无内置子程序）", "");
         LOGGER.info("              静态资源：map/ 下放页面，map/rmp/ 下放 network.json / bindings.json，写盘只走控制台或上面的命令");
         LOGGER.info("标准线路图   {}（{}）", rmpDir.resolve("network.json"), hasNetwork ? "已导入" : "未导入");

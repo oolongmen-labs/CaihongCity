@@ -52,7 +52,8 @@
 | T1 | 渲染器接入主页面（视图切换 + 共用站点抽屉 + 缩放） | 完成 |
 | T2 | 站标样式矩阵 + 主/副方案与降级链 | 完成 |
 | T2b | 全元素渲染：文本 / 线名号牌 / 虚拟节点 / 按 RMP 路径类型画线 | 完成 |
-| T3 | 绑定工作台（手动 + 整线批量）、站点面板四组合语义 | 待做 |
+| T3 | 绑定工作台（手动 + 整线批量）、站点面板四组合语义 | 完成 |
+| T4 | 工具边界收缩：删文件编辑，改 IP 白名单（`/caihongmap tool allow`，7 天）；OPanel 只保留查看 | 完成 |
 
 已经可用的部分：
 
@@ -129,7 +130,8 @@ config/caihongcity-map/
 /caihongtransit doctor                          # 自检
 /caihongtransit import-page /path/page.html     # 装自定义首页
 /caihongtransit import-rmp /path/city.json city # 导入 RMP 线路图
-/caihongtransit tool                            # 起绑定工作台（127.0.0.1:8899，一次性 token）
+/caihongtransit tool                            # 起绑定工作台（0.0.0.0:8899，IP 白名单）
+/caihongtransit tool allow                      # 把执行者当前 IP 加入白名单（7 天）
 /caihongtransit stop
 ```
 

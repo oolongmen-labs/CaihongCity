@@ -11,8 +11,8 @@ import java.nio.charset.StandardCharsets;
 /**
  * 线路图工具的启动/停止。只在服务端跑，不影响客户端。
  *
- * <p>装了 OPanel 时让出端口：功能由 OPanel 扩展提供（{@code opanel/extensions/}）。
- * 没装时自己在 {@code config/opanel.json} 的 webServerPort 上监听。</p>
+ * <p>始终自己监听 {@code config/caihongcity-map/config.json} 的 {@code tool.port}（默认 8899，绑 0.0.0.0）。
+ * 与 OPanel 无关：OPanel 只负责「查看线路图」，导入与绑定走这个独立端口 + IP 白名单。</p>
  */
 public final class ToolBootstrap {
 
@@ -26,17 +26,6 @@ public final class ToolBootstrap {
             return;
         }
         final PrintStream out = new PrintStream(new LogStream(), true, StandardCharsets.UTF_8);
-        if (OpanelCompat.opanelPresent()) {
-            CaihongMap.LOGGER.info("");
-            CaihongMap.LOGGER.info("========== 彩虹市：线路图工具 ==========");
-            CaihongMap.LOGGER.info("检测到 OPanel：本模组不再监听独立端口");
-            CaihongMap.LOGGER.info("密钥与端口由 OPanel 管理：config/opanel.json");
-            CaihongMap.LOGGER.info("=======================================");
-            OpanelCompat.logStartupState();
-            started = true;
-            return;
-        }
-
         final ToolPaths paths = ToolPaths.resolve(FabricLoader.getInstance().getGameDir().toString());
         ToolServer.start(paths, out);
         started = true;

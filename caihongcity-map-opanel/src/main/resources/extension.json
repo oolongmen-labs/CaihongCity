@@ -1,12 +1,12 @@
 {
   "extId": "caihongcity-tool",
-  "version": "0.1.0",
-  "name": "彩虹市线路图工具",
-  "description": "导入线路图网页、维护两图车站绑定、预览成品页面。与游戏内自定义线路图使用同一份数据。",
+  "version": "0.2.0",
+  "name": "彩虹市线路图",
+  "description": "只读查看彩虹市线路图（嵌入 MTR 的 /caihong/index.html）。导入标准线路图与维护车站绑定请在游戏内使用 /caihongmap 命令。",
   "author": "CaihongCity",
   "pages": [
     {
-      "name": "线路图工具",
+      "name": "线路图",
       "url": "/"
     }
   ]

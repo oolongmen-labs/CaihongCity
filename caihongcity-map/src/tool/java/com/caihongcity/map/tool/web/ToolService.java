@@ -17,7 +17,6 @@ public final class ToolService {
 
     private final ToolPaths paths;
     private final Revision revision;
-    private final PageStore pages;
     private final BindingStore bindings;
     private final MtrApi mtrApi;
     private final int mtrPort;
@@ -25,7 +24,6 @@ public final class ToolService {
     private ToolService(ToolPaths paths) {
         this.paths = paths;
         this.revision = new Revision(paths);
-        this.pages = new PageStore(paths, revision);
         this.mtrPort = resolveMtrPort(paths);
         this.mtrApi = new MtrApi(paths, mtrPort);
         this.bindings = new BindingStore(paths, revision, mtrApi);
@@ -60,10 +58,6 @@ public final class ToolService {
 
     public Revision revision() {
         return revision;
-    }
-
-    public PageStore pages() {
-        return pages;
     }
 
     public BindingStore bindings() {
@@ -104,7 +98,6 @@ public final class ToolService {
         root.put("previewPath", "/caihong/index.html");
         root.put("revision", revision.current());
         root.put("pageSource", pageSource());
-        root.put("files", pages.list());
         final Map<String, Object> bindingSummary = new LinkedHashMap<>();
         final Map<String, Object> snapshot = bindings.snapshot();
         bindingSummary.put("count", snapshot.get("count"));
@@ -116,7 +109,7 @@ public final class ToolService {
 
     /** 与 ThemedMapServlet 的优先级一致：map/index.html 存在就是 custom，否则看 config.json。 */
     private String pageSource() {
-        if (pages.read("index.html") != null) {
+        if (Io.exists(paths.pageFile())) {
             return "custom";
         }
         final Path config = paths.configFile();

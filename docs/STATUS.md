@@ -80,8 +80,10 @@
 | 内嵌浏览器/OPanel 打开线路图 | 🟡 待实机 | 客户端内网页渲染需人看 |
 | RMP 导入与渲染 | 🟠 部分 | 契约与分期见 `docs/RMP_IMPORT_DESIGN.md` |
 | 主题（注入式改样式 / 整页替换） | 🟠 部分 | 边界见 `docs/TRANSIT_MAP_THEME.md` |
-| OPanel 扩展登录态 | 🟡 待实机 | 见 `caihongcity-map-opanel/README.md` |
-| OPanel 装了但扩展缺失时的提示 | ✅ 已实现 | `OpanelCompat.missing()`：只对权限 ≥2 的玩家发提示，不把扩展 jar 并进地图模组 |
+| 线路图工具监听与访问控制 | ✅ 已实现（待实机） | 工具固定绑 `0.0.0.0`，端口读 `tool.port`（默认 8899）；本机回环始终放行，其他 IP 需 `/caihongmap tool allow` 授权，7 天，存 `config/caihongcity-map/tool-access.json`；未授权 `/` 说明页、`/api/tool/*` 403 |
+| 网页编辑文件（样式/页面） | ✅ 已移除 | `PageStore`、`/files` 读写、`login.html`、登录会话全删；用户直接放 `map/theme/` 或覆盖 `map/index.html` |
+| OPanel 里的线路图查看 | ✅ 已实现（待实机） | 扩展只做只读页，嵌入 `:8888/caihong/index.html`；不注册路由、不依赖主模组类；工具本身不再兼容 OPanel |
+| OPanel 装了但扩展缺失时的提示 | ✅ 已实现 | `OpanelCompat.missing()`：只对权限 ≥2 的玩家发提示；缺了只影响面板里的查看入口 |
 
 ### 4. 聊天室
 

@@ -1,6 +1,7 @@
 package com.caihongcity.map.tool.web;
 
 import com.caihongcity.map.tool.Json;
+import com.caihongcity.map.tool.ToolConfig;
 import com.caihongcity.map.tool.ToolPaths;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -14,17 +15,19 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 独立宿主：没有 OPanel 时，自己在 {@code config/opanel.json} 的 webServerPort 上提供服务。
+ * 独立宿主：线路图工具自己监听 {@code config/caihongcity-map/config.json} 的 {@code tool.port}
+ * （默认 8899，绑 0.0.0.0），不再依赖 OPanel。
  *
- * <p>密钥与 OPanel 共用（{@link OpanelConfig}），登录成功发一个 HttpOnly 会话 cookie。
- * 静态页与 API 都走同一套 {@link ToolRouter}，与 OPanel 扩展宿主行为一致。</p>
+ * <p>访问控制只有一层：客户端 IP 白名单（{@link ToolAccess}）。本机总是放行，其余地址需要管理员
+ * 在游戏内 {@code /caihongmap tool allow} 授权，7 天过期。没有登录、没有密钥、没有会话 cookie。</p>
  */
 public final class ToolServer {
+
+    /** 监听地址固定 0.0.0.0，靠白名单拦，不提供监听范围开关。 */
+    public static final String HOST = "0.0.0.0";
 
     public record Endpoint(String url, int port) {
     }
@@ -32,53 +35,41 @@ public final class ToolServer {
     private static volatile ToolServer current;
 
     private final ToolService service;
-    private final OpanelConfig config;
-    private final Sessions sessions;
+    private final ToolAccess access;
     private final ToolRouter router;
     private HttpServer server;
     private int port;
 
-    /** 简单限速：每 IP 每分钟最多 5 次失败。 */
-    private final Map<String, AtomicInteger> failures = new ConcurrentHashMap<>();
-    private final Map<String, Long> windowStart = new ConcurrentHashMap<>();
-
     private ToolServer(ToolPaths paths) {
         this.service = ToolService.of(paths);
-        this.config = OpanelConfig.load(paths);
-        this.sessions = Sessions.load(paths);
+        this.access = ToolAccess.load(paths);
         this.router = new ToolRouter(service);
     }
 
     public static synchronized Endpoint start(ToolPaths paths, PrintStream out) {
         stopCurrent();
         final ToolServer instance = new ToolServer(paths);
-
-        final String generated = instance.config.initializeKeyIfMissing();
-        if (generated != null) {
-            out.println("已生成 OPanel 兼容密钥，明文见：" + instance.config.keyFile());
-            out.println("  首次登录后该文件会自动删除");
+        final int pruned = instance.access.prune();
+        if (pruned > 0) {
+            out.println("已清理 " + pruned + " 条过期白名单");
         }
 
-        final int port = instance.config.port();
-        final String host = instance.config.host();
+        final int port = ToolConfig.load(paths.configFile()).toolPort();
         try {
             final HttpServer http = HttpServer.create(
-                    new InetSocketAddress(InetAddress.getByName(host), port), 0);
+                    new InetSocketAddress(InetAddress.getByName(HOST), port), 0);
             instance.attach(http, port);
             current = instance;
         } catch (Exception e) {
-            out.println("线路图工具启动失败：无法监听 " + host + ":" + port + "（" + e.getMessage() + "）");
-            out.println("  端口来自 config/opanel.json 的 webServerPort；改端口或先停掉占用它的程序");
+            out.println("线路图工具启动失败：无法监听 " + HOST + ":" + port + "（" + e.getMessage() + "）");
+            out.println("  端口来自 config/caihongcity-map/config.json 的 tool.port；改端口或先停掉占用它的程序");
             return null;
         }
 
-        final String displayHost = "0.0.0.0".equals(host) ? "<本机 IP>" : host;
-        out.println("线路图工具已启动：http://" + displayHost + ":" + port + "/");
-        out.println("  密钥与 OPanel 共用（config/opanel.json）");
-        if (instance.config.hasKey()) {
-            out.println("  忘记密钥？删除 config/opanel.json 里的 accessKey 后重启即可重新生成");
-        }
-        return new Endpoint("http://" + displayHost + ":" + port + "/", port);
+        out.println("线路图工具已启动：http://<本机 IP>:" + port + "/（仅白名单 IP 可访问）");
+        out.println("  本机直接打开即可；其他地址让管理员在游戏内执行 /caihongmap tool allow（有效期 7 天）");
+        out.println("  白名单文件：" + instance.access.file());
+        return new Endpoint("http://<本机 IP>:" + port + "/", port);
     }
 
     public static ToolServer current() {
@@ -119,16 +110,18 @@ public final class ToolServer {
     private void handle(HttpExchange exchange) throws IOException {
         try {
             final String path = exchange.getRequestURI().getPath();
-            if ("/login".equals(path)) {
-                send(exchange, HttpResponse.html(page("login.html")));
+            final String ip = remoteIp(exchange);
+            if (!access.allows(ip)) {
+                if ("/".equals(path)) {
+                    send(exchange, forbidden(ip));
+                } else {
+                    send(exchange, HttpResponse.json(403,
+                            "{\"ok\":false,\"error\":\"此 IP 不在白名单内\"}"));
+                }
                 return;
             }
             if ("/".equals(path)) {
-                if (!authorized(exchange)) {
-                    send(exchange, HttpResponse.redirect("/login"));
-                } else {
-                    send(exchange, HttpResponse.html(page("index.html")));
-                }
+                send(exchange, HttpResponse.html(page("index.html")));
                 return;
             }
             if (!path.startsWith("/api/tool")) {
@@ -136,22 +129,6 @@ public final class ToolServer {
                 return;
             }
             final String logical = path.substring("/api/tool".length());
-            if ("POST /session".equals(exchange.getRequestMethod() + " " + logical)) {
-                send(exchange, login(exchange));
-                return;
-            }
-            if ("DELETE /session".equals(exchange.getRequestMethod() + " " + logical)) {
-                send(exchange, logout());
-                return;
-            }
-            if (!authorized(exchange)) {
-                send(exchange, HttpResponse.json(401, "{\"ok\":false,\"error\":\"未登录\"}"));
-                return;
-            }
-            if ("/revision".equals(logical)) {
-                send(exchange, router.handle(toRequest(exchange, logical)));
-                return;
-            }
             send(exchange, router.handle(toRequest(exchange, logical)));
         } catch (RuntimeException e) {
             send(exchange, HttpResponse.json(500,
@@ -161,64 +138,37 @@ public final class ToolServer {
         }
     }
 
-    private HttpResponse login(HttpExchange exchange) throws IOException {
-        final String ip = exchange.getRemoteAddress().getAddress().getHostAddress();
-        if (tooManyFailures(ip)) {
-            return HttpResponse.json(429, "{\"ok\":false,\"error\":\"尝试过于频繁，请稍后再试\"}");
-        }
-        final String body = new String(readAll(exchange.getRequestBody()), StandardCharsets.UTF_8);
-        String key = "";
-        try {
-            key = Json.string(Json.parseObject(body), "key", "");
-        } catch (RuntimeException ignored) {
-            // 当空处理
-        }
-        if (!config.verify(key)) {
-            recordFailure(ip);
-            return HttpResponse.json(401, "{\"ok\":false,\"error\":\"密钥不正确\"}");
-        }
-        failures.remove(ip);
-        windowStart.remove(ip);
-        config.clearInitialKeyFile();
-        return HttpResponse.json(200, "{\"ok\":true}")
-                .header("Set-Cookie", Sessions.COOKIE + "=" + sessions.issue()
-                        + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400");
+    /** 客户端地址；取不到（极端情况）按未授权处理。 */
+    private static String remoteIp(HttpExchange exchange) {
+        final InetAddress address = exchange.getRemoteAddress().getAddress();
+        return address == null ? "" : address.getHostAddress();
     }
 
-    private HttpResponse logout() {
-        return HttpResponse.json(200, "{\"ok\":true}")
-                .header("Set-Cookie", Sessions.COOKIE + "=; Path=/; HttpOnly; Max-Age=0");
-    }
-
-    private boolean authorized(HttpExchange exchange) {
-        final String header = exchange.getRequestHeaders().getFirst("Cookie");
-        if (header == null) {
-            return false;
-        }
-        for (String part : header.split(";")) {
-            final int eq = part.indexOf('=');
-            if (eq > 0 && Sessions.COOKIE.equals(part.substring(0, eq).trim())) {
-                return sessions.valid(part.substring(eq + 1).trim());
-            }
-        }
-        return false;
-    }
-
-    private boolean tooManyFailures(String ip) {
-        final Long start = windowStart.get(ip);
-        final long now = System.currentTimeMillis();
-        if (start == null || now - start > 60_000L) {
-            windowStart.put(ip, now);
-            failures.put(ip, new AtomicInteger());
-            return false;
-        }
-        final AtomicInteger counter = failures.get(ip);
-        return counter != null && counter.get() >= 5;
-    }
-
-    private void recordFailure(String ip) {
-        windowStart.putIfAbsent(ip, System.currentTimeMillis());
-        failures.computeIfAbsent(ip, key -> new AtomicInteger()).incrementAndGet();
+    private static HttpResponse forbidden(String ip) {
+        final String html = """
+                <!doctype html>
+                <html lang="zh-CN"><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>彩虹市 · 未授权</title>
+                <style>
+                  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#f5f6f8;
+                         font:14px/1.7 system-ui, "Noto Sans SC", sans-serif; color:#1d2129; }
+                  .box { max-width: 520px; padding: 28px 32px; background:#fff; border:1px solid #e5e7eb;
+                         border-radius: 12px; }
+                  h1 { margin:0 0 12px; font-size:17px; }
+                  code { background:#f3f4f6; border-radius:4px; padding:1px 5px; font-size:12px; }
+                  .ip { color:#6b7280; font-size:12px; margin-top:18px; }
+                </style>
+                <div class="box">
+                  <h1>此地址没有访问权限</h1>
+                  <p>线路图工具只对白名单内的 IP 开放，每条授权有效期 7 天。</p>
+                  <p>请让管理员在游戏内用你自己的账号执行：<br><code>/caihongmap tool allow</code></p>
+                  <p>命令会把执行者当前连接的 IP 加入白名单；在服务器本机打开的浏览器不需要授权。</p>
+                  <p class="ip">你的地址：%s</p>
+                </div>
+                </html>
+                """.formatted(ip);
+        return HttpResponse.html(html).header("X-Frame-Options", "SAMEORIGIN");
     }
 
     private HttpRequest toRequest(HttpExchange exchange, String logical) throws IOException {

@@ -93,10 +93,10 @@ public final class ToolCli {
             }
             case "tool", "serve", "workbench" -> {
                 if (port != null) {
-                    out.println("提示：--port 已废弃，端口固定读 config/opanel.json 的 webServerPort（与 OPanel 相同）");
+                    out.println("提示：--port 已废弃，端口固定读 config/caihongcity-map/config.json 的 tool.port（默认 8899）");
                 }
                 if (allowLan != null) {
-                    out.println("提示：--allow-lan / --only-loopback 已废弃，监听地址同样来自 config/opanel.json 的 webServerHost");
+                    out.println("提示：--allow-lan / --only-loopback 已废弃，工具固定绑 0.0.0.0，访问由 IP 白名单控制");
                 }
                 final ToolServer.Endpoint endpoint = ToolServer.start(paths, out);
                 return endpoint == null ? 1 : 0;

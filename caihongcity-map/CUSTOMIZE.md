@@ -37,8 +37,8 @@
 | `default_page` | `builtin` | `builtin` = 内置页面；`official` = MTR 原版页面。取值非法时按 `builtin` 处理并打 WARN |
 | `generate_files` | `true` | 启动时是否补生成 `README.md`、`CUSTOMIZE.md`、`examples/index.html`（已存在的文件不会覆盖） |
 | `print_startup_info` | `true` | 启动时是否在控制台打印地址、当前来源、各文件路径与本次新生成的文件 |
-| `tool.port` | `8899` | **已废弃**：网页工具端口改读 `config/opanel.json` 的 `webServerPort`（默认 3000） |
-| `tool.allow_lan` | `false` | 只有显式设为 `true` 才监听 `0.0.0.0`，否则强制只听 `127.0.0.1` |
+| `tool.port` | `8899` | 线路图工具的监听端口（绑 `0.0.0.0`，访问由 IP 白名单控制） |
+| `tool.allow_lan` | `false` | **已废弃**：工具固定绑 `0.0.0.0`，该键不再生效 |
 | `rmp.default_style` | `auto` | `auto` = 按 RMP 里的样式 id 原样渲染；也可写 `shanghai` / `beijing` / `guangzhou` / `hongkong` / `chongqing` / `jr` / `shenzhen` |
 | `rmp.default_fallback` | `generic-capsule` | 副方案，只能取 `generic-dot` / `generic-capsule` / `generic-ring`（元素需求最少的那几种） |
 | `rmp.silent_downgrade` | `true` | 站点样式降级时只做角落计数，不弹窗 |
@@ -88,10 +88,10 @@
 - 只接受静态文件：`index.html`、`theme.css`、`theme.js`、`assets/**`、`examples/**`；单文件 ≤ 8 MB；
   扩展名白名单；符号链接越界一律 404；**不执行任何服务端脚本**（没有模板变量、没有 PHP/JSP）。
 
-## 线路图工具：所有写盘操作的唯一入口
+## 线路图工具：导入线路图与维护绑定
 
-**网页永远只读。** 导入页面、导入 RMP 线路图、改绑定这些「只有服主该做」的事，
-都走一个打包在模组里、可以单独运行的程序。它不是网页的一部分，也不监听公网。
+**网页不能改文件。** 页面、样式、脚本一律由服务器上的文件决定——你自己放、自己覆盖，模组只读不写。
+工具网页只剩两件事：**车站绑定**和**预览成品页面**，而且要先进 IP 白名单。
 
 ### 两种启动方式
 
@@ -102,6 +102,8 @@
 /caihongtransit import-page /path/to/mypage.html
 /caihongtransit import-rmp /path/to/city.json egg-city
 /caihongtransit tool          # 手动起网页工具（通常自动启动，无需操作）
+/caihongtransit tool allow    # 把「执行这个命令的玩家」当前 IP 加入白名单（7 天）
+/caihongtransit tool whitelist
 /caihongtransit stop
 
 # ② 离线（准备好再开服，或另一台机器上处理）
@@ -116,99 +118,92 @@ java -jar mods/caihongcity-map-0.1.0.jar --game-dir /srv/mc import-rmp city.json
 
 | 命令 | 作用 | 安全措施 |
 | --- | --- | --- |
-| `doctor` | 自检配置、首页、线路图、样式、绑定、端口，一条命令列出全部坏项 | 只读，不改任何文件 |
+| `doctor` | 自检配置、首页、线路图、样式、绑定、端口、白名单，一条命令列出全部坏项 | 只读，不改任何文件 |
 | `import-page <html>` | 把 HTML 装成首页（等价于手写 `map/index.html`） | 只收 `.html/.htm`、≤ 8 MB；目标已存在要 `--force`；覆盖前自动备份 |
 | `import-rmp <json> [名字]` | 把 RMP 存档归一化成 `map/rmp/network.json` + 注册表 | 判车站只认 `attributes[type].names`；装饰节点（线名号牌、文本、图片）自动排除；覆盖前备份 |
-| `tool` | 手动起网页工具（服务端启动时已自动起，一般不用敲） | 端口/密钥与 OPanel 共用，需登录 |
+| `tool` | 手动起网页工具（服务端启动时已自动起，一般不用敲） | 端口读 `tool.port`，绑 `0.0.0.0`，靠 IP 白名单拦 |
+| `tool allow` | 把**执行者**当前连接的 IP 写入白名单，固定 7 天 | 只有玩家能执行；控制台没有连接地址，本来就用回环地址访问 |
+| `tool whitelist` | 列出仍在有效期内的 IP 与到期时间 | 只读 |
 | `stop` | 停掉网页工具 | — |
 
-### 网页工具（线路图工具）
+### 访问白名单
 
-服务端启动完成后会**自动**在 `config/opanel.json` 的 `webServerPort`（默认 3000）上启动，控制台会打印：
+服务端启动后会**自动**在 `config/caihongcity-map/config.json` 的 `tool.port`（默认 `8899`）上监听
+`0.0.0.0`，控制台打印：
 
 ```
-[工具] 线路图工具已启动：http://<本机 IP>:3000/
-[工具]   密钥与 OPanel 共用（config/opanel.json）
+[工具] 线路图工具已启动：http://<本机 IP>:8899/（仅白名单 IP 可访问）
+[工具]   本机直接打开即可；其他地址让管理员在游戏内执行 /caihongmap tool allow（有效期 7 天）
+[工具]   白名单文件：config/caihongcity-map/tool-access.json
 ```
 
-- **密钥与 OPanel 完全一致**：首次启动生成 16 位随机串，哈希存 `config/opanel.json` 的 `accessKey`
-  （BCrypt(SHA-256→Base64)），明文写 `opanel/INITIAL_ACCESS_KEY.txt`；登录一次后该文件自动删除。
-  忘记密钥时删掉 `accessKey` 重启即可重新生成。
-- 监听地址取 `config/opanel.json` 的 `webServerHost`（默认 `0.0.0.0`）；端口被占用会明确报错，不会顺延。
-- **装了 OPanel 时自动让位**：不再监听端口，改为在 OPanel 侧边栏出现「线路图工具」扩展页
-  （需把 `caihongcity-map-opanel-<ver>.jar` 放进 `opanel/extensions/`）。已用 **OPanel 2.2.13 + Fabric 1.20.1**
-  真机装过并跑通，见下一节。
+- **本机始终放行**：回环地址（`127.0.0.1`、`::1`）直接进，不进白名单，也不需要登录。
+- **其他 IP 要授权**：玩家在游戏里执行 `/caihongmap tool allow`，模组把**该玩家当前连接的 IP**
+  写入白名单，固定 **7 天**（`7×24h`），到期自动失效。重复执行同一 IP 会刷新到期时间。
+- 白名单存在 `config/caihongcity-map/tool-access.json`，纯 JSON，可手改、可直接删文件清空：
+
+```json
+{
+  "note": "线路图工具白名单：由 /caihongmap tool allow 写入，每条有效期 7 天；本机地址始终放行",
+  "entries": [
+    { "ip": "203.0.113.24", "player": "Edward", "grantedAt": 1765700000000, "expiresAt": 1766304800000 }
+  ]
+}
+```
+
+- 不在白名单的请求：`/` 返回一张说明页（写明你的地址和该执行什么命令），`/api/tool/*` 返回 `403`。
+- **没有登录、没有密钥、没有会话 cookie**——以前那套和 OPanel 共用 `accessKey` 的登录已经完全删掉。
+- 端口被占用会明确报错，不会顺延。改端口改 `config.json` 的 `tool.port` 后重启。
+
+### 与 OPanel 的关系
+
+- **工具不再兼容 OPanel**：导入、绑定、白名单都只在独立端口上，面板里没有这些入口。
+- **线路图查看仍兼容 OPanel**：把 `caihongcity-map-opanel-<ver>.jar` 放进 `opanel/extensions/`，
+  面板里会出现「彩虹市线路图」页，只读嵌入 `http://<服务器>:8888/caihong/index.html`
+  （MTR 端口可在页面顶部改，记在浏览器本地）。已用 **OPanel 2.2.13 + Fabric 1.20.1** 实测。
+- 扩展缺失只影响面板里的查看入口；8888 的线路图与 8899 的工具都照常工作，进服时会给 OP 提一句。
 
 #### 装了 OPanel（实测 2.2.13）
 
 1. **Loader 版本**：OPanel 2.2.13 要求 Fabric Loader **≥ 0.16.14**（1.20.1 默认装的 0.15.x 会直接拒启）。
    升级：`java -jar fabric-installer.jar server -mcversion 1.20.1 -loader 0.16.14 -dir <服务器目录>`。
-2. 把 OPanel 的 `opanel-fabric-1.20-build-2.2.13.jar` 放 `mods/`，本扩展
-   `caihongcity-map-opanel-0.1.0.jar` 放 `opanel/extensions/`，重启。
-3. 日志应出现：
-   `[彩虹市线路图工具] 线路图工具已挂载到 OPanel：/panel/ext/caihongcity-tool/`
-   与 `OPanel web server is ready on 0.0.0.0:3000`。此时主模组**不再**监听 3000。
-4. 登录 OPanel（`opanel/INITIAL_ACCESS_KEY.txt` 里的密钥，登录接口 `POST /api/auth/`，body `{"accessKey":"<key>"}`，
-   文件在密钥生效后会被 OPanel 删掉，记得先记下），左侧「扩展 → 线路图工具」即可。
-5. 扩展页的接口挂在 **`/api/extension/caihongcity-tool/…`**，和独立模式的 `/api/tool/…` 是同一套路由；
-   页面会自动按当前路径选 base，自定义时不要写死 `/api/tool`。
-   扩展的静态页由 OPanel 以 `/panel/ext/<id>/`（或资源地址 `/api/extension-res/<id>/`）渲染，
-   OPanel 的扩展类加载器看不到模组类，扩展用反射沿类加载器链找 `ToolHost`——这是它能跑起来的关键。
-- 页面能力：
-  - 编辑并保存 `index.html` / `theme.css` / `theme.js` / `rmp/render.js` / `priority.json`，
-    每次保存前自动备份，可一键回滚到上一版；
-  - 车站一对一绑定（选线路图车站 → 选游戏车站）、解绑、清理多对一、按站名重建；
-  - **绑定整条交路**：弹框里各选一条交路（RMP 侧按 `lineCode`+`color` 检测出的线链，正/反向各算一条；
-    MTR 侧直接取交路），再各选**起点与终点**（默认整条：起点=首站、终点=末站，绑到终点即止，
-    想只绑一截就把终点往前移），两侧按**下标逐站对位**，绑定前先出完整预览
-    （将绑定 / 已一致 / 改绑，红色标出会被抢的旧绑定），确认后一次写入；
-    长度不等时**不再拒绝**：按较短的一段绑完，剩下的一律不绑，并在预览里列出「以下车站不绑定：…」；
-    终点排在起点之前会提示改用「反向」那条交路；
-  - **所有下拉菜单都能搜**：线路图页（维度 / RMP 样式 / 每种种类的线段样式 / 服务方向）与工具页
-    （车站、交路、起点、终点）都是「按钮 + 搜索框 + 过滤列表」，回车选第一项、Esc 关闭；
-  - **撤回 / 重做（时间线）**：每一次绑定写盘（单站绑定、解绑、清理多对一、按站名重建、按交路绑定）
-    都会在时间线上留一步，最多 **32 步**；光标停在哪一步，`bindings.json` 就是那一刻的样子。
-    - `撤回`：光标后退一步，**不删记录**，随时可以 `重做` 回来；
-    - `重做`：光标前进一步；
-    - 「绑定时间线」弹框里点任意一步「回到这里」即可跳到那一刻；
-    - **只有在撤回状态下再做新操作**时，才丢弃光标之后的记录（主流软件的 redo 分支语义）；
-    - 快捷键：`Ctrl+Z` 撤回，`Ctrl+Shift+Z` / `Ctrl+Y` 重做（在输入框、文本域里不拦截，保留系统自带撤销）。
-  - 右侧嵌入式预览是从 MTR 端口（`config/mtr.json` 的 `webserverPort`）加载的成品页面，
-    保存后修订号变化，预览与已打开的地图页会在 3 秒内自动刷新。
+2. 把 OPanel 的 `opanel-fabric-1.20-build-2.2.13.jar` 放 `mods/`，查看扩展放 `opanel/extensions/`，重启。
+3. 日志应出现 `线路图查看页已挂载：/panel/ext/caihongcity-tool/` 与
+   `OPanel web server is ready on 0.0.0.0:3000`。工具自己仍在 8899，两者不冲突。
+4. 登录 OPanel（`opanel/INITIAL_ACCESS_KEY.txt` 里的密钥），左侧「扩展 → 线路图」即可查看。
+
+### 工具页面能力
+
+- **车站一对一绑定**（选线路图车站 → 选游戏车站）、解绑、清理多对一、按站名重建；
+- **绑定整条交路**：弹框里各选一条交路（RMP 侧按 `lineCode`+`color` 检测出的线链，正/反向各算一条；
+  MTR 侧直接取交路），再各选**起点与终点**（默认整条：起点=首站、终点=末站，绑到终点即止），
+  两侧按**下标逐站对位**，绑定前先出完整预览（将绑定 / 已一致 / 改绑，红色标出会被抢的旧绑定），
+  确认后一次写入；长度不等时按较短的一段绑完，并在预览里列出不绑定的车站；
+- **所有下拉菜单都能搜**：按钮 + 搜索框 + 过滤列表，回车选第一项、Esc 关闭；
+- **撤回 / 重做（时间线）**：每次绑定写盘留一步，最多 **32 步**；光标停在哪一步，`bindings.json`
+  就是那一刻的样子；`Ctrl+Z` 撤回，`Ctrl+Shift+Z` / `Ctrl+Y` 重做；
+- 右侧嵌入式预览从 MTR 端口（`config/mtr.json` 的 `webserverPort`）加载成品页，修订号变化后 3 秒内自动刷新；
+- **没有文件编辑**：以前那套「编辑 `index.html` / `theme.css` / `theme.js` / `rmp/render.js` /
+  `priority.json` 并回滚」的界面已整体移除，请直接在服务器目录里改文件。
 
 ```bash
-# —— 独立模式（没装 OPanel）——
-# 登录（把 <key> 换成 opanel/INITIAL_ACCESS_KEY.txt 里的密钥）
-curl -s -c cj -X POST http://127.0.0.1:3000/api/tool/session -d '{"key":"<key>"}'
-# 状态 / 文件 / 绑定
-curl -s -b cj http://127.0.0.1:3000/api/tool/state
-curl -s -b cj "http://127.0.0.1:3000/api/tool/files?name=index.html"
-curl -s -b cj http://127.0.0.1:3000/api/tool/bindings
+# 全部接口只需要来源 IP 在白名单里（本机天然满足），不用登录
+curl -s http://127.0.0.1:8899/api/tool/state
+curl -s http://127.0.0.1:8899/api/tool/bindings
 
 # 交路列表 → 预览对位 → 写入
-curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/routes
+curl -s http://127.0.0.1:8899/api/tool/bindings/routes
 # rmpStart/rmpEnd/mtrStart/mtrEnd 传空串＝取该交路的首站/末站；只绑一截就传车站 key
-curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/plan -d \
+curl -s -X POST http://127.0.0.1:8899/api/tool/bindings/plan -d \
   '{"rmpRouteId":"rmp:7:f","rmpStart":"","rmpEnd":"","mtrRouteId":"mtr:CFD58DD1123EB399","mtrStart":"","mtrEnd":""}'
-curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/route -d \
+curl -s -X POST http://127.0.0.1:8899/api/tool/bindings/route -d \
   '{"rmpRouteId":"rmp:7:f","rmpStart":"","rmpEnd":"stn_-W0A8EELG6","mtrRouteId":"mtr:CFD58DD1123EB399","mtrStart":"","mtrEnd":""}'
 
-# 时间线：cursor＝当前生效到第几步，items[].current 标出当前步
-curl -s -b cj http://127.0.0.1:3000/api/tool/bindings/history
-# 撤回一步 / 重做一步（不删记录）
-curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo
-curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/redo
-# 跳到某个时间点（0＝最初，maxSeq＝最新）
-curl -s -b cj -X POST http://127.0.0.1:3000/api/tool/bindings/undo -d '{"seq":3}'
-
-# —— 装了 OPanel（2.2.13 实测）——
-# OPanel 自己管密钥：body 是 accessKey
-curl -s -c cj -X POST http://127.0.0.1:3000/api/auth/ -H 'Content-Type: application/json' \
-  -d '{"accessKey":"<key>"}'
-curl -s -b cj http://127.0.0.1:3000/api/extension/caihongcity-tool/status
-# → {"extension":"caihongcity-tool","host":"ready","opanel":"2.2.13"}
-curl -s -b cj http://127.0.0.1:3000/api/extension/caihongcity-tool/state
-# 其余路由把 /api/tool 换成 /api/extension/caihongcity-tool 即可（含 bindings/history、undo、redo）
+# 时间线：cursor＝当前生效到第几步
+curl -s http://127.0.0.1:8899/api/tool/bindings/history
+curl -s -X POST http://127.0.0.1:8899/api/tool/bindings/undo
+curl -s -X POST http://127.0.0.1:8899/api/tool/bindings/redo
+curl -s -X POST http://127.0.0.1:8899/api/tool/bindings/undo -d '{"seq":3}'
 ```
 
 ### 已经能用的校验
@@ -218,8 +213,8 @@ curl -s -b cj http://127.0.0.1:3000/api/extension/caihongcity-tool/state
 java -jar mods/caihongcity-map-0.1.0.jar --game-dir /srv/mc import-rmp city.json --id city
 java -jar mods/caihongcity-map-0.1.0.jar --game-dir /srv/mc doctor
 
-# 网页工具状态（先登录换 cookie，见上一节）
-curl -s -b cj http://127.0.0.1:3000/api/tool/state
+# 工具状态（本机直接访问，不用登录）
+curl -s http://127.0.0.1:8899/api/tool/state
 ```
 
 `import-rmp` 的输出会告诉你：认出了多少站、多少线、画布尺寸，以及**哪些车站样式不在支持列表内**

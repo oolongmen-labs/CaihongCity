@@ -8,8 +8,7 @@ import java.util.Map;
 /**
  * 路由表：与宿主无关。独立端口与 OPanel 扩展都把请求收敛到 {@link #handle(HttpRequest)}。
  *
- * <p>文件用查询参数传逻辑名（{@code ?name=rmp/render.js}），不用路径参数，
- * 这样两边宿主都不需要处理带 “/” 的路由变量。</p>
+ * <p>只有车站绑定与只读查询：样式、页面由服务器上的文件直接决定，网页不提供编辑。</p>
  */
 public final class ToolRouter {
 
@@ -26,9 +25,6 @@ public final class ToolRouter {
                 case "GET /state" -> HttpResponse.json(200, Json.write(service.state()));
                 case "GET /revision" -> HttpResponse.json(200,
                         "{\"revision\":" + service.revision().current() + "}");
-                case "GET /files" -> files(request);
-                case "PUT /files" -> putFile(request);
-                case "POST /files/restore" -> restoreFile(request);
                 case "GET /bindings" -> HttpResponse.json(200, Json.write(service.bindings().snapshot()));
                 case "GET /bindings/stations" -> stations();
                 case "POST /bindings" -> bind(request);
@@ -49,52 +45,6 @@ public final class ToolRouter {
         } catch (RuntimeException e) {
             return HttpResponse.json(500, error(String.valueOf(e.getMessage())));
         }
-    }
-
-    private HttpResponse files(HttpRequest request) {
-        final String name = request.query("name");
-        if (name == null || name.isBlank()) {
-            final Map<String, Object> root = new LinkedHashMap<>();
-            root.put("files", service.pages().list());
-            root.put("revision", service.revision().current());
-            return HttpResponse.json(200, Json.write(root));
-        }
-        if (!PageStore.isAllowed(name)) {
-            return HttpResponse.json(404, error("不支持的文件：" + name));
-        }
-        final String content = service.pages().read(name);
-        final Map<String, Object> root = new LinkedHashMap<>();
-        root.put("name", name);
-        root.put("present", content != null);
-        root.put("content", content == null ? "" : content);
-        return HttpResponse.json(200, Json.write(root));
-    }
-
-    private HttpResponse putFile(HttpRequest request) {
-        final String name = request.query("name");
-        if (!PageStore.isAllowed(name)) {
-            return HttpResponse.json(404, error("不支持的文件：" + name));
-        }
-        final var backup = service.pages().write(name, request.body());
-        final Map<String, Object> root = new LinkedHashMap<>();
-        root.put("ok", true);
-        root.put("name", name);
-        root.put("bytes", request.body().length);
-        root.put("backup", backup == null ? "" : backup.getFileName().toString());
-        root.put("revision", service.revision().current());
-        return HttpResponse.json(200, Json.write(root));
-    }
-
-    private HttpResponse restoreFile(HttpRequest request) {
-        final String name = request.query("name");
-        if (!PageStore.isAllowed(name)) {
-            return HttpResponse.json(404, error("不支持的文件：" + name));
-        }
-        final var restored = service.pages().restore(name);
-        return HttpResponse.json(200, Json.write(Map.of(
-                "ok", true,
-                "restoredFrom", restored.getFileName().toString(),
-                "revision", service.revision().current())));
     }
 
     private HttpResponse stations() {

@@ -76,7 +76,9 @@ http://<你的门户地址>/verify?token=…
 /caihongmap                       等价于 /caihongmap help
 /caihongmap help                  打印完整用法
 /caihongmap doctor                自检：配置、页面、线路图数据、样式、绑定、端口
-/caihongmap tool                  起「绑定工作台」网页（127.0.0.1:8899，仅本机）
+/caihongmap tool                  起「绑定工作台」网页（0.0.0.0:8899，仅白名单 IP 可访问）
+/caihongmap tool allow            把执行者当前 IP 加入白名单，有效期 7 天（仅玩家可执行）
+/caihongmap tool whitelist        列出仍在有效期内的白名单条目
 /caihongmap stop                  停掉正在运行的工作台
 /caihongmap import-page <html 路径> [--force]
                                   安装自定义线路图首页，覆盖前自动备份
@@ -92,8 +94,9 @@ http://<你的门户地址>/verify?token=…
 | --- | --- |
 | 权限 | 2（OP）。普通玩家看不到这条命令 |
 | 写盘 | `import-*`、`legend`、`bind` 都会改 `config/caihongcity-map/`；网页侧永远只读 |
-| `tool` 的安全默认 | 控制台只能起默认配置：`127.0.0.1:8899`，仅本机。要换端口或对外开放（`--port`、`--allow-lan`）只能用独立命令行工具，并且自己负责网络边界 |
-| `help` 的输出会误导 | `help` 打印的是命令行工具那份共用说明，里面写着 `tool [--port N] [--allow-lan]`——**控制台的 `/caihongmap tool` 不接受参数**，多打参数会报错 |
+| `tool` 的访问控制 | 固定绑 `0.0.0.0`，端口读 `config/caihongcity-map/config.json` 的 `tool.port`（默认 8899）。本机（回环地址）始终放行；其他 IP 必须由玩家执行 `tool allow` 授权，7 天后失效。没有登录、没有密钥 |
+| `tool allow` 的粒度 | 取执行者**当前连接的 IP**。控制台执行会被拒绝——控制台没有连接地址，且服务器本机本来就走回环放行 |
+| `tool` 的参数 | 控制台的 `/caihongmap tool` 只接受 `allow` / `whitelist` 两个子命令，`--port` / `--allow-lan` 已废弃（端口固定读配置文件，监听地址固定 0.0.0.0） |
 | 控制台行为 | 工具的每行输出会进服务端日志（前缀 `[caihongtransit]`）；玩家执行时额外回显到聊天栏 |
 | 退出码 | 子命令成功返回 1，失败返回 0 并附原因；失败时日志里有完整堆栈 |
 

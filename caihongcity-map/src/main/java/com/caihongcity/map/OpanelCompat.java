@@ -14,9 +14,10 @@ import java.util.stream.Stream;
 /**
  * OPanel 兼容检查。
  *
- * <p>装了 OPanel 时，线路图工具由兼容扩展 {@code caihongcity-map-opanel} 提供，地图模组自己不再监听端口。
- * 若 {@code opanel/extensions/} 下找不到这个扩展，管理员的工具页会整个消失——所以在控制台和
- * 有权限的玩家进服时明确提示一次，而不是只在启动日志里写一行。</p>
+ * <p>OPanel 只负责「查看线路图」：扩展 {@code caihongcity-map-opanel} 在面板里嵌一个只读预览页。
+ * 导入与绑定走地图模组自己的工具端口（IP 白名单），和 OPanel 无关。
+ * 若 {@code opanel/extensions/} 下找不到这个扩展，面板里就没有查看入口（地图与工具都正常）——
+ * 所以在有权限的玩家进服时提示一次。</p>
  *
  * <p>每次进服都重新检查：管理员装上扩展后不用重启就能看到提示消失。</p>
  */
@@ -65,32 +66,31 @@ public final class OpanelCompat {
             if (!missing() || !handler.player.hasPermissionLevel(2)) {
                 return;
             }
-            handler.player.sendMessage(Text.literal("[彩虹市] 检测到 OPanel，但没有找到线路图兼容扩展。")
+            handler.player.sendMessage(Text.literal("[彩虹市] 检测到 OPanel，但没有找到线路图查看扩展。")
                     .formatted(Formatting.YELLOW), false);
-            handler.player.sendMessage(Text.literal("[CaihongCity] OPanel detected, but the tool extension is missing. ")
+            handler.player.sendMessage(Text.literal("[CaihongCity] OPanel detected, but the map viewer extension is missing. ")
                     .formatted(Formatting.GRAY)
-                    .append(Text.literal("把 caihongcity-map-opanel-*.jar 放进 opanel/extensions/")
+                    .append(Text.literal("把 caihongcity-map-opanel-*.jar 放进 opanel/extensions/（不影响地图与工具）")
                             .formatted(Formatting.AQUA)
                             .styled(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
                                     Text.literal("OPanel 只会加载 opanel/extensions/ 下的扩展 jar"))))), false);
         });
     }
 
-    /** 启动时打一段可读的提示；返回是否缺失。 */
+    /** 启动时打一段可读的提示；返回是否缺失。只影响面板里的查看入口。 */
     public static boolean logStartupState() {
         if (!opanelPresent()) {
             return false;
         }
         if (extensionInstalled()) {
-            CaihongMap.LOGGER.info("检测到 OPanel 与兼容扩展，线路图工具由 OPanel 面板提供（{}）", extensionsDir());
+            CaihongMap.LOGGER.info("检测到 OPanel 与查看扩展，线路图查看页在 OPanel 面板里（{}）", extensionsDir());
             return false;
         }
         CaihongMap.LOGGER.warn("");
-        CaihongMap.LOGGER.warn("================ 彩虹市：缺少 OPanel 兼容扩展 ================");
-        CaihongMap.LOGGER.warn("检测到 OPanel，但没有在 {} 下找到 {}-*.jar", extensionsDir(), EXTENSION_JAR_PREFIX);
-        CaihongMap.LOGGER.warn("后果：线路图工具的网页入口不会出现在 OPanel 面板里（地图本身正常）。");
+        CaihongMap.LOGGER.warn("================ 彩虹市：缺少 OPanel 查看扩展 ================");
+        CaihongMap.LOGGER.warn("检测到 OPanel，但 {} 下没有 {}-*.jar", extensionsDir(), EXTENSION_JAR_PREFIX);
+        CaihongMap.LOGGER.warn("后果：OPanel 面板里没有线路图查看入口（8888 的线路图与 8899 的工具都正常）。");
         CaihongMap.LOGGER.warn("处理：把 caihongcity-map-opanel 的 jar 放进上面的目录，再重载 OPanel 扩展。");
-        CaihongMap.LOGGER.warn("不装 OPanel 时无需这个扩展，地图会自己监听 config.json 里 tool.port。");
         CaihongMap.LOGGER.warn("=============================================================");
         CaihongMap.LOGGER.warn("");
         return true;

@@ -282,24 +282,24 @@ Outputs land in `<module>/build/libs/caihongcity-<module>-0.1.0.jar`. **These ja
 
 ## Route tool (web)
 
-Moved "import a route page / bind stations between the two maps / preview the result" from local commands onto the web, admin-only:
+Importing a standard route map and maintaining station bindings stays on the server, but the web tool is now
+gated by **client IP** instead of a password:
 
-- **With OPanel**: appears as an extension page in the OPanel sidebar (`/panel/ext/caihongcity-tool/`), login handled by OPanel, no extra port.
-  Verified on a real install of **OPanel 2.2.13 + Fabric 1.20.1 (Loader 0.16.14)**: sidebar entry visible, extension page usable,
-  API under `/api/extension/caihongcity-tool/…`. Note OPanel 2.2.13 requires Fabric Loader ≥ 0.16.14.
-- **With OPanel but without the companion extension**: the map mod detects it, prints a WARN banner at startup (missing `caihongcity-map-opanel-*.jar`, what breaks, how to fix) and tells privileged players once on join; re-checked on every join, so the notice disappears without a restart once the jar is in place.
-- **Without OPanel**: listens on `webServerPort` from `config/opanel.json` (default 3000),
-  with the same access key, hash algorithm and initial key file location as OPanel (`opanel/INITIAL_ACCESS_KEY.txt`),
-  so installing OPanel later can reuse the same key.
-- Startup: starts listening once the server is up; the console prints the address and where the key file is.
-- Key: a random 16-character string generated on first start, written in plain text to `opanel/INITIAL_ACCESS_KEY.txt`, deleted after the first login;
-  if it is lost, delete `accessKey` in `config/opanel.json` and restart to regenerate (same behaviour as OPanel).
-- Features: edit/roll back `index.html`, `theme.css`, `theme.js`, `rmp/render.js`, `priority.json`;
-  one-to-one station binding, cleanup of many-to-one, rebuild by station name; **whole-route batch binding** (pick the route and start/end on both sides, align by index, preview then write;
-  unequal lengths bind the shorter run and list the unbound stations);
-  **undo / redo** the last 32 binding steps (timeline plus cursor, undo never deletes records, `Ctrl+Z` / `Ctrl+Shift+Z`);
-  live preview of the finished page served by the MTR port on the right, auto-refresh within 3 seconds after saving.
-- Design, API contract and milestones: [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md).
+- **Listening**: always `0.0.0.0` on `tool.port` from `config/caihongcity-map/config.json` (default **8899**).
+  Independent of OPanel; both can run side by side.
+- **Access**: loopback is always allowed; any other address must be authorised by a player running
+  `/caihongmap tool allow` in game, which stores that player's current connection IP in
+  `config/caihongcity-map/tool-access.json` for **7 days** (`/caihongmap tool whitelist` lists them).
+  Unauthorised: `/` shows an explanatory page, `/api/tool/*` returns 403. No login, no key, no session cookie.
+- **No file editing**: the old `index.html` / `theme.css` / `theme.js` / `rmp/render.js` / `priority.json`
+  editor is gone. Put files into `config/caihongcity-map/map/` yourself; the 8888 page picks them up on the next request.
+- **Viewing still works with OPanel**: `caihongcity-map-opanel` is a read-only viewer page
+  (`/panel/ext/caihongcity-tool/`) that embeds `http://<host>:<mtrPort>/caihong/index.html`;
+  it registers no backend routes and does not touch map-mod classes. Verified on OPanel 2.2.13 (Loader ≥ 0.16.14).
+- **Still in the tool page**: one-to-one binding, dedupe, rebuild by station name, whole-route batch binding
+  (pick route + start/end on both sides, align by index, preview then write), undo/redo timeline (32 steps),
+  searchable dropdowns, and a live preview iframe that refreshes when the revision changes.
+- Design, API contract and verification commands: [`docs/OPANEL_TOOL_DESIGN.md`](docs/OPANEL_TOOL_DESIGN.md).
 
 ## Documentation index
 
@@ -366,6 +366,7 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-14：线路图工具重新划边界。**删掉全部「自定义网页」工具**：工具页的「自定义文件 / 编辑」两栏、`GET/PUT /files`、`POST /files/restore`、`PageStore` 与 `login.html` 一并移除，样式与页面改成用户直接把 `theme.css` / `theme.js` 放进 `map/theme/`、或覆盖 `map/index.html`（8888 首页照旧自动注入，静态服务不变）。**导入标准线路图改为 IP 白名单**：工具固定绑 `0.0.0.0`、端口读 `tool.port`（默认 8899），本机回环始终放行，其他 IP 需玩家在游戏内执行 `/caihongmap tool allow`（写入该玩家当前连接 IP，固定 7 天，存 `config/caihongcity-map/tool-access.json`；另加 `tool whitelist` 查看）；未授权时 `/` 返回说明页、`/api/tool/*` 返回 403。**工具不再兼容 OPanel**：删除 `ToolHost` 反射门面、`OpanelConfig`、密钥登录与会话 cookie，`ToolBootstrap` 不再让位端口；`caihongcity-map-opanel` 只保留**查看**——扩展只注册一个 `@Extension` 入口 + `web/index.html` 只读页，嵌入 `http://<host>:<mtrPort>/caihong/index.html`（端口可在页面改），不再依赖 Javalin 与主模组类。文档同步：`CUSTOMIZE.md` 工具章节重写、`docs/OPANEL_TOOL_DESIGN.md` 按新边界重写、`docs/COMMANDS_REFERENCE.md` 与 `docs/RMP_IMPORT_DESIGN.md` 补 `tool allow`。
 - 2026-12-13：模块 jar 入库。`.gitignore` 从「整体忽略 `build/`」改为「只放行 `build/libs/*.jar`」，`*-sources.jar`、`*-shadow.jar` 与编译中间件仍不入库；首次提交 7 个模块 jar（portal / chatroom / map / map-opanel / transit / currency / projector），以后每次构建完顺手提交。
 
 - 2026-12-13：三个服务端模块重做**与 ServerLang 0.2 的兼容**（上游 `ff5927b` 是破坏性变更：包名 `io.github.railwayloverlm.serverlang.api` → `com.lamian.serverlang.api`、删掉有歧义的两参 `translate`、`API_VERSION` 升到 `0.2`、构建改 Architectury 双端）。`L10n` 改为按候选列表找 API 类（新包名优先、旧包名兜底），优先用新增的 `registerAll(language, map)` 一次注册整张表、老版本自动退回逐 key `register`；启动日志打印 `API_VERSION`，注册后再用 `hasTranslation` 自检一次。测试服实测新版注册 28 / 2 / 4 条、`/serverlang set en_us` 后输出英文；换回旧版 jar 同样通过。注意新版 serverlang 硬依赖 Architectury API 9.2.14。
