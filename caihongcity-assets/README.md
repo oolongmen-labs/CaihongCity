@@ -3,6 +3,9 @@
 **只装客户端**的补资源工具：启动时读一份远端 JSON 清单，玩家按一下按钮，只把「缺失」和「内容不同」的文件补上（资源包、光影、配置、模组都行）。
 
 - 启动只拉清单（几 KB），**不自动下载任何资源**；资源由玩家点「同步资源」触发
+- **开箱可用**：`manifest_url` 留空时自动读取仓库里的示例清单
+  [`examples/manifest.json`](examples/manifest.json)（一条真实可下的 Modrinth 资源包），
+  填了自己的链接就以你的为准
 - 比对用 SHA-1，一致的文件一个字节都不动
 - 下载先写 `.part`，校验长度与哈希通过才替换；覆盖前按配置留 `.bak`
 - **永远只写当前版本文件夹**（`.minecraft/versions/<版本>/`，未开隔离即 `.minecraft/`）：`..`、绝对路径、盘符一律拒绝，这条不可配置、不能关
@@ -18,7 +21,7 @@
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `manifest_url` | 空 | 清单 JSON 地址；为空时不会下载任何东西 |
+| `manifest_url` | 空 | 清单 JSON 地址；**为空时用内置示例清单**（仓库 `caihongcity-assets/examples/manifest.json`，含一条真实可下的 Modrinth 资源包），填了就用你填的 |
 | `public_key` | 空 | 清单签名公钥（X.509 base64）；留空＝不验签，填了就一定验 |
 | `startup_mode` | `manifest_only` | `manifest_only` 只拉清单 / `check_only` 拉清单并自动比对（不下载）/ `manual` 都不做 |
 | `language` | `zh_cn` | 界面语言 `zh_cn` / `en_us` |

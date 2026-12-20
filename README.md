@@ -149,6 +149,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 控制台汉化兼容 | `docs/SERVERLANG_COMPAT.md` | 命令文案的 key + 兜底机制、语言表放哪、覆盖与不覆盖范围、加新文案步骤、复验命令 | 装/升级 serverlang、控制台语言不对、想加新文案 |
 | 资源助手测试 | `docs/ASSETS_HELPER_TESTING.md` | 服务端自测命令、12 条客户端用例、判据速查、排错表 | **发版前**、第一次部署、排查「没生效」 |
 | 资源助手模块 | `caihongcity-assets/README.md` | 配置项、清单格式、使用步骤、边界 | 安装/配置客户端资源助手 |
+| 资源助手示例清单 | `caihongcity-assets/examples/README.md` | 示例“文件目录”里有什么、最小清单格式、`manifest_url` 留空时的默认行为 | 想知道默认会下载什么、或照抄一份自己的清单 |
 | 资源托管工具 | `tools/assets-host/README.md` | `scan` 生成清单 / `serve` 内嵌 HTTP、目录约定、参数、安全提醒 | 在服务器上托管清单与资源文件 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
 | LittleSkin 设备码登录 | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth 应用注册与白名单、`yggdrasil_connect` 配置、预期效果、安全边界、排错、自测命令 | **部署 LittleSkin 登录、玩家不想把密码填进门户时** |
@@ -366,6 +367,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-20：资源助手**修入口按钮被挡**：标题屏/物品栏的「资源助手」按钮原先放在 `height-26`，底边压住原版左下角 `height-10` 那行客户端版本号；改为 `height-46`（`EntryPoints.entryY`，20 高按钮底边落在 `height-26`，留 16 px）。新增**示例文件目录** `caihongcity-assets/examples/`（`manifest.json` + `README.md`）：`manifest_url` 留空时客户端自动读取它（`AssetsConfig.DEFAULT_MANIFEST_URL`，raw main），里面是一条真实可下的 Modrinth 资源包 `Stay True Amendments 1.20.1-v3`（`resourcepacks/Stay_True_Amendment3.zip`，41730 B，sha1 `09e821cb…de23f`），新装即可跑通「拉清单 → 比对 → 下载」全链路；填了自己的链接就以你的为准，设置页留空时显示占位「留空＝使用内置示例清单」。日志改为 `使用内置示例清单` 并打印实际地址。
+
 - 2026-12-14：线路图工具重新划边界。**删掉全部「自定义网页」工具**：工具页的「自定义文件 / 编辑」两栏、`GET/PUT /files`、`POST /files/restore`、`PageStore` 与 `login.html` 一并移除，样式与页面改成用户直接把 `theme.css` / `theme.js` 放进 `map/theme/`、或覆盖 `map/index.html`（8888 首页照旧自动注入，静态服务不变）。**导入标准线路图改为 IP 白名单**：工具固定绑 `0.0.0.0`、端口读 `tool.port`（默认 8899），本机回环始终放行，其他 IP 需玩家在游戏内执行 `/caihongmap tool allow`（写入该玩家当前连接 IP，固定 7 天，存 `config/caihongcity-map/tool-access.json`；另加 `tool whitelist` 查看）；未授权时 `/` 返回说明页、`/api/tool/*` 返回 403。**工具不再兼容 OPanel**：删除 `ToolHost` 反射门面、`OpanelConfig`、密钥登录与会话 cookie，`ToolBootstrap` 不再让位端口；`caihongcity-map-opanel` 只保留**查看**——扩展只注册一个 `@Extension` 入口 + `web/index.html` 只读页，嵌入 `http://<host>:<mtrPort>/caihong/index.html`（端口可在页面改），不再依赖 Javalin 与主模组类。文档同步：`CUSTOMIZE.md` 工具章节重写、`docs/OPANEL_TOOL_DESIGN.md` 按新边界重写、`docs/COMMANDS_REFERENCE.md` 与 `docs/RMP_IMPORT_DESIGN.md` 补 `tool allow`。
 - 2026-12-13：模块 jar 入库。`.gitignore` 从「整体忽略 `build/`」改为「只放行 `build/libs/*.jar`」，`*-sources.jar`、`*-shadow.jar` 与编译中间件仍不入库；首次提交 7 个模块 jar（portal / chatroom / map / map-opanel / transit / currency / projector），以后每次构建完顺手提交。
 
@@ -402,9 +405,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
 
 - 2026-12-12：资源助手按确认的形态落地：`path` 相对**当前游戏目录**（版本隔离开启时即 `versions/<版本>/`），清单新增 `name`（**清单名优先于 URL 名**）、`base_url`、`mc` 版本过滤；落盘加 `allowed_dirs` 白名单（默认放行 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`，越界条目显示 `[禁止]`）；下载失败自动重试一次，`mods/` 有改动结束时提示重启；配置项全部可通过《模组菜单》（编译期可选依赖）或界面「设置」修改并即时保存。新增托管工具 `tools/assets-host/AssetsHost.java`（单文件零依赖）：`scan` 生成清单、`serve` 内嵌只读 HTTP（清单现算、支持 `Range` 与 `ETag`、禁目录列表）。
-
-- 2026-12-12：门户大厅首页改为**按钮卡片**（子页面 / 地图入口 / 其他入口），新增 `Portal.registerLink(...)` 让其他模组把自己的网址提供为首页按钮、配置新增 `links` 数组供服主手写入口（非法地址拒绝），大厅内置页支持按哈希智能升级（未修改则自动更新）。门户 README 新增「页面一览」表。
-
-- 2026-12-12：设备码登录改**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），浏览器空闲请求由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理，玩家关页面不会把条目留在内存。网页会话改为**落盘持久化**（`config/caihongcity-portal/sessions.json`，权限 `600`），`session_days` 按天配置（默认 30，1–365），**服务端重启不再掉登录**，改密仍立即吊销该账号全部会话。`STATUS.md` 新增设备码登录 12 条测试表。
-
-- 2026-12-12：门户新增 **LittleSkin 设备码登录** `provider=yggdrasil_connect`：服主各自注册 LittleSkin OAuth 应用并填 `client_id`，玩家在 LittleSkin 官方页面登录并选角色，门户按 OAuth 设备码流轮询，ID 令牌按 JWKS 验签（RS256/PS256/ES256，校验 `iss`/`aud`/`exp`）后从 `selectedProfile` 取 UUID 与游戏角色比对；**门户全程不接触密码**，2FA 账号也能用。新增 `/api/device/start`、`/api/device/poll`，验证页新增验证码展示与自动轮询，配置新增 `yggdrasil_connect` 块（缺键自动补写）。新增 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)，门户 README 合并重复章节并把变更记录移到末尾。

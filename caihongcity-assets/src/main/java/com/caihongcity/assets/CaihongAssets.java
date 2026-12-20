@@ -50,8 +50,8 @@ public final class CaihongAssets implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         AssetsConfig config = AssetsConfig.load();
-        LOGGER.info("彩虹市：资源助手已加载，配置 {}，清单 {}", AssetsConfig.RELATIVE,
-                config.manifestUrl().isBlank() ? "未配置" : config.manifestUrl());
+        LOGGER.info("彩虹市：资源助手已加载，配置 {}，清单 {}（{}）", AssetsConfig.RELATIVE,
+                config.manifestUrl(), config.usingExampleManifest() ? "内置示例" : "配置指定");
 
         com.caihongcity.assets.client.EntryPoints.register();
 
@@ -76,8 +76,9 @@ public final class CaihongAssets implements ClientModInitializer {
             refreshManifestAsync(false);
         });
 
-        if (config.manifestUrl().isBlank()) {
-            LOGGER.warn("manifest_url 为空：资源助手不会下载任何东西，先在 {} 里填清单地址", AssetsConfig.RELATIVE);
+        if (config.usingExampleManifest()) {
+            LOGGER.info("manifest_url 为空：本次使用内置示例清单 {}（可在设置页改成自己的链接）",
+                    AssetsConfig.DEFAULT_MANIFEST_URL);
         }
     }
 

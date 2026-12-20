@@ -31,6 +31,7 @@ public final class Lang {
 
         put("cfg.page", "第 %d/%d 页", "Page %d/%d");
         put("cfg.manifest", "清单地址（指向 manifest.json）", "Manifest URL (points at manifest.json)");
+        put("cfg.manifestExample", "留空＝使用内置示例清单", "Empty = built-in example manifest");
         put("cfg.key", "签名公钥（留空＝不验签）", "Signing public key (empty = no verification)");
         put("cfg.threads", "并发", "Threads");
         put("cfg.timeout", "超时(秒)", "Timeout (s)");

@@ -163,7 +163,8 @@
 | `serve` 只读 HTTP（`Range` / `ETag` / 禁目录列表） | ✅ 已实现 | `curl -r 0-9` 返回 206、`/../priv.key` 返回 404（自测） |
 | Ed25519 签名与验签 | ✅ 已实现 | `keygen` → `--sign-key` → 独立程序验签 `true`，篡改一字节 `false`（自测） |
 | 客户端拉清单与验签 | 🟡 待实机 | 需真人进游戏看日志 `清单签名校验通过` / `签名校验失败，拒绝使用` |
-| 三个入口（标题 / 物品栏 / `/caihong assets`） | 🟡 待实机 | 按钮用 `ScreenEvents.AFTER_INIT`，无 Mixin；按钮位置与遮挡需人看 |
+| 三个入口（标题 / 物品栏 / `/caihong assets`） | 🟡 待实机 | 按钮用 `ScreenEvents.AFTER_INIT`，无 Mixin；**入口按钮已抬到 `height-46`**，避开标题屏左下角 `height-10` 的版本号那行，遮挡需人看 |
+| 默认示例清单（`manifest_url` 留空时） | ✅ 已实现 | 兜底地址 = 仓库 `caihongcity-assets/examples/manifest.json`；示例条目指向 Modrinth 资源包，已 `curl` 实测可下载且 sha1 与清单一致 |
 | 勾选列表与默认勾选 | 🟡 待实机 | 默认＝合规且本地缺失；滚轮翻页手感需人看 |
 | 增量下载与落盘位置 | 🟡 待实机 | 判据：文件落在 `versions/<版本>/` 对应路径，`sha1sum` 与清单一致 |
 | 断点续传 | 🟡 待实机 | 判据：杀进程后留 `.part`，重开日志出现 `从 N 字节处续传` |

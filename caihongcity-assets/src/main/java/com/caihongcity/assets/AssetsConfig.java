@@ -48,8 +48,19 @@ public final class AssetsConfig {
         MANUAL
     }
 
+    /**
+     * 内置示例清单：仓库里的 {@code caihongcity-assets/examples/manifest.json}（直接读 main 分支）。
+     *
+     * <p>玩家没填 {@code manifest_url} 时就用它——开箱即可看到一份真实可下的示例目录，
+     * 想接自己的服务器时把地址填进配置或设置页，这里就完全不再参与。</p>
+     */
+    public static final String DEFAULT_MANIFEST_URL =
+            "https://raw.githubusercontent.com/oolongmen-labs/CaihongCity/main/"
+                    + "caihongcity-assets/examples/manifest.json";
+
     private static volatile AssetsConfig instance;
 
+    /** 玩家显式填的清单地址；空＝用 {@link #DEFAULT_MANIFEST_URL}。 */
     private String manifestUrl = "";
     private String publicKey = "";
 
@@ -212,7 +223,11 @@ public final class AssetsConfig {
         return true;
     }
 
-    public String manifestUrl() { return manifestUrl; }
+    public String manifestUrl() { return manifestUrl.isBlank() ? DEFAULT_MANIFEST_URL : manifestUrl; }
+    /** 玩家实际填进配置的地址（可能为空＝用示例清单）；设置页编辑框用它，避免把默认值写成用户输入。 */
+    public String manifestUrlConfigured() { return manifestUrl; }
+    /** 当前是否在用内置示例清单。 */
+    public boolean usingExampleManifest() { return manifestUrl.isBlank(); }
     public String publicKey() { return publicKey; }
     public int timeoutSeconds() { return timeoutSeconds; }
     public int threads() { return threads; }

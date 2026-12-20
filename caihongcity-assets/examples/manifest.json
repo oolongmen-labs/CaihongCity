@@ -1,0 +1,13 @@
+{
+  "version": "2026-12-20.example",
+  "files": [
+    {
+      "path": "resourcepacks/",
+      "name": "Stay_True_Amendment3.zip",
+      "url": "https://cdn.modrinth.com/data/Lh9ZWWyM/versions/UGeGbWJu/Stay_True_Amendment3.zip",
+      "sha1": "09e821cb3ef09e9f8bfca65b382ed95db19de23f",
+      "size": 41730,
+      "mc": ["1.20.1"]
+    }
+  ]
+}

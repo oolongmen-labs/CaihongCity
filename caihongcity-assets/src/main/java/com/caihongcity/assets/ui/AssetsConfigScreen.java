@@ -63,7 +63,7 @@ public final class AssetsConfigScreen extends Screen {
         super(Text.literal(Lang.t("screen.config")));
         this.parent = parent;
         final AssetsConfig c = AssetsConfig.get();
-        this.url = c.manifestUrl();
+        this.url = c.manifestUrlConfigured();
         this.key = c.publicKey();
         this.proxy = c.proxyUrl();
         this.dirs = String.join(", ", c.allowedDirs());
@@ -99,6 +99,9 @@ public final class AssetsConfigScreen extends Screen {
         switch (page) {
             case 0 -> {
                 f1 = field(left, y, 300, url);
+                if (url.isBlank()) {
+                    f1.setPlaceholder(Text.literal(Lang.t("cfg.manifestExample")));
+                }
                 y += 34;
                 f2 = field(left, y, 300, key);
                 y += 34;

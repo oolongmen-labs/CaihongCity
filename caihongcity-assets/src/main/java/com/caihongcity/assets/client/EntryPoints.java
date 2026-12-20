@@ -31,7 +31,7 @@ public final class EntryPoints {
                 Screens.getButtons(screen).add(ButtonWidget.builder(
                                 Text.literal(Lang.t("btn.titleEntry")),
                                 b -> client.setScreen(new AssetsScreen(screen)))
-                        .dimensions(6, scaledHeight - 26, 80, 20)
+                        .dimensions(6, entryY(scaledHeight), 80, 20)
                         .build());
             }
         });
@@ -50,6 +50,17 @@ public final class EntryPoints {
 
     private static void startSyncNextTick() {
         MinecraftClient.getInstance().execute(() -> CaihongAssets.requestAutoSync());
+    }
+
+    /**
+     * 入口按钮的纵向位置。
+     *
+     * <p>原版标题屏会在左下角 {@code height - 10} 那行画客户端版本号，物品栏界面同一位置是空的。
+     * 按钮高 20，放在 {@code height - 46} 时底边落在 {@code height - 26}，与那行文字留出 16 px，
+     * 既压不住版本号，也不会被它盖掉。</p>
+     */
+    private static int entryY(int scaledHeight) {
+        return scaledHeight - 46;
     }
 
     private static int open(Screen parent) {

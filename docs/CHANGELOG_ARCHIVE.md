@@ -74,3 +74,9 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
   被铁路仪表板「在线路图上隐藏」的站不再出现在搜索结果里（两种混合时以能否恢复显示为准）。
 
 - 2026-12-06：首启自动迁移 `config/caihongcity-transit/` → `config/caihongcity-map/`（仅当旧目录含 `map/`，避免误搬新交通的配置；重命名失败退化为递归复制，保留旧目录不删）。
+
+- 2026-12-12：门户大厅首页改为**按钮卡片**（子页面 / 地图入口 / 其他入口），新增 `Portal.registerLink(...)` 让其他模组把自己的网址提供为首页按钮、配置新增 `links` 数组供服主手写入口（非法地址拒绝），大厅内置页支持按哈希智能升级（未修改则自动更新）。门户 README 新增「页面一览」表。
+
+- 2026-12-12：设备码登录改**长轮询**（`/api/device/poll?wait=1`，服务端最多等 20 秒），浏览器空闲请求由约 12 次/分钟降到约 3 次/分钟；`DeviceFlowStore` 增加过期清理，玩家关页面不会把条目留在内存。网页会话改为**落盘持久化**（`config/caihongcity-portal/sessions.json`，权限 `600`），`session_days` 按天配置（默认 30，1–365），**服务端重启不再掉登录**，改密仍立即吊销该账号全部会话。`STATUS.md` 新增设备码登录 12 条测试表。
+
+- 2026-12-12：门户新增 **LittleSkin 设备码登录** `provider=yggdrasil_connect`：服主各自注册 LittleSkin OAuth 应用并填 `client_id`，玩家在 LittleSkin 官方页面登录并选角色，门户按 OAuth 设备码流轮询，ID 令牌按 JWKS 验签（RS256/PS256/ES256，校验 `iss`/`aud`/`exp`）后从 `selectedProfile` 取 UUID 与游戏角色比对；**门户全程不接触密码**，2FA 账号也能用。新增 `/api/device/start`、`/api/device/poll`，验证页新增验证码展示与自动轮询，配置新增 `yggdrasil_connect` 块（缺键自动补写）。新增 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)，门户 README 合并重复章节并把变更记录移到末尾。

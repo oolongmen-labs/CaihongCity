@@ -35,9 +35,14 @@
 
 | 组 | 项 |
 | --- | --- |
-| 常用 | `manifest_url`、`public_key`、`root`、`startup_mode`（只拉清单/拉清单并比对/都不做）、`language` |
-| 网络与下载 | `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`、`cleanup_part`、`part_keep_days` |
+| 常用 | `manifest_url`、`public_key`、`root`、`startup_mode`（只拉清单/拉清单并比对/都不做）、`language` || 网络与下载 | `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`、`cleanup_part`、`part_keep_days` |
 | 安全与界面 | `allowed_dirs`、`allowed_extensions`、`allow_mods`（以上三项只管「合规提示」，默认空＝全合规）、`open_key`、`show_same`、`show_skipped`、`max_rows` |
+
+**示例清单兜底**：`manifest_url` 留空时，客户端改读仓库自带的
+`caihongcity-assets/examples/manifest.json`（`AssetsConfig.DEFAULT_MANIFEST_URL`，raw main 分支），
+里面是一条真实可下的 Modrinth 资源包，用来让新装的人不用配任何地址就能看到「拉清单 → 比对 → 下载」
+整条链路。填了 `manifest_url` 就以填的为准，清空又回到示例；设置页此时的输入框显示占位文字
+「留空＝使用内置示例清单」，不会把默认地址写成用户输入。
 
 **不可配置的硬边界**：落盘根永远等于当前游戏目录（版本隔离开启时即 `versions/<版本>/`）；
 `..`、绝对路径、盘符一律拒绝；`root.resolve(target).normalize()` 后必须 `startsWith(root)`。
