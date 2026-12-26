@@ -30,7 +30,7 @@
 
 | 环节 | 状态 | 说明 / 证据 |
 |---|---|---|
-| 单端口宿主（默认 `8890`） | ✅ 已实现 | `com.sun.net.httpserver` 单实例；测试服 `ss -ltn` 见 8890 |
+| 单端口宿主（默认 `8890`） | ✅ 已实现 | `com.sun.net.httpserver` 单实例；门户与内置聊天室共用，测试服 `ss -ltn` 只见 8890 |
 | 子模块注册与路由（`/map/`、`/chat/`） | ✅ 已实现 | `Portal.match()` 前缀分发；`/api/state` 返回已挂模块 |
 | 注册：`/account create` 一次性验证链接 | ✅ 已实现 | 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256 + 随机盐） |
 | 改密：`/account change` + 会话全失效 | ✅ 已实现 | 改密后旧 Cookie 直接失效 |
@@ -85,19 +85,24 @@
 | OPanel 里的线路图查看 | ✅ 已实现（待实机） | 扩展只做只读页，嵌入 `:8888/caihong/index.html`；不注册路由、不依赖主模组类；工具本身不再兼容 OPanel |
 | OPanel 装了但扩展缺失时的提示 | ✅ 已实现 | `OpanelCompat.missing()`：只对权限 ≥2 的玩家发提示；缺了只影响面板里的查看入口 |
 
-### 4. 聊天室
+### 4. 聊天室（并入门户，`/chat/`）
 
 ```
-游戏聊天 ──[单向]──> history.jsonl（最近 1024 条）──> 网页 /chat/
+游戏聊天 ──[单向]──> history.jsonl（最近 1024 条）──> 网页 8890/chat/
 网页发言 ──[不回传]──> 仅网页可见，不写服务端日志
 ```
 
+聊天室代码在 `caihongcity-portal` 的 `com.caihongcity.portal.chat` 包内，跟门户共用 8890 一个端口，没有独立进程、没有自己的监听。数据与配置仍留在 `config/caihongcity-chatroom/`（老服数据不动）。
+
 | 环节 | 状态 | 说明 / 证据 |
 |---|---|---|
+| 并入门户、共用 8890 | ✅ 实测 | 合并后测试服 `ss -ltn` 只有 8890；启动日志 `门户已注册子模块 chat → /chat/`；`8891` 无监听 |
+| `/chat/` 页面与接口 | ✅ 实测 | `/chat/`、`/chat/custom.css`、`/chat/api/state`、`/chat/api/messages?since=0` 均 200，`mode` 恒为 `portal` |
 | 游戏 → 网页镜像并落盘 | ✅ 已实现 | `config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条 |
-| 网页发言不回传游戏 | ✅ 已实现 | 单向是硬规则，非开关 |
-| 装门户挂 `/chat/` 并复用账号 | ✅ 已实现 | 未装门户时自带 `8891`，昵称登录 |
-| 匿名只读 | ✅ 已实现 | 两种模式都允许 |
+| 网页发言不回传游戏 | ✅ 已实现 | 单向是硬规则，非开关；未登录发 `/api/send` 返回 403 |
+| 复用门户账号 | ✅ 已实现 | 身份取 `Portal.session(exchange)`；不再有昵称登录与 `8891` 独立模式 |
+| 匿名只读 | ✅ 已实现 | `require_login_to_read=true` 时页面照开、访客只读 |
+| 控制台命令 `/caihong chat …` | ✅ 实测 | `url` / `stats` 回显正确（合并后修掉了 `%d` 占位符不替换的问题），`delete` 需权限 2 |
 | 页面样式、Enter 发送、滚动跟随、手机窄屏 | 🟡 待实机 | 已交付 jar，浏览器体验待用户确认 |
 
 ### 5. 交通模块（骨架）
@@ -145,7 +150,7 @@
 
 | 环节 | 状态 | 说明 / 证据 |
 |---|---|---|
-| 三个服务端模块的命令文案改 key + 兜底 | ✅ 已实现 | 门户 14 条、聊天室 1 条、地图 2 条 |
+| 三个服务端模块的命令文案改 key + 兜底 | ✅ 已实现 | 门户 14 条、聊天室 4 条（并入门户后同包注册）、地图 2 条 |
 | 反射注册语言表（不硬依赖） | ✅ 已实现 | `fabric.mod.json` 只写 `recommends`；未装时返回 0 |
 | 未装 ServerLang 回退中文 | ✅ 实测 | 测试服控制台 `caihong chat url` → `聊天室：http://localhost:8890/chat/` |
 | 装 ServerLang 切 `en_us` / `zh_cn` | ✅ 实测 | `Chatroom: http://…` 与 `聊天室：http://…` 双向通过 |
@@ -231,4 +236,5 @@
 | 2026-12-12 | 测试服：门户 + 聊天室 + 三张地图 | 通过 | 大厅渲染 5 个按钮（聊天室、Dynmap、Squaremap、MTR、外部「线路图工具」）；配置 `links` 中 `javascript:` 项被拒绝并 WARN；旧版 `pages/lobby.html` 被识别为未修改并自动升级；「退出登录」在未登录时正确隐藏 |
 | 2026-12-12 | 门户长轮询 + 会话持久化（类级自测 + 测试服启动） | 通过 | 会话写盘/重启读回/吊销/过期过滤均正确；设备码过期条目被清理；测试服 `provider=yggdrasil` 启动正常、`/api/device/poll` 立即返回不挂起；MTR loot table 报错与本次无关 |
 | 2026-12-12 | 测试服：门户 `provider=yggdrasil_connect`（假 `client_id`） | 部分通过 | `/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面含设备码界面；无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。真实授权页未测（无真实 OAuth 应用） |
+| 2026-12-26 | 测试服：门户（含内置聊天室）+ 地图 + 三张地图反代 + serverlang 0.2 | 通过 | 只装 `caihongcity-portal` 一个彩虹市网页模组：`ss -ltn` 只见 8890（8891 无监听），`/`、`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0`、`/chat/custom.css` 均 200；`/api/state` 的 `modules` 含 `chat`；未登录 `POST /chat/api/send` 返回 403；控制台 `caihong chat url` / `stats` 回显正确（修掉 `%d` 不替换） |
 | | | | |

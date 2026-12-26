@@ -7,6 +7,7 @@ import com.caihongcity.portal.auth.MicrosoftProvider;
 import com.caihongcity.portal.auth.VerificationProvider;
 import com.caihongcity.portal.auth.YggdrasilConnectProvider;
 import com.caihongcity.portal.auth.YggdrasilProvider;
+import com.caihongcity.portal.chat.ChatroomModule;
 import com.caihongcity.portal.command.AccountCommand;
 import com.caihongcity.portal.proxy.ProxyTargets;
 import com.caihongcity.portal.web.PortalServer;
@@ -46,6 +47,8 @@ public final class CaihongPortal implements ModInitializer {
                 PortalConfig.path().getParent().resolve("sessions.json"));
         final VerificationProvider provider = buildProvider(config);
         Portal.init(config, accounts, pending, sessions, provider);
+        // 聊天室是门户的一个子页面（/chat/），与门户同端口、同会话；独立端口那套已删除
+        ChatroomModule.init();
 
         ProxyTargets.init();
         // 配置里手写的首页入口（例如独立端口的线路图工具）

@@ -9,13 +9,15 @@
 | --- | --- | --- | --- |
 | `/account create <密码>` | 服务端（玩家在游戏内输入） | 任何玩家 | 申请网页账号，给出一次性验证链接 |
 | `/account change <旧密码> <新密码>` | 服务端（玩家在游戏内输入） | 任何玩家 | 改网页密码，改完旧会话全部失效 |
-| `/caihong chat url`、`/chc chat url` | 服务端 | 0 | 显示本服聊天室网页地址 |
+| `/caihong chat url`、`/chc chat url` | 服务端（门户模组内置聊天室） | 0 | 显示本服聊天室网页地址 |
+| `/caihong chat stats`、`/chc chat stats` | 服务端（同上） | 0 | 显示累计条数与在线人数 |
+| `/caihong chat delete <seq>`、`/chc chat delete <seq>` | 服务端（同上） | 2（OP） | 撤回一条网页聊天（软删除，序号保留） |
 | `/caihongmap <子命令>` | 服务端 | 2（OP） | 地图/线路图工具：自检、导入、图例、起工作台 |
 | `/caihongtransit <子命令>` | 服务端 | 2（OP） | 同上，`/caihongmap` 的旧名别名 |
 
 两点容易搞错：
 
-- `/caihong` 这个根命令只由**服务端**的聊天室模组注册（`chat` 分支）；没装聊天室时 `/caihong chat url` 会报未知命令。
+- `/caihong` 这个根命令由**门户模组**（内置聊天室）注册（`chat` 分支）；聊天室已并入门户，装了门户就有，没装门户时 `/caihong chat url` 会报未知命令。
 - `/caihongmap` 与 `/caihongtransit` 是同一棵树注册两次，参数完全一样；`/caihong transit ...` 这种写法**不存在**（`COMMANDS.md` 里那条是规划，不是现状）。
 
 ---
@@ -52,19 +54,21 @@ http://<你的门户地址>/verify?token=…
 
 ---
 
-## 三、聊天室：`/caihong chat url`
+## 三、聊天室（门户内置）：`/caihong chat …`
 
 ```
-/caihong chat url
-/chc chat url
+/caihong chat url              # 显示聊天网页地址（/chc chat url 同效）
+/caihong chat stats            # 累计条数与在线人数
+/caihong chat delete <seq>     # 撤回指定序号的消息，需权限 2
 ```
 
 | 项目 | 说明 |
 | --- | --- |
-| 作用 | 把聊天室网页地址发到聊天栏（可点击） |
-| 地址来源 | 装了门户 → `<门户地址>/chat/`；没装门户 → 自己监听的 `standalone_port`（默认 8891） |
-| 权限 | 0，谁都能用（玩家、控制台、命令方块都行） |
-| 副作用 | 无，只读不写 |
+| 归属 | 门户模组 `caihongcity_portal` 的内置聊天室（`com.caihongcity.portal.chat.ChatCommand`） |
+| 地址来源 | 门户 `public_url`（空则 `http://localhost:<port>`）+ `/chat/`，恒为单端口 |
+| `url` / `stats` 权限 | 0，玩家、控制台、命令方块都能用；只读不写 |
+| `delete` 权限 | 2（OP）。撤回是**软删除**：正文清空、序号保留，网页端实时收到删除事件；不改游戏里已发出的聊天，也不写控制台日志 |
+| 不存在的序号 | 提示「没有序号 N 的消息，或它已经被撤回」，返回 0 |
 
 ---
 

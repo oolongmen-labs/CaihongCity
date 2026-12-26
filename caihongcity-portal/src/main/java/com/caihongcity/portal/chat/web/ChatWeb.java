@@ -1,9 +1,9 @@
-package com.caihongcity.chatroom.web;
+package com.caihongcity.portal.chat.web;
 
-import com.caihongcity.chatroom.CaihongChatroom;
-import com.caihongcity.chatroom.ChatService;
-import com.caihongcity.chatroom.ChatStore;
-import com.caihongcity.chatroom.ChatroomConfig;
+import com.caihongcity.portal.chat.ChatroomModule;
+import com.caihongcity.portal.chat.ChatService;
+import com.caihongcity.portal.chat.ChatStore;
+import com.caihongcity.portal.chat.ChatroomConfig;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -111,7 +111,7 @@ public final class ChatWeb {
             }
             text(exchange, 404, "not found");
         } catch (Exception e) {
-            CaihongChatroom.LOGGER.warn("聊天网页请求 {} 失败：{}", path, e.toString());
+            ChatroomModule.LOGGER.warn("聊天网页请求 {} 失败：{}", path, e.toString());
             try {
                 json(exchange, 500, error("服务器内部错误"));
             } catch (Exception ignored) {
@@ -181,10 +181,10 @@ public final class ChatWeb {
                     bytes = starterCss();
                     java.nio.file.Files.createDirectories(customCssFile.getParent());
                     java.nio.file.Files.write(customCssFile, bytes);
-                    CaihongChatroom.LOGGER.info("已生成自定义样式模板：{}", customCssFile);
+                    ChatroomModule.LOGGER.info("已生成自定义样式模板：{}", customCssFile);
                 }
             } catch (Exception e) {
-                CaihongChatroom.LOGGER.warn("读取自定义样式 {} 失败：{}", customCssFile, e.toString());
+                ChatroomModule.LOGGER.warn("读取自定义样式 {} 失败：{}", customCssFile, e.toString());
             }
         }
         if (bytes == null) {
@@ -278,10 +278,12 @@ public final class ChatWeb {
         }
         final JsonObject body = body(exchange);
         final String text = body.has("text") ? body.get("text").getAsString() : "";
+        final long replyTo = body.has("replyTo") && body.get("replyTo").isJsonPrimitive()
+                ? Math.max(0L, body.get("replyTo").getAsLong()) : 0L;
         try {
             final ChatStore.Entry entry = guest
-                    ? service.sendFromWeb(guestKey(exchange), GUEST_NAME, null, text)
-                    : service.sendFromWeb(viewer.key(), viewer.name(), viewer.uuid(), text);
+                    ? service.sendFromWeb(guestKey(exchange), GUEST_NAME, null, text, replyTo)
+                    : service.sendFromWeb(viewer.key(), viewer.name(), viewer.uuid(), text, replyTo);
             final JsonObject out = ok();
             out.add("item", entryJson(entry));
             json(exchange, 200, out);
@@ -393,11 +395,18 @@ public final class ChatWeb {
     private static JsonObject entryJson(ChatStore.Entry e) {
         final JsonObject o = new JsonObject();
         o.addProperty("seq", e.seq());
+        o.addProperty("id", e.id());
         o.addProperty("ts", e.ts());
         o.addProperty("kind", e.kind());
         o.addProperty("name", e.name());
         o.addProperty("uuid", e.uuid());
         o.addProperty("text", e.text());
+        if (e.replyTo() > 0) {
+            o.addProperty("replyTo", e.replyTo());
+        }
+        if (e.deleted()) {
+            o.addProperty("deleted", true);
+        }
         return o;
     }
 

@@ -1,0 +1,6 @@
+{
+  "caihongcity.chatroom.url": "Chatroom: %s",
+  "caihongcity.chatroom.stats": "Chatroom: %s messages, %s online",
+  "caihongcity.chatroom.delete.done": "Retracted #%s (%s)",
+  "caihongcity.chatroom.delete.miss": "No message #%s, or it was already retracted"
+}

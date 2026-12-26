@@ -1,6 +1,6 @@
 # 彩虹市：网页门户（caihongcity-portal）
 
-给地图、聊天室这类需要网页的模组提供**同一个端口、同一套登录态、同一套账号**。只支持专用服务端。
+给地图这类需要网页的模组提供**同一个端口、同一套登录态、同一套账号**，同时**内置聊天室**并承担网页端的数据后端职责。只支持专用服务端。
 
 门户是地图等模块的**可选前置**：没装门户时，地图仍按自己的 `8888` 页面独立工作；门户不会被写进地图的 `depends`，最多出现在 `recommends`。
 
@@ -9,7 +9,7 @@
 - 配置：`config/caihongcity-portal/config.json`
 - 账号：`config/caihongcity-portal/accounts.json`
 - 网页登录有效期：默认 30 天，配置 `session_days` 可改；会话在内存，重启需重新登录
-- 页面：大厅 `/lobby`（`/` 同）/ 登录 `/login`，两页都可**整页替换**，见下
+- 页面：大厅 `/lobby`（`/` 同）/ 登录 `/login` / 聊天室 `/chat/`，前两页可**整页替换**，见下
 - 设计：见 [`../docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md)
 - 微软正版登录完整操作说明（Azure 注册、配置、排错）：见 [`../docs/MICROSOFT_LOGIN_SETUP.md`](../docs/MICROSOFT_LOGIN_SETUP.md)
 
@@ -22,7 +22,7 @@
 | 大厅（首页） | `/`、`/lobby` | 总是 |
 | 登录 | `/login` | 总是 |
 | 身份验证 | `/verify` | 总是（链接由游戏内 `/account` 生成） |
-| 聊天室 | `/chat/` | 装了 `caihongcity-chatroom` |
+| 聊天室 | `/chat/` | 总是（本模组内置） |
 | Dynmap | `/dynmap/` | 装了 dynmap |
 | Squaremap | `/squaremap/` | 装了 squaremap |
 | MTR 原版地图 | `/mtr/` | 装了 MTR 且**没装**彩虹市地图 |
@@ -102,7 +102,7 @@ const state = await fetch('/api/state').then(r => r.json());
 
 两者都**每次请求重读**，改完刷新浏览器即可，不用重启。分成两份是为了不让门户换肤波及别人的地图页。
 
-**各模块各一份，不共用**：聊天室是独立模组，样式在它自己的 `config/caihongcity-chatroom/custom.css`（门户模式下地址是 `/chat/custom.css`），门户这两份不会影响它。
+**按页面归属各一份，不共用**：聊天室虽然已经并进本模组，样式仍单独放 `config/caihongcity-chatroom/custom.css`（地址 `/chat/custom.css`），由聊天室自己发；门户这两份不会影响它，反之亦然。
 
 **加载顺序**：内置样式 → 对应的样式文件。同权重下你写的赢，不用 `!important`。
 
@@ -180,6 +180,9 @@ const state = await fetch('/api/state').then(r => r.json());
 ```text
 /account create <密码>
 /account change <旧密码> <新密码>
+/caihong chat url            # 聊天网页地址（/chc chat url 同效）
+/caihong chat stats          # 累计条数、在线人数
+/caihong chat delete <seq>   # 撤回消息，需权限 2
 ```
 
 两条命令都会生成 15 分钟有效的一次性浏览器验证链接；验证通过后操作才生效。
@@ -330,6 +333,92 @@ const state = await fetch('/api/state').then(r => r.json());
 
 安全边界：门户不接触微软密码，不保存微软 access token / refresh token；只保留验证结果与 Minecraft UUID。`client_secret` 只放服务端配置或环境变量，不写日志、不进 jar。
 
+## 聊天室（内置子页面 `/chat/`）
+
+聊天室在合并后成为门户的一部分：包 `com.caihongcity.portal.chat`，跟着门户跑在**同一个端口**（默认 `8890`），没有独立进程、没有第二个监听。`fabric.mod.json` 里也不再声明 `caihongcity_chatroom`。
+
+**单向**：游戏里玩家说的话会同步到网页；网页里说的话只在网页里。
+
+| 方向 | 行为 |
+| --- | --- |
+| 游戏 → 网页 | 玩家聊天实时推给网页，并存进记录文件 |
+| 网页 → 游戏 | **不回传**。网页发言不广播到游戏，也不写服务端日志，避免控制台被刷屏 |
+| 网页 → 网页 | 网页之间实时同步（SSE），刷新后从记录文件补历史 |
+| 记录 | 只保留最近 1024 条，存在 `config/caihongcity-chatroom/history.jsonl` |
+
+只镜像玩家聊天，**不镜像**进服/退服/死亡这类系统消息，也不镜像控制台 `say`。
+
+身份与发言：
+
+- 身份取门户会话（`Portal.session(exchange)`），登录了显示玩家名 + 头像；未登录显示「访客」且无头像。
+- `require_login_to_read=true`（默认）：页面照开、记录照看，访客只读，`/api/send` 返回 403「当前为只读模式，登录后才能发言」，输入框禁用。
+- `require_login_to_read=false`：访客可以「访客」身份发言。
+- 头像获取失败（离线 UUID、皮肤站没这个角色）时退回名字首字方块，不会破图。
+- 想对游戏里说话，请回游戏里说——网页是旁听席，不是麦克风。
+
+### 聊天室配置
+
+`config/caihongcity-chatroom/config.json`，首次启动自动生成；改完重启生效。合并后**不再有** `standalone_port` / `standalone_bind` / `nickname_*`（老配置里留着也不影响，只是不再读写）。
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `history_size` | `1024` | 保留条数，范围 16–8192；文件里也只有这么多行 |
+| `max_length` | `256` | 单条消息最大字符数，超出截断 |
+| `cooldown_ms` | `1000` | 同一账号两次发言的最小间隔 |
+| `stream_ping_seconds` | `15` | SSE 空闲心跳间隔，防代理掐断长连接 |
+| `stream_queue_size` | `128` | 每条 SSE 连接的待发队列长度，溢出丢弃最新 |
+| `sse_retry_ms` | `3000` | 浏览器断线后的重连间隔 |
+| `require_login_to_read` | `true` | 是否强制登录才能发言（页面不跳转、不拦截） |
+| `avatar_source` | `auto` | 头像来源：`auto` / `mojang` / `littleskin` / `off`，`auto` 跟随门户登录方式 |
+| `avatar_url` | 空 | 自定义头像模板，用 `{uuid}` 占位，非空时优先 |
+
+老版本升级时，配置里缺的新键会自动补写进文件，不用手动加。
+
+### 记录文件
+
+`config/caihongcity-chatroom/history.jsonl`，一行一条：
+
+```json
+{"seq":1,"ts":1796831037975,"kind":"chat","name":"Steve","uuid":"…","text":"你好"}
+```
+
+- `kind`：`chat`（游戏内聊天）/ `web`（网页发言）
+- `seq` 全局递增，重启接着文件里的最大值继续，网页用 `since` 增量补拉
+- 撤回以 `{"op":"delete","seq":N}` 事件行追加，回放时抹掉正文、保留序号
+- 追加到超过 `history_size` 时整体重写，文件里始终只有最近 N 条
+- 删掉文件等于清空历史，下次启动从 `seq = 1` 重新开始
+
+### 聊天室网页接口
+
+挂在 `/chat` 下：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/` | 聊天页 |
+| GET | `/api/state` | 登录状态、在线人数、上限、最新 `seq` |
+| GET | `/api/messages?since=` | 增量拉历史 |
+| GET | `/api/stream?since=` | SSE 实时推送 |
+| POST | `/api/send` | `{"text":"…"}`，需登录；校验 Origin |
+| GET | `/custom.css` | 聊天室样式（读 `config/caihongcity-chatroom/custom.css`） |
+
+### 聊天室样式
+
+```text
+config/caihongcity-chatroom/custom.css
+```
+
+- 路由 `/chat/custom.css`，首访自动写出带注释模板，之后每次请求重读。
+- `<body>` 带 `cc-page cc-page-chat` 标识；门户自己的页面改 `config/caihongcity-portal/pages/custom.css`，两边互不影响。
+- 可调变量：`--bg`、`--panel`、`--panel-2`、`--line`、`--text`、`--muted`、`--accent`、`--accent-2`、`--radius`、`--board-bg`、`--av-bg`、`--composer-bg`、`--input-bg`、`--input-text`、`--glow`。
+
+### 聊天室排错
+
+- **网页 404**：看启动日志有没有 `门户已注册子模块 chat → /chat/`，再看 `/api/state` 的 `modules` 里有没有 `chat`
+- **能看不能发**：`require_login_to_read=true` 时需要先登录门户
+- **网页里看不到游戏聊天**：确认 `history.jsonl` 有新行；只有玩家正常发言才触发
+- **想清空**：停服后删除 `history.jsonl`
+- **老服升级**：`config/caihongcity-chatroom/config.json` 里的 `standalone_port`（旧 8891）不再被监听，`ss -ltn` 只应看到门户端口
+
 ## 控制台汉化（ServerLang）
 
 命令回执改成「key + 中文兜底」：装了 [ServerLang](../docs/SERVERLANG_COMPAT.md) 时注册 `en_us` / `zh_cn`
@@ -375,3 +464,5 @@ const state = await fetch('/api/state').then(r => r.json());
 - 2026-12-13：内置页改为**浅色主题 + 顶部头图**：新增 `/hero.jpg` 路由（支持 `pages/hero.*` 覆盖，内置方块风占位图），头图向下渐隐到白色，正文卡片压在渐变下沿；大厅 / 登录 / 验证三页统一配色（白底、`#e3e8f2` 描边、蓝紫渐变按钮、16px 圆角卡片）。门户 README 新增「页面外观与头图」一节。
 
 - 2026-12-13：新增**样式自定义** `config/caihongcity-portal/pages/custom.css`（首启自动生成带注释模板，每次请求重读）：自动挂到门户三页、反代的 dynmap / squaremap / MTR 页面和挂载的聊天室；内置页把颜色/圆角/宽度/头图高度抽成 CSS 变量（`--accent`、`--radius`、`--card-w`、`--hero-h` 等），`<body>` 上加 `cc-page-<页面>` 标识用于分页覆盖。整页替换能力不变，两者可同时使用。
+
+- 2026-12-26：**聊天室并入本模组**。`caihongcity-chatroom` 的 8 个类迁到 `com.caihongcity.portal.chat`，由 `CaihongPortal` 在门户初始化后调用 `ChatroomModule.init()`；`settings.gradle` 去掉 `caihongcity-chatroom`，旧模块目录与 jar 一起删除。结果是一个模组、一个端口（8890）、一个入口：`/chat/` 由 `Portal.registerModule("chat", …)` 注册，身份取门户会话。删掉独立模式的 `StandaloneServer`、`standalone_port` / `standalone_bind` / `nickname_*` 配置读写与 `8891` 监听；配置与 `history.jsonl` 仍留在 `config/caihongcity-chatroom/`，老服数据不动。模组显示名改为「彩虹市：网页门户（含聊天室）」，id 仍是 `caihongcity_portal`。顺带修掉 `/caihong chat stats` 的 `%d` 占位符在控制台不替换（语言表统一用 `%s`），并把 `stats` / `delete.*` 三条文案补进 ServerLang 语言表（共 4 条）。

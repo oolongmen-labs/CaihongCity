@@ -86,3 +86,5 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
 - 2026-12-12：资源助手支持**清单签名（Ed25519）**：`tools/assets-host` 新增 `keygen`（私钥写文件、公钥打印），`scan`/`serve` 加 `--sign-key` 后产出 `manifest.json.sig`；客户端新增配置 `public_key`（配置文件或《模组菜单》设置页可改，支持整段 PEM 粘贴），非空即强制验签，`.sig` 缺失或验不过整份拒绝；签名模式下 `serve` 的清单版本号改用「文件数 + 最新 mtime」指纹，保证每次现算的字节一致。已用独立程序验证：正常清单 `verify=true`、改一字节 `false`。
 
 - 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
+
+- 2026-12-12：资源助手**全部可调项进配置**（配置文件 / 《模组菜单》/ 界面设置三页，保存即生效）：下载侧 `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`（0/1/多份带时间戳并自动裁剪）、`cleanup_part`、`part_keep_days`；安全侧 `allowed_dirs`、`allowed_extensions`、`allow_mods`；启动侧 `startup_mode`（只拉清单 / 拉清单并比对 / 都不做，旧键 `auto_check_on_start` 自动映射）；界面侧 `open_key`（按键名直接写进配置，`K`/`F7`/`right_shift` 均可）、`show_same`、`show_skipped`、`max_rows`、`language`（中英）。新增 `Net` 统一出口（超时/UA/代理），全部界面文案走 `Lang`，不再有写死的中文。

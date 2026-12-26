@@ -1,4 +1,4 @@
-package com.caihongcity.chatroom.web;
+package com.caihongcity.portal.chat.web;
 
 import java.util.UUID;
 

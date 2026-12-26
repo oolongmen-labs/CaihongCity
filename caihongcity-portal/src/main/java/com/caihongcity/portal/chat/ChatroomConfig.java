@@ -1,4 +1,4 @@
-package com.caihongcity.chatroom;
+package com.caihongcity.portal.chat;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -24,8 +24,6 @@ public final class ChatroomConfig {
     private final int historySize;
     private final int maxLength;
     private final int cooldownMs;
-    private final int port;
-    private final String bind;
     private final int nicknameSessionDays;
     private final int nicknameMaxLength;
     private final int streamPingSeconds;
@@ -35,15 +33,13 @@ public final class ChatroomConfig {
     private final String avatarSource;
     private final String avatarUrl;
 
-    private ChatroomConfig(int historySize, int maxLength, int cooldownMs, int port, String bind,
+    private ChatroomConfig(int historySize, int maxLength, int cooldownMs,
                            int nicknameSessionDays, int nicknameMaxLength, int streamPingSeconds,
                            int streamQueueSize, int sseRetryMs, boolean requireLoginToRead,
                            String avatarSource, String avatarUrl) {
         this.historySize = historySize;
         this.maxLength = maxLength;
         this.cooldownMs = cooldownMs;
-        this.port = port;
-        this.bind = bind;
         this.nicknameSessionDays = nicknameSessionDays;
         this.nicknameMaxLength = nicknameMaxLength;
         this.streamPingSeconds = streamPingSeconds;
@@ -67,8 +63,6 @@ public final class ChatroomConfig {
         int history = 1024;
         int maxLength = 256;
         int cooldown = 1000;
-        int port = 8891;
-        String bind = "0.0.0.0";
         int nickDays = 30;
         int nickMaxLength = 16;
         int pingSeconds = 15;
@@ -83,9 +77,7 @@ public final class ChatroomConfig {
                 history = clamp(o, "history_size", history, 16, 8192);
                 maxLength = clamp(o, "max_length", maxLength, 16, 512);
                 cooldown = clamp(o, "cooldown_ms", cooldown, 0, 60_000);
-                port = clamp(o, "standalone_port", port, 1024, 65_535);
                 nickDays = clamp(o, "nickname_session_days", nickDays, 1, 365);
-                bind = str(o, "standalone_bind", bind);
                 nickMaxLength = clamp(o, "nickname_max_length", nickMaxLength, 1, 32);
                 pingSeconds = clamp(o, "stream_ping_seconds", pingSeconds, 5, 120);
                 queueSize = clamp(o, "stream_queue_size", queueSize, 8, 4096);
@@ -99,9 +91,7 @@ public final class ChatroomConfig {
                 defaults.addProperty("history_size", history);
                 defaults.addProperty("max_length", maxLength);
                 defaults.addProperty("cooldown_ms", cooldown);
-                defaults.addProperty("standalone_port", port);
                 defaults.addProperty("nickname_session_days", nickDays);
-                defaults.addProperty("standalone_bind", bind);
                 defaults.addProperty("nickname_max_length", nickMaxLength);
                 defaults.addProperty("stream_ping_seconds", pingSeconds);
                 defaults.addProperty("stream_queue_size", queueSize);
@@ -124,9 +114,7 @@ public final class ChatroomConfig {
                 o.addProperty("history_size", history);
                 o.addProperty("max_length", maxLength);
                 o.addProperty("cooldown_ms", cooldown);
-                o.addProperty("standalone_port", port);
                 o.addProperty("nickname_session_days", nickDays);
-                o.addProperty("standalone_bind", bind);
                 o.addProperty("nickname_max_length", nickMaxLength);
                 o.addProperty("stream_ping_seconds", pingSeconds);
                 o.addProperty("stream_queue_size", queueSize);
@@ -138,9 +126,9 @@ public final class ChatroomConfig {
                 Files.writeString(path, GSON.toJson(o), StandardCharsets.UTF_8);
             }
         } catch (Exception e) {
-            CaihongChatroom.LOGGER.warn("读取 {} 失败，使用默认配置：{}", RELATIVE, e.toString());
+            ChatroomModule.LOGGER.warn("读取 {} 失败，使用默认配置：{}", RELATIVE, e.toString());
         }
-        final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown, port, bind, nickDays,
+        final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown, nickDays,
                 nickMaxLength, pingSeconds, queueSize, retryMs, requireLoginToRead, avatarSource, avatarUrl);
         instance = config;
         return config;
@@ -204,8 +192,6 @@ public final class ChatroomConfig {
     public int historySize() { return historySize; }
     public int maxLength() { return maxLength; }
     public int cooldownMs() { return cooldownMs; }
-    public int port() { return port; }
-    public String bind() { return bind; }
     public int nicknameSessionDays() { return nicknameSessionDays; }
     public int nicknameMaxLength() { return nicknameMaxLength; }
     public int streamPingSeconds() { return streamPingSeconds; }

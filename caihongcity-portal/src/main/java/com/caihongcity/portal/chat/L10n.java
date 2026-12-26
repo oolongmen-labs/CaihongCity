@@ -1,4 +1,4 @@
-package com.caihongcity.chatroom;
+package com.caihongcity.portal.chat;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -65,7 +65,7 @@ public final class L10n {
         }
         final Class<?> api = findApi();
         if (api == null) {
-            CaihongChatroom.LOGGER.warn("检测到 ServerLang，但没有认得的 API 类（包名又变了？），控制台文案保持原样");
+            ChatroomModule.LOGGER.warn("检测到 ServerLang，但没有认得的 API 类（包名又变了？），控制台文案保持原样");
             return 0;
         }
         final String apiVersion = apiVersion(api);
@@ -73,7 +73,7 @@ public final class L10n {
         final Method register = method(api, "register",
                 String.class, String.class, String.class);
         if (registerAll == null && register == null) {
-            CaihongChatroom.LOGGER.warn("ServerLang {} 没有可用的注册方法，控制台文案保持原样", apiVersion);
+            ChatroomModule.LOGGER.warn("ServerLang {} 没有可用的注册方法，控制台文案保持原样", apiVersion);
             return 0;
         }
 
@@ -90,7 +90,7 @@ public final class L10n {
                     count += table.size();
                     continue;
                 } catch (ReflectiveOperationException | RuntimeException e) {
-                    CaihongChatroom.LOGGER.warn("ServerLang registerAll({}) 失败，改用逐条注册：{}", language, e.toString());
+                    ChatroomModule.LOGGER.warn("ServerLang registerAll({}) 失败，改用逐条注册：{}", language, e.toString());
                 }
             }
             for (Map.Entry<String, String> entry : table.entrySet()) {
@@ -103,10 +103,10 @@ public final class L10n {
             }
         }
         if (!failed.isEmpty()) {
-            CaihongChatroom.LOGGER.warn("向 ServerLang 注册失败 {} 条：{}", failed.size(), String.join(", ", failed));
+            ChatroomModule.LOGGER.warn("向 ServerLang 注册失败 {} 条：{}", failed.size(), String.join(", ", failed));
         }
         if (count > 0) {
-            CaihongChatroom.LOGGER.info("已向 ServerLang（API {}）注册 {} 条控制台文案（{}）",
+            ChatroomModule.LOGGER.info("已向 ServerLang（API {}）注册 {} 条控制台文案（{}）",
                     apiVersion, count, String.join(", ", LANGUAGES));
             // 自检：有 hasTranslation 就问一句，注册表没吃进去时能第一时间发现
             final Method has = method(api, "hasTranslation", String.class, String.class);
@@ -114,7 +114,7 @@ public final class L10n {
                 try {
                     Object ok = has.invoke(null, LANGUAGES[0], checkKey());
                     if (Boolean.FALSE.equals(ok)) {
-                        CaihongChatroom.LOGGER.warn("ServerLang 回读 {} 失败，控制台可能仍显示原文", checkKey());
+                        ChatroomModule.LOGGER.warn("ServerLang 回读 {} 失败，控制台可能仍显示原文", checkKey());
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
                     // 自检失败不影响功能
@@ -166,7 +166,7 @@ public final class L10n {
         final Map<String, String> entries = new LinkedHashMap<>();
         try (InputStream in = L10n.class.getResourceAsStream(path)) {
             if (in == null) {
-                CaihongChatroom.LOGGER.debug("语言表不存在：{}", path);
+                ChatroomModule.LOGGER.debug("语言表不存在：{}", path);
                 return entries;
             }
             final JsonObject root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -177,7 +177,7 @@ public final class L10n {
                 entries.put(entry.getKey(), entry.getValue().getAsString());
             }
         } catch (Exception e) {
-            CaihongChatroom.LOGGER.warn("读取语言表 {} 失败：{}", path, e.toString());
+            ChatroomModule.LOGGER.warn("读取语言表 {} 失败：{}", path, e.toString());
         }
         return entries;
     }

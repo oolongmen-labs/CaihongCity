@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "caihongcity_portal",
   "version": "${version}",
-  "name": "彩虹市：网页门户",
-  "description": "专用服务端的统一网页入口：单端口、子页面注册、统一账号与登录会话。",
+  "name": "彩虹市：网页门户（含聊天室）",
+  "description": "专用服务端的统一网页入口与网页数据后端：单端口（默认 8890）、子页面注册、统一账号与登录会话；聊天室作为 /chat/ 子页面内置，游戏聊天单向同步到网页并独立落盘，网页发言不回传游戏、不写控制台日志。",
   "authors": [
     "CaihongCity"
   ],

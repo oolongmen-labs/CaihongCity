@@ -1,6 +1,6 @@
 # 彩虹市：网页门户（caihongcity-portal）
 
-专用服务端的前置模组，给地图、聊天室这类需要网页的模块提供**同一个端口、同一套登录态、同一套账号**。
+专用服务端的前置模组，给地图这类需要网页的模块提供**同一个端口、同一套登录态、同一套账号**；聊天室已并入本模组，作为 `/chat/` 子页面，同时让门户成为网页端的数据传输工具（后端）。
 
 - 模块目录：`caihongcity-portal`
 - mod id：`caihongcity_portal`
@@ -11,7 +11,7 @@
 
 ## 1. 为什么需要它
 
-地图原来接管 MTR 的 8888，聊天室如果再做一套登录就变成「每个模块一个端口、一套账号、一次登录」。
+地图原来接管 MTR 的 8888，聊天室原本自带 8891 与昵称登录，于是变成「每个模块一个端口、一套账号、一次登录」。
 门户把网页层收拢成一层：
 
 - 一个监听端口，模块按路径前缀挂载（`/map/`、`/chat/`），资源也按 `/{module}/assets/…` 隔离
@@ -160,11 +160,13 @@
 | `/api/microsoft/start?token=` | 发起微软授权跳转 | 凭 token |
 | `/api/microsoft/callback` | 微软 OAuth 回调，完成验证 | 凭一次性 state |
 | `/map/…` | 地图模块（后续迁入；未装门户时地图仍用 8888） | 由模块决定 |
-| `/chat/…` | 聊天室模块（永远可打开；`require_login_to_read` 为真时访客只读，为假时访客可以「访客」身份发言） | 由模块决定 |
+| `/chat/…` | 聊天室（本模组内置，`com.caihongcity.portal.chat`；永远可打开；`require_login_to_read` 为真时访客只读，为假时访客可以「访客」身份发言） | 由聊天室自己决定 |
 
 地图迁入时，门户还需要把页面里用到的 `/mtr/api/*` 反代到 MTR 自己的 `8888`。
 
 ## 7. 给子模块的 API
+
+> 聊天室就是这套 API 的第一个内部使用者：`ChatroomModule` 在门户初始化后调用 `Portal.registerModule("chat", "聊天室", "/chat/", false, handler)`，处理器里用 `Portal.session(exchange)` 取当前登录身份。
 
 ```java
 // 匿名可访问
@@ -229,7 +231,7 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
   - `GET /maps.css` → `pages/maps.css`：反代来的 dynmap / squaremap / MTR 页面（`ReverseProxy.rewriteHtml`，本来就缓冲 HTML 改写，多插一个 `<link>` 不增加阻塞）。
 - 都**每次请求重读**（`Cache-Control: no-cache`）；文件不在就发 jar 内置模板，首启把两份模板都写进 `pages/`。
 - 注入位置：`</head>` 前，排在页面自带 `<style>` 之后 —— 同权重下服主写的覆盖内置样式，不需要 `!important`。
-- **跨模组不共用**：聊天室是独立模组，样式在 `config/caihongcity-chatroom/custom.css`，门户模式下由它自己提供 `/chat/custom.css`，门户这两份不注入聊天页。
+- **按页面归属分文件**：聊天室虽与门户同模块，样式仍单独放 `config/caihongcity-chatroom/custom.css`（路由 `/chat/custom.css`），由聊天室自己发；门户这两份不注入聊天页。
 - 页面标识：`<body class="cc-page cc-page-<页面>">`；地图页额外带 `cc-page-map`，聊天室带 `cc-page-chat`。
 - 主题变量：内置页把主色、圆角、内容宽度、头图高度与渐隐层都写成 CSS 变量，`custom.css` 里重写 `:root` 即整站换肤。
 - 与整页替换的关系：整页替换管结构与内容，`custom.css` 管外观，两者叠加，互不影响。
@@ -279,7 +281,7 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 | 大厅 | `/`、`/lobby` | 门户内置 |
 | 登录 | `/login` | 门户内置 |
 | 身份验证 | `/verify` | 门户内置，链接由游戏内 `/account` 生成 |
-| 聊天室 | `/chat/` | `caihongcity-chatroom` 注册的模块 |
+| 聊天室 | `/chat/` | 本模组内置，启动时 `Portal.registerModule` 注册 |
 | Dynmap | `/dynmap/` | 反代（装了 dynmap 才出现） |
 | Squaremap | `/squaremap/` | 反代（装了 squaremap 才出现） |
 | MTR 原版 | `/mtr/` | 反代（装了 MTR 且**没装**彩虹市地图才出现） |
@@ -292,5 +294,6 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 - 只支持专用服务端；集成服务器 / LAN 不启动网页，也不会注册注册入口
 - Microsoft 验证需要服主自己的 Azure 应用（client id / secret / 回调域名）；没配置时该 Provider 不可用
 - Yggdrasil 服必须真的用 Yggdrasil 登录（authlib-injector / LittleSkin）；微软服必须 `online-mode=true` 或代理转发正版 UUID。离线模式下游戏 UUID 与验证档案不同，验证会拒绝
-- 地图尚未迁入 `/map/`，聊天室尚未重建；门户对地图是可选前置，地图现在仍按自己的 8888 页面独立工作
+- 地图尚未迁入 `/map/`；门户对地图是可选前置，地图现在仍按自己的 8888 页面独立工作
+- 聊天室已并入门户（单模组、单端口 8890）：配置与记录文件仍留在 `config/caihongcity-chatroom/`，模块 id 仍为 `caihongcity_portal`
 - 会话不落盘，重启后需重新登录

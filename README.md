@@ -12,8 +12,7 @@
 | 地图 | `caihongcity-map` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，含 RMP 导入与两图车站绑定，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
-| 网页门户 | `caihongcity-portal` | 专用服务端的统一网页入口：单端口、子页面注册、账号注册/登录/改密，供地图、聊天室等模块复用，见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
-| 聊天室 | `caihongcity-chatroom` | 网页侧聊天：游戏聊天同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
+| 网页门户（含聊天室） | `caihongcity-portal` | 专用服务端的统一网页入口与**网页数据后端**：单端口 8890、子页面注册、账号注册/登录/改密，供地图等模块复用；内置聊天室挂 `/chat/`，游戏聊天单向同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)、[`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 
 后续模块（待建）：城市、商业。
 
@@ -140,15 +139,14 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 官方线路图功能研判 | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 官方页面功能清单、API 形状与证据 | 还原官方功能、核对接口行为 |
 | 线路图主题可行性 | `docs/TRANSIT_MAP_THEME.md` | 注入式改样式 vs 整页替换的边界与成本 | 决定主题方案、评估 CSS 能改什么 |
 | RMP 导入设计 | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON 契约、渲染、orphan、车站绑定与分期 | 导入/渲染 RMP，或改绑定规则 |
-| 链路状态 | `docs/STATUS.md` | 九条链路（门户/反代/地图/聊天室/交通/货币/兼容/存档/构建）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
+| 链路状态 | `docs/STATUS.md` | 九条链路（门户/反代/地图/聊天室（门户内置）/交通/货币/兼容/存档/构建）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
 | 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
 | 网页登录重构（设计稿） | `docs/PORTAL_LOGIN_REDESIGN.md` | 配对码 + 口令 + 恢复码的完整流程、与现有账号/会话的对接点、安全边界、分步实施与验收命令 | **不想给每个服主配 OAuth、又要有登录**时看 |
 | 控制台汉化兼容 | `docs/SERVERLANG_COMPAT.md` | 命令文案的 key + 兜底机制、语言表放哪、覆盖与不覆盖范围、加新文案步骤、复验命令 | 装/升级 serverlang、控制台语言不对、想加新文案 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
 | LittleSkin 设备码登录 | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth 应用注册与白名单、`yggdrasil_connect` 配置、预期效果、安全边界、排错、自测命令 | **部署 LittleSkin 登录、玩家不想把密码填进门户时** |
-| 门户模块 | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口 | 安装/运维门户 |
-| 聊天室模块 | `caihongcity-chatroom/README.md` | 聊天室两种模式、单向规则、配置、记录文件、接口与排错 | 部署聊天室、改记录上限或排查收发问题 |
+| 门户模块（含聊天室） | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口；聊天室的单向规则、配置、记录文件、接口与排错 | 安装/运维门户、改聊天记录上限或排查收发问题 |
 | OPanel 扩展 | `caihongcity-map-opanel/README.md` | OPanel 扩展安装、依赖与登录态 | 安装/升级 OPanel 扩展 |
 | 交通模块 | `caihongcity-transit/README.md` | 交通骨架边界、配置目录、构建 | 开发交通玩法 |
 | 内置示例说明 | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | 内置线路图示例的文件结构与替换方式 | 修改随包默认页面 |
@@ -186,8 +184,7 @@ Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi
 | Map | `caihongcity-map` | Add-on for MTR 4.0.5: replaces MTR's web map page with a customizable page, including RMP import and station binding between the two maps, see [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | Map · route tool (OPanel extension) | `caihongcity-map-opanel` | Mounts the route tool as a page inside the OPanel dashboard; without OPanel the map mod serves the same tool on its own port |
 | Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
-| Web portal | `caihongcity-portal` | Single web entry for dedicated servers: one port, sub-page registration, account register/login/change-password, reused by map, chatroom and others, see [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
-| Chatroom | `caihongcity-chatroom` | Web-side chat: in-game chat mirrored to the web and persisted (latest 1024 lines), web messages are never sent back into the game, see [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
+| Web portal (with chatroom) | `caihongcity-portal` | Single web entry and **web data backend** for dedicated servers: one port (8890), sub-page registration, account register/login/change-password, reused by the map and others; the chatroom is built in at `/chat/` (in-game chat mirrored one-way to the web, latest 1024 lines, web messages never sent back into the game), see [`caihongcity-portal/README.md`](caihongcity-portal/README.md) and [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 
 Planned modules (not created yet): city, commerce.
 
@@ -321,8 +318,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | ServerLang compatibility | `docs/SERVERLANG_COMPAT.md` | Key + fallback mechanism for command text, where the language tables live, what is covered, how to add a message, how to re-verify | Installing/upgrading serverlang, wrong console language, adding a message |
 | Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
 | LittleSkin device-code login | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth app registration and whitelist, `yggdrasil_connect` config, expected behaviour, security boundary, troubleshooting, self-test commands | **Deploying LittleSkin login, or players do not want to type their password into the portal** |
-| Portal module | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points | Installing/operating the portal |
-| Chatroom module | `caihongcity-chatroom/README.md` | Two chatroom modes, one-way rule, config, history file, API and troubleshooting | Deploying the chatroom, changing the history cap, debugging send/receive |
+| Portal module (with chatroom) | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points; chatroom one-way rule, config, history file, API and troubleshooting | Installing/operating the portal, changing the chat history cap, debugging send/receive |
 | OPanel extension | `caihongcity-map-opanel/README.md` | Extension install, dependencies and login state | Installing/upgrading the OPanel extension |
 | Transit module | `caihongcity-transit/README.md` | Skeleton boundaries, config directory, build | Developing transit gameplay |
 | Bundled sample | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | File layout of the bundled route page and how to replace it | Editing the bundled default page |
@@ -351,6 +347,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 ---
 
 ## 变更记录（仅中文）
+
+- 2026-12-26：**聊天室并入门户**，两模块合成一个模组、一个端口。`caihongcity-chatroom` 的 8 个类迁到 `caihongcity-portal` 的 `com.caihongcity.portal.chat`，`CaihongPortal` 在门户初始化后调用 `ChatroomModule.init()`；`/chat/` 改由 `Portal.registerModule("chat", "聊天室", "/chat/", false, handler)` 注册，身份取 `Portal.session(exchange)`。删掉独立模式宿主 `StandaloneServer` 与 `standalone_port` / `standalone_bind` / `nickname_*` 配置读写，`8891` 不再监听；配置与 `history.jsonl` 仍在 `config/caihongcity-chatroom/`，老服数据与记录不动（老配置里的这几个键留着也不报错）。模组显示名改为「彩虹市：网页门户（含聊天室）」，id 仍是 `caihongcity_portal`，`settings.gradle` 去掉 `caihongcity-chatroom`，旧模块目录与 jar 一起删除，新 jar 仍入库。顺带修掉 `/caihong chat stats` 控制台 `%d` 不替换的问题（语言表统一 `%s`，并补齐 `stats` / `delete.*` 文案共 4 条）。测试服实测：`ss -ltn` 只剩 8890，`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0` 均 200，`8891` 无监听。文档同步：本文件模块表与文档索引、`docs/PORTAL_DESIGN.md`、`docs/COMMANDS_REFERENCE.md`、`docs/STATUS.md`、`caihongcity-portal/README.md`。
 
 - 2026-12-26：**删除投影仪模块** `caihongcity-projector`（方块、配方、渲染、GIF/WebP 解码、白名单与 `NOTICE.md` 一并移除，jar 同步出库）。该模块的命令（`/caihong projector set|get|clear|list`）此前只在 `COMMANDS.md` 里规划、从未注册，因此不涉及命令下线；旧存档里的投影仪方块会按原版「未知方块」处理。同步清理：`settings.gradle`、README 模块表与图标表（「三枚图标」改两枚）、`docs/COMMANDS.md`、`docs/COMMANDS_REFERENCE.md`、`docs/STATUS.md`（链路 11 条 → 9 条并重编号）。
 
@@ -388,5 +386,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-12：补**资源助手测试文档** [`docs/ASSETS_HELPER_TESTING.md`](docs/ASSETS_HELPER_TESTING.md)：服务端 `curl` 自测（两次 scan 哈希一致、`Range` 206、越界 404、签名验签）、12 条客户端用例（清单加载/三入口/默认勾选/落盘/SHA 一致/幂等/变更只下一条/断点续传/签名四种场景/越界拒绝/不合规仅提示/版本过滤/设置生效）、判据速查与排错表；仓库内置 `tools/assets-host/example/`（两个小文件 + 清单）供五分钟冒烟；`docs/STATUS.md` 新增第 11 条「资源助手」链路，`docs/COMMANDS.md` 记录 `/caihong assets` 为客户端命令。
 
 - 2026-12-12：资源助手改为**清单式勾选下载**：新增「下载文件」界面（标题屏幕左下角按钮、物品栏界面左下角按钮、`/caihong assets`，`/caihong assets sync` 打开即下），每行一个复选框，默认勾选「合规 + 本地不存在」的文件，支持全选/清空/滚轮翻页；勾到不合规项给提示但不阻止下载。合规范围默认改为**所有目录 + 所有后缀**（`allowed_dirs`、`allowed_extensions` 留空即全放开，`allow_mods` 关掉只影响提示）。同时**删除 `root` 配置**：落盘根永远是当前版本文件夹，`..`/绝对路径/盘符与越界一律硬拒绝，这三条没有任何开关。
-
-- 2026-12-12：资源助手**全部可调项进配置**（配置文件 / 《模组菜单》/ 界面设置三页，保存即生效）：下载侧 `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`（0/1/多份带时间戳并自动裁剪）、`cleanup_part`、`part_keep_days`；安全侧 `allowed_dirs`、`allowed_extensions`、`allow_mods`；启动侧 `startup_mode`（只拉清单 / 拉清单并比对 / 都不做，旧键 `auto_check_on_start` 自动映射）；界面侧 `open_key`（按键名直接写进配置，`K`/`F7`/`right_shift` 均可）、`show_same`、`show_skipped`、`max_rows`、`language`（中英）。新增 `Net` 统一出口（超时/UA/代理），全部界面文案走 `Lang`，不再有写死的中文。

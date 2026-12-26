@@ -1,4 +1,4 @@
-package com.caihongcity.chatroom;
+package com.caihongcity.portal.chat;
 
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.server.MinecraftServer;
@@ -21,10 +21,18 @@ import java.util.function.Consumer;
  */
 public final class ChatService {
 
+    /** 同一作者重复内容抑制窗口：双击、断线重试都落在这段时间里。 */
+    private static final long DEDUPE_MS = 3_000L;
+
+    /** 上一次发送的正文，用于重复抑制。 */
+    private record LastSent(String text, long at) {
+    }
+
     private final ChatStore store;
     private final ChatroomConfig config;
     private final List<Consumer<ChatStore.Entry>> listeners = new CopyOnWriteArrayList<>();
     private final Map<String, Long> lastSend = new ConcurrentHashMap<>();
+    private final Map<String, LastSent> lastText = new ConcurrentHashMap<>();
     private volatile MinecraftServer server;
 
     public ChatService(ChatStore store, ChatroomConfig config) {
@@ -85,10 +93,18 @@ public final class ChatService {
     /**
      * 网页发言：只落库 + 推给网页，不进游戏。
      *
-     * @param key 限流键（账号 UUID），同一账号 {@code cooldown_ms} 内只收一条
-     * @throws IllegalStateException 触发限流或内容为空
+     * <p>借鉴主流聊天的三件套，避免重复和误触：</p>
+     * <ul>
+     *   <li><b>限流</b>：同一 {@code key} 在 {@code cooldown_ms} 内只收一条；</li>
+     *   <li><b>重复抑制</b>：同一作者 3 秒内发完全相同的内容视为重发（双击 / 断线重试），直接拒绝；</li>
+     *   <li><b>引用</b>：{@code replyTo} 指向的消息必须存在且未撤回，否则降级成普通消息。</li>
+     * </ul>
+     *
+     * @param key     限流键（账号 UUID / 昵称 / 访客 IP），同一账号 {@code cooldown_ms} 内只收一条
+     * @param replyTo 引用的 {@code seq}，{@code 0} 表示不引用
+     * @throws IllegalStateException 触发限流、重复或内容为空
      */
-    public ChatStore.Entry sendFromWeb(String key, String name, UUID uuid, String raw) {
+    public ChatStore.Entry sendFromWeb(String key, String name, UUID uuid, String raw, long replyTo) {
         final String text = truncate(clean(raw));
         if (text.isEmpty()) {
             throw new IllegalStateException("内容为空");
@@ -98,8 +114,42 @@ public final class ChatService {
         if (last != null && now - last < config.cooldownMs()) {
             throw new IllegalStateException("发得太快了，稍等一下");
         }
+        final long target = resolveReply(replyTo);
+        final LastSent prev = lastText.get(key);
+        if (prev != null && prev.text().equals(text) && now - prev.at() < DEDUPE_MS) {
+            throw new IllegalStateException("刚刚已经发过同样的内容");
+        }
         lastSend.put(key, now);
-        return publish(store.add("web", name, uuid == null ? "" : uuid.toString(), text));
+        lastText.put(key, new LastSent(text, now));
+        return publish(store.add("web", name, uuid == null ? "" : uuid.toString(), text, target));
+    }
+
+    public ChatStore.Entry sendFromWeb(String key, String name, UUID uuid, String raw) {
+        return sendFromWeb(key, name, uuid, raw, 0L);
+    }
+
+    /** 引用目标必须存在且未撤回；不合法的引用静默降级为普通消息。 */
+    private long resolveReply(long replyTo) {
+        if (replyTo <= 0) {
+            return 0L;
+        }
+        final ChatStore.Entry target = store.find(replyTo);
+        return target == null || target.deleted() ? 0L : replyTo;
+    }
+
+    /**
+     * 撤回一条消息（软删除）：正文清空、保留序号与作者，网页收到一次「已撤回」更新。
+     *
+     * <p>只在内存与聊天记录文件里生效，不打印消息正文，也不写服务端日志。</p>
+     *
+     * @return 撤回后的条目；不存在或已撤回返回 {@code null}
+     */
+    public ChatStore.Entry retract(long seq) {
+        final ChatStore.Entry entry = store.tombstone(seq);
+        if (entry != null) {
+            publish(entry);
+        }
+        return entry;
     }
 
     private ChatStore.Entry publish(ChatStore.Entry entry) {
