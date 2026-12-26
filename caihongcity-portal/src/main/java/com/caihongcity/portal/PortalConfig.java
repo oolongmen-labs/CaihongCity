@@ -10,6 +10,8 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -41,6 +43,7 @@ public final class PortalConfig {
     private final String microsoftRedirectUri;
     private final String microsoftTenant;
     private final Connect connect;
+    private final Pairing pairing;
     /** 配置里手写的首页入口，启动时注册到门户。 */
     private final java.util.List<String[]> extraLinks;
 
@@ -48,7 +51,7 @@ public final class PortalConfig {
                          int loginMaxAttempts, int loginWindowSeconds, int pendingMaxAttempts,
                          int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
                          String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
-                         String microsoftTenant, Connect connect,
+                         String microsoftTenant, Connect connect, Pairing pairing,
                          java.util.List<String[]> extraLinks) {
         this.port = port;
         this.bind = bind;
@@ -67,6 +70,7 @@ public final class PortalConfig {
         this.microsoftRedirectUri = microsoftRedirectUri;
         this.microsoftTenant = microsoftTenant;
         this.connect = connect;
+        this.pairing = pairing;
         this.extraLinks = java.util.List.copyOf(extraLinks);
     }
 
@@ -105,6 +109,11 @@ public final class PortalConfig {
         String connectScopes = "openid Yggdrasil.PlayerProfiles.Select";
         String connectAuthorize = "https://littleskin.cn/oauth/authorize";
         String connectToken = "https://littleskin.cn/oauth/token";
+        boolean pairingEnabled = true;
+        int pairTtl = 300;
+        int pairAttempts = 3;
+        int pairWindow = 300;
+        String pairSecret = "";
         final java.util.List<String[]> extraLinks = new java.util.ArrayList<>();
 
         try {
@@ -134,6 +143,7 @@ public final class PortalConfig {
                 def.add("yggdrasil_connect", connectDefaults(connectClientId, connectClientSecret,
                         connectTitle, connectFlow, connectRedirectUri, connectDiscoveryUrl,
                         connectScopes, connectAuthorize, connectToken));
+                def.add("pairing", pairingDefaults(true, 300, 3, 300, ""));
                 def.add("links", new JsonArray());
                 Files.writeString(path, GSON.toJson(def) + System.lineSeparator(), StandardCharsets.UTF_8);
             } else {
@@ -195,6 +205,45 @@ public final class PortalConfig {
                     msRedirectUri = str(ms, "redirect_uri", msRedirectUri);
                     msTenant = str(ms, "tenant", msTenant);
                 }
+                // 游戏内登录码（配对码）：老配置没有这一段就补写默认块并生成密钥
+                if (!o.has("pairing") || !o.get("pairing").isJsonObject()) {
+                    o.add("pairing", pairingDefaults(true, pairTtl, pairAttempts, pairWindow, ""));
+                    Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
+                }
+                {
+                    final JsonObject pair = o.getAsJsonObject("pairing");
+                    if (pair.has("enabled")) {
+                        try {
+                            pairingEnabled = pair.get("enabled").getAsBoolean();
+                        } catch (Exception ignored) {
+                            pairingEnabled = true;
+                        }
+                    }
+                    pairTtl = clamp(pair, "code_ttl_seconds", pairTtl, 60, 3600);
+                    pairAttempts = clamp(pair, "max_attempts", pairAttempts, 1, 20);
+                    pairWindow = clamp(pair, "window_seconds", pairWindow, 10, 86_400);
+                    pairSecret = str(pair, "code_secret", "");
+                    boolean fill = !pair.has("enabled") || !pair.has("code_ttl_seconds")
+                            || !pair.has("max_attempts") || !pair.has("window_seconds");
+                    if (pairSecret.isBlank()) {
+                        pairSecret = newSecret();
+                        fill = true;
+                    }
+                    if (fill) {
+                        final JsonObject filled = pairingDefaults(pairingEnabled, pairTtl, pairAttempts, pairWindow, pairSecret);
+                        for (String key : filled.keySet()) {
+                            if (!pair.has(key)) {
+                                pair.add(key, filled.get(key));
+                            }
+                        }
+                        pair.addProperty("enabled", pairingEnabled);
+                        pair.addProperty("code_ttl_seconds", pairTtl);
+                        pair.addProperty("max_attempts", pairAttempts);
+                        pair.addProperty("window_seconds", pairWindow);
+                        pair.addProperty("code_secret", pairSecret);
+                        Files.writeString(path, GSON.toJson(o) + System.lineSeparator(), StandardCharsets.UTF_8);
+                    }
+                }
                 // 老配置没有这一段，补写默认块，服主能在文件里看到要填哪个键
                 if (!o.has("yggdrasil_connect") || !o.get("yggdrasil_connect").isJsonObject()) {
                     o.add("yggdrasil_connect", connectDefaults(connectClientId, connectClientSecret,
@@ -241,7 +290,8 @@ public final class PortalConfig {
                 msClientId, msClientSecret, msRedirectUri, msTenant,
                 new Connect(connectClientId, connectClientSecret, connectTitle, connectFlow,
                         connectRedirectUri, connectDiscoveryUrl, connectScopes,
-                        connectAuthorize, connectToken), extraLinks);
+                        connectAuthorize, connectToken),
+                new Pairing(pairingEnabled, pairTtl, pairAttempts, pairWindow, pairSecret), extraLinks);
         return instance;
     }
 
@@ -309,6 +359,42 @@ public final class PortalConfig {
 
     /** LittleSkin（Yggdrasil Connect）配置。 */
     public Connect connect() { return connect; }
+
+    /** 游戏内登录码（配对码）配置。 */
+    public Pairing pairing() { return pairing; }
+
+    public boolean pairingEnabled() { return pairing != null && pairing.enabled(); }
+    public int pairingCodeTtlSeconds() { return pairing == null ? 300 : pairing.codeTtlSeconds(); }
+    public int pairingMaxAttempts() { return pairing == null ? 3 : pairing.maxAttempts(); }
+    public int pairingWindowSeconds() { return pairing == null ? 300 : pairing.windowSeconds(); }
+    /** 登录码摘要用的服务端密钥（空串表示没配，此时拒绝发码）。 */
+    public String pairingSecret() { return pairing == null ? "" : pairing.codeSecret(); }
+
+    private static String newSecret() {
+        final byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static JsonObject pairingDefaults(boolean enabled, int ttl, int attempts, int window, String secret) {
+        final JsonObject o = new JsonObject();
+        o.addProperty("enabled", enabled);
+        o.addProperty("code_ttl_seconds", ttl);
+        o.addProperty("max_attempts", attempts);
+        o.addProperty("window_seconds", window);
+        o.addProperty("code_secret", secret);
+        return o;
+    }
+
+    /**
+     * 游戏内登录码（配对码）：玩家在游戏里敲 {@code /account code} 领 8 位码，网页凭码建号或重设密码。
+     *
+     * <p>{@code code_secret} 是码摘要的 HMAC 密钥，首启自动生成；改了它等于作废所有未用的码。
+     * {@code enabled=false} 可以整体关掉这条注册路径（回到只走 OAuth 的老流程）。</p>
+     */
+    public record Pairing(boolean enabled, int codeTtlSeconds, int maxAttempts, int windowSeconds,
+                          String codeSecret) {
+    }
 
     /** LittleSkin OAuth 应用 ID，空表示没配置这种登录方式。 */
     public String connectClientId() { return connect == null ? "" : connect.clientId(); }

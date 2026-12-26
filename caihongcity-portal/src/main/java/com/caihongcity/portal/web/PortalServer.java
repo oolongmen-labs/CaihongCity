@@ -4,6 +4,7 @@ import com.caihongcity.portal.CaihongPortal;
 import com.caihongcity.portal.Portal;
 import com.caihongcity.portal.PortalConfig;
 import com.caihongcity.portal.account.AccountStore;
+import com.caihongcity.portal.account.CodeStore;
 import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.PasswordHash;
 import com.caihongcity.portal.account.SessionStore;
@@ -50,23 +51,28 @@ public final class PortalServer {
     private final PendingStore pending;
     private final SessionStore sessions;
     private final VerificationProvider provider;
+    /** 游戏内登录码；null 表示这条注册路径被关掉（pairing.enabled=false 或密钥缺失）。 */
+    private final CodeStore codes;
     private final MicrosoftFlowStore microsoftFlows = new MicrosoftFlowStore();
     private final DeviceFlowStore deviceFlows = new DeviceFlowStore();
     /** 长轮询在服务端最多等多久：等于 LittleSkin 设备码最短有效期的一半，够久又不占线程太久。 */
     private static final long DEVICE_WAIT_MS = 20_000L;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
+    /** 登录码试错：按来源 IP 计，不用码做 key（不存在的码没有条目可计）。 */
+    private final Map<String, Fail> pairFails = new ConcurrentHashMap<>();
     private HttpServer server;
     private ExecutorService pool;
     private volatile boolean running;
 
     public PortalServer(PortalConfig config, AccountStore accounts, PendingStore pending,
-                        SessionStore sessions, VerificationProvider provider) {
+                        SessionStore sessions, VerificationProvider provider, CodeStore codes) {
         this.config = config;
         this.accounts = accounts;
         this.pending = pending;
         this.sessions = sessions;
         this.provider = provider;
+        this.codes = codes;
     }
 
     public synchronized void start() {
@@ -131,6 +137,10 @@ public final class PortalServer {
             }
             if (path.equals("/api/logout")) {
                 logout(ex);
+                return;
+            }
+            if (path.equals("/api/pair")) {
+                pair(ex);
                 return;
             }
             if (path.equals("/api/pending")) {
@@ -199,7 +209,11 @@ public final class PortalServer {
         p.addProperty("browserFlow", provider.browserFlow());
         p.addProperty("deviceFlow", deviceFlow());
         out.add("provider", p);
-        out.addProperty("registrationEnabled", provider.available());
+        final JsonObject pairing = new JsonObject();
+        pairing.addProperty("enabled", codes != null);
+        pairing.addProperty("codeTtlSeconds", config.pairingCodeTtlSeconds());
+        out.add("pairing", pairing);
+        out.addProperty("registrationEnabled", provider.available() || codes != null);
         final JsonArray arr = new JsonArray();
         for (Portal.Module m : Portal.modules()) {
             final JsonObject o = new JsonObject();
@@ -267,6 +281,75 @@ public final class PortalServer {
         ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
         final JsonObject out = ok();
         out.addProperty("name", account.get().name());
+        json(ex, 200, out);
+    }
+
+    /**
+     * {@code POST /api/pair {code, password}}：用游戏内登录码建号或重设密码，并当场发会话。
+     *
+     * <p>码由 {@code /account code} 发、绑定 UUID，所以网页侧无法指定「我要注册成谁」；
+     * 码一次性、按 IP 限错。已有账号时按「重设密码」处理：吊销旧会话 + 换新密码。</p>
+     */
+    private void pair(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        if (codes == null) {
+            json(ex, 503, error("服务器没有开启游戏内登录码（pairing.enabled=false）"));
+            return;
+        }
+        final String ip = ex.getRemoteAddress().getAddress().getHostAddress();
+        final String key = ip + "|pair";
+        if (tooMany(pairFails, key, config.pairingMaxAttempts(), config.pairingWindowSeconds())) {
+            json(ex, 429, error("登录码试错次数太多，请 " + retryHint(config.pairingWindowSeconds()) + "后再试"));
+            return;
+        }
+        final JsonObject body = body(ex);
+        final String raw = body.has("code") ? body.get("code").getAsString().trim() : "";
+        final String password = body.has("password") ? body.get("password").getAsString() : "";
+        if (password.length() < config.minPasswordLength() || password.length() > 64) {
+            json(ex, 400, error("密码长度需要在 " + config.minPasswordLength() + "–64 个字符之间"));
+            return;
+        }
+        final CodeStore.Redeemed redeemed = codes.redeem(raw);
+        if (redeemed.result() != CodeStore.Result.OK) {
+            recordFail(pairFails, key, config.pairingWindowSeconds());
+            json(ex, 401, error(redeemed.result() == CodeStore.Result.EXPIRED
+                    ? "登录码已过期，请回游戏重新输入 /account code"
+                    : "登录码无效或已经用过，请回游戏重新输入 /account code"));
+            return;
+        }
+        pairFails.remove(key);
+        final UUID uuid = redeemed.uuid();
+        if (password.equalsIgnoreCase(redeemed.name())) {
+            json(ex, 400, error("密码不能和角色名相同，请回游戏重新输入 /account code 再来一次"));
+            return;
+        }
+        final PasswordHash.Record hash = PasswordHash.create(password);
+        final boolean existing = accounts.exists(uuid);
+        if (existing) {
+            if (!accounts.changePassword(uuid, hash)) {
+                json(ex, 500, error("重设密码失败，请稍后再试"));
+                return;
+            }
+            sessions.revokeAll(uuid);
+        } else if (!accounts.create(uuid, redeemed.name(), hash, "pairing")) {
+            json(ex, 409, error("该角色或名字已经被占用，请联系管理员"));
+            return;
+        }
+        final String token = sessions.create(uuid, redeemed.name()).token();
+        ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
+        CaihongPortal.LOGGER.info("网页登录码已使用：{}（{}）{}", redeemed.name(), uuid,
+                existing ? "，重设了密码" : "，新建账号");
+        final JsonObject out = ok();
+        out.addProperty("name", redeemed.name());
+        out.addProperty("uuid", uuid.toString());
+        out.addProperty("mode", existing ? "reset" : "create");
         json(ex, 200, out);
     }
 
@@ -630,26 +713,37 @@ public final class PortalServer {
     }
 
     private boolean tooManyFails(String key) {
-        final Fail f = loginFails.get(key);
+        return tooMany(loginFails, key, config.loginMaxAttempts(), config.loginWindowSeconds());
+    }
+
+    private static boolean tooMany(Map<String, Fail> fails, String key, int max, int windowSeconds) {
+        final Fail f = fails.get(key);
         if (f == null) {
             return false;
         }
-        if (System.currentTimeMillis() - f.windowStart() > config.loginWindowSeconds() * 1_000L) {
-            loginFails.remove(key);
+        if (System.currentTimeMillis() - f.windowStart() > windowSeconds * 1_000L) {
+            fails.remove(key);
             return false;
         }
-        return f.count() >= config.loginMaxAttempts();
+        return f.count() >= max;
     }
 
     private String retryHint() {
-        final int seconds = config.loginWindowSeconds();
-        return seconds % 60 == 0 ? (seconds / 60) + " 分钟" : seconds + " 秒";
+        return retryHint(config.loginWindowSeconds());
+    }
+
+    private static String retryHint(int windowSeconds) {
+        return windowSeconds % 60 == 0 ? (windowSeconds / 60) + " 分钟" : windowSeconds + " 秒";
     }
 
     private void recordFail(String key) {
-        loginFails.compute(key, (k, old) -> {
+        recordFail(loginFails, key, config.loginWindowSeconds());
+    }
+
+    private static void recordFail(Map<String, Fail> fails, String key, int windowSeconds) {
+        fails.compute(key, (k, old) -> {
             final long now = System.currentTimeMillis();
-            if (old == null || now - old.windowStart() > config.loginWindowSeconds() * 1_000L) {
+            if (old == null || now - old.windowStart() > windowSeconds * 1_000L) {
                 return new Fail(1, now);
             }
             return new Fail(old.count() + 1, old.windowStart());
@@ -665,15 +759,32 @@ public final class PortalServer {
         return "POST".equals(ex.getRequestMethod());
     }
 
+    /**
+     * CSRF 检查：带 Origin 的写请求必须来自本站。
+     *
+     * <p>同源判定接受三个候选：请求的 {@code Host}、代理传来的 {@code X-Forwarded-Host}、
+     * 配置里 {@code public_url} 的主机名。第三个是给「网页端 Node 宿主反代」用的：
+     * 那时浏览器看到的是网页端端口（或域名），而后端收到的 {@code Host} 已经是 127.0.0.1:8890。</p>
+     */
     private boolean sameOrigin(HttpExchange ex) {
         final String origin = ex.getRequestHeaders().getFirst("Origin");
         if (origin == null) {
             return true;
         }
         try {
-            final URI uri = URI.create(origin);
-            final String host = ex.getRequestHeaders().getFirst("Host");
-            return host != null && host.equalsIgnoreCase(uri.getAuthority());
+            final String authority = URI.create(origin).getAuthority();
+            if (authority == null) {
+                return false;
+            }
+            for (String candidate : new String[]{
+                    ex.getRequestHeaders().getFirst("Host"),
+                    ex.getRequestHeaders().getFirst("X-Forwarded-Host"),
+                    config.publicUrl().isEmpty() ? null : URI.create(config.publicUrl()).getAuthority()}) {
+                if (candidate != null && !candidate.isBlank() && candidate.equalsIgnoreCase(authority)) {
+                    return true;
+                }
+            }
+            return false;
         } catch (Exception e) {
             return false;
         }

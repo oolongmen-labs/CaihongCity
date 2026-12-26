@@ -29,29 +29,37 @@
 
 ## 3. 注册流程
 
-1. 玩家进服，门户检查 UUID 是否已绑定账号。没有则发两条中英双语提示：
-   - `[彩虹市] 你还没有网页账户。在聊天栏输入 /account create 密码 创建。`
-   - `[Portal] No web account yet. Type /account create <password> to create one.`
-2. 玩家执行 `/account create <密码>`：
-   - 只允许玩家本人；控制台、命令方块、`execute as` 全部拒绝
-   - 校验未注册、密码长度（默认 8–64）、不能与角色名相同、没有尚未完成的验证请求
-   - **不立即建号**，生成 15 分钟有效、一次性的待验证记录（UUID + 名字 + 密码哈希）
-   - 聊天里回可点击验证链接，例如 `http://<public_url>/verify?token=…`
-3. 浏览器打开验证页，显示「游戏角色 Dev 请求创建网页账户」，选择/使用服务器配置的身份验证方式登录。
-4. 浏览器拿到的身份 UUID 必须等于发起命令的角色 UUID：
-   - 一致 → 落库建号，提示去登录
-   - 不一致 → 拒绝；token 可重试但有次数上限（5 次）
-5. 玩家用账号名 + 密码在 `/` 登录。
+**默认路径：游戏内登录码（配对码），服主零配置。**
+
+1. 玩家进服，门户检查 UUID 是否已绑定账号。没有则提示 `/account code`（中英双语，可点击填入）。
+2. 玩家执行 `/account code`：只接受本人、专用服务端、`pairing.enabled=true`；
+   `CodeStore` 生成 8 位 Crockford Base32 码（默认 300 秒、一次性、每玩家同时一个，再发作废旧码），
+   只私聊给本人（不广播、不进日志、不进聊天记录），并记一条「谁领了码」的日志（不含码）。
+3. 网页登录页选「用游戏内登录码」，输入码 + 两次密码 → `POST /api/pair {code,password}`。
+4. 服务端校验码（HMAC 摘要比对、未过期、未用过）→ 建号（`verified_via=pairing`）→ 当场下发会话 Cookie。
+   码绑定发起命令的 UUID，**网页侧无法指定「我要注册成谁」**，因此不存在越权注册他人身份。
+5. 已有账号的人提交新码就是**重设密码**：换哈希 + `revokeAll(uuid)`，然后发新会话。
+
+**可选路径：第三方验证（老的 `/account create <密码>`）**
+
+1. 玩家执行 `/account create <密码>`：只允许本人；校验未注册、密码长度（8–64）、不能与角色名相同、没有未完成的验证请求
+2. **不立即建号**，生成 15 分钟有效、一次性的待验证记录（UUID + 名字 + 密码哈希）
+3. 聊天里回可点击验证链接 `http://<public_url>/verify?token=…`；浏览器用服务器配置的身份验证方式登录
+4. 浏览器身份 UUID 必须等于发起命令的角色 UUID：一致才落库，不一致拒绝（token 可重试，上限 5 次）
+5. 玩家用账号名 + 密码在 `/login` 登录
+
+两条路径可以并存；`pairing.enabled=false` 时只剩第三方验证那条。
 
 ## 4. 改密流程
 
 `/account change <旧密码> <新密码>`：
 
 - 先校验旧密码，再校验新密码强度
-- 生成 `CHANGE` 类型的待验证记录，浏览器重新验证身份
-- 验证通过才写入新哈希，并 `revokeAll(uuid)` 吊销全部网页会话
+- **启用登录码时**：直接写新哈希、`revokeAll(uuid)`、作废该玩家未用的码——信任根是「能进服、能在自己聊天栏敲命令」，不必再开浏览器
+- **关闭登录码时**：生成 `CHANGE` 待验证记录，浏览器重新验证身份，通过后才写哈希并吊销会话
 
-密码在聊天栏输入会进入客户端命令历史；服务端不会把命令回显给其他玩家。后续可以考虑增加纯网页改密入口。
+密码在聊天栏输入会进入客户端命令历史；服务端不会把命令回显给其他玩家。
+忘记密码不必改密：直接 `/account code` 领码，在网页上提交同一个码就是重设。
 
 ## 5. 身份验证 Provider
 
@@ -152,6 +160,7 @@
 | `/api/state` | 登录态、Provider、已注册子模块、首页入口、地图前缀 | 否 |
 | `/api/links` | 首页「其他入口」 | 否 |
 | `/api/login` | 账号密码登录 | 否（限流 + 失败计数） |
+| `/api/pair` | 游戏内登录码建号 / 重设密码，成功即发会话 | 凭码（按 IP 限错） |
 | `/api/logout` | 退出 | 凭 Cookie |
 | `/api/pending?token=` | 查询待验证请求 | 凭 token |
 | `/api/verify` | 提交第三方账号密码完成验证（仅密码型 Provider） | 凭 token |
@@ -217,12 +226,13 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 ## 8. 安全措施
 
 - Cookie：`HttpOnly`、`SameSite=Lax`、`Path=/`；`public_url` 为 HTTPS 时追加 `Secure`
-- 所有 POST 校验 `Origin` 与 `Host` 一致
+- 所有 POST 校验 `Origin`：与 `Host`、`X-Forwarded-Host`（网页端反代会给）或 `public_url` 的主机名之一一致才放行
 - 登录失败按 `IP + 账号名` 限速：`login_max_attempts` 次 / `login_window_seconds` 秒（默认 5 次 / 5 分钟）
 - 验证 token：24 字节随机、一次性、`pending_minutes` 分钟、最多 `pending_max_attempts` 次尝试
 - 回跳地址 `next` 只接受站内 `/` 开头路径，`//host` 之类协议相对地址一律拒绝
 - 响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: SAMEORIGIN`
-- `CommandGuard` 记录顶层命令文本，`/account` 在 `execute` / `function` 下直接拒绝，避免 `execute as` 冒充
+- 登录码：8 位（40 bit）、`pairing.code_ttl_seconds` 秒、一次性；文件里只存 **HMAC-SHA256(码, `pairing.code_secret`)**（40 bit 不能只加盐哈希，否则文件泄漏可离线爆破；密钥不在同一个文件里）；同一 IP 每 `pairing.max_attempts` 次错码即锁 `pairing.window_seconds`
+- `/account` 四道防冒充：`CommandGuard` 拒绝 `execute` / `function` 包裹（含 `execute as`）→ 命令源必须有玩家实体 → 命令源名字必须等于角色名 → 角色必须有真实客户端连接（挡 FakePlayer），每次拒绝都打 WARN（记发起者与角色名，不记码）
 
 ## 8.1 首页入口一览（装齐模块与兼容模组时）
 
@@ -242,6 +252,7 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 ## 9. 当前边界
 
 - 只支持专用服务端；集成服务器 / LAN 不启动网页，也不会注册注册入口
+- 登录码记录在 `config/caihongcity-portal/codes.json`（只存摘要），重启后 5 分钟内仍有效；不再使用时可直接删文件
 - Microsoft 验证需要服主自己的 Azure 应用（client id / secret / 回调域名）；没配置时该 Provider 不可用
 - Yggdrasil 服必须真的用 Yggdrasil 登录（authlib-injector / LittleSkin）；微软服必须 `online-mode=true` 或代理转发正版 UUID。离线模式下游戏 UUID 与验证档案不同，验证会拒绝
 - 地图尚未迁入 `/map/`；门户对地图是可选前置，地图现在仍按自己的 8888 页面独立工作

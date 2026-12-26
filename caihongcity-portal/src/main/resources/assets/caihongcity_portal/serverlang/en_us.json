@@ -12,5 +12,15 @@
   "caihongcity.portal.acct.linkTitleCreate": "[Creating a web account] Open the link below within %s minutes and verify with %s:",
   "caihongcity.portal.acct.linkTitleChange": "[Changing the web password] Open the link below within %s minutes and verify with %s:",
   "caihongcity.portal.acct.linkNoteCreate": "The account is created only after verification; the link is single-use and expires.",
-  "caihongcity.portal.acct.linkNoteChange": "The new password takes effect only after verification; the link is single-use and expires."
+  "caihongcity.portal.acct.linkNoteChange": "The new password takes effect only after verification; the link is single-use and expires.",
+  "caihongcity.portal.acct.codeTitle": "[Web login code] %s (valid for %s minutes, shown once)",
+  "caihongcity.portal.acct.codeHover": "Click to copy the login code",
+  "caihongcity.portal.acct.codeNote": "On the web login page pick \"in-game login code\", enter this code and choose a password to create your account. The code is single-use.",
+  "caihongcity.portal.acct.codeNoteReset": "You already have a web account: on the web login page pick \"in-game login code\", enter this code and a new password to reset it (the old password stops working immediately).",
+  "caihongcity.portal.acct.pairingOff": "In-game login codes are disabled (pairing.enabled in config/caihongcity-portal/config.json)",
+  "caihongcity.portal.acct.nameMismatch": "The command issuer does not match the player; rejected (prevents execute spoofing)",
+  "caihongcity.portal.acct.useCode": "This server needs no third-party verification: use /account code to get a web login code",
+  "caihongcity.portal.acct.notRegistered": "No account yet; use /account code first",
+  "caihongcity.portal.acct.changed": "Web password changed; all web sessions are now invalid, please sign in again",
+  "caihongcity.portal.acct.fakePlayer": "This character has no real client connection (fake player); the command is not allowed"
 }

@@ -32,9 +32,13 @@
 |---|---|---|
 | 单端口宿主（默认 `8890`） | ✅ 已实现 | `com.sun.net.httpserver` 单实例；门户与内置聊天室共用，测试服 `ss -ltn` 只见 8890 |
 | 子模块注册与路由（`/map/`、`/chat/`） | ✅ 已实现 | `Portal.match()` 前缀分发；`/api/state` 返回已挂模块 |
-| 注册：`/account create` 一次性验证链接 | ✅ 已实现 | 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256 + 随机盐） |
-| 改密：`/account change` + 会话全失效 | ✅ 已实现 | 改密后旧 Cookie 直接失效 |
-| 只允许玩家本人在聊天栏输入 | ✅ 已实现 | 控制台 / 命令方块 / `execute as` 一律拒绝 |
+| 注册（主路径）：游戏内登录码 | ✅ 实测 | `/account code` 发 8 位码（300 秒、一次性、每玩家一个、只私聊）→ `POST /api/pair` 建号并当场发 Cookie；`accounts.json` 里 `verified_via=pairing`；同一码二次使用 401 |
+| 注册（可选）：`/account create` 一次性验证链接 | ✅ 已实现 | 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256 + 随机盐）；启用登录码后降为可选 |
+| 重设密码：同一个码 | ✅ 实测 | 账号已存在时 `/api/pair` 走 `changePassword` + `revokeAll(uuid)`，返回 `mode=reset`；实测旧密码 401、旧会话 Cookie `loggedIn:false`、新密码 200 |
+| 登录码限错 | ✅ 实测 | 同 IP 错码 3 次后第 4 次 429（`pairing.max_attempts` / `pairing.window_seconds`） |
+| 改密：`/account change` + 会话全失效 | ✅ 已实现 | 启用登录码时游戏内直接生效并吊销全部会话；关闭时才走浏览器验证 |
+| 只允许玩家本人在聊天栏输入 | ✅ 实测 | 四道：`execute`/`function` 包装（实测控制台 `execute run account code` 被拒并 WARN）→ 必须有玩家实体（实测控制台被拒）→ 名字必须等于角色名（挡 `execute as`）→ 必须有真实客户端连接（挡 FakePlayer） |
+| 同源检查兼容网页端反代 | ✅ 实测 | 接受 `Host` / `X-Forwarded-Host` / `public_url` 三者之一；经 Node 宿主（3130）带 `Origin` 的 `POST /api/login`、`/api/pair` 200，伪造 `Origin` 仍 403 |
 | 身份验证：Yggdrasil | 🟡 待实机 | LittleSkin / authlib-injector 需真实账号跑一次 |
 | 身份验证：Microsoft 正版 | 🟡 待实机 | Azure 应用 + 公网 HTTPS 回调，见 `docs/MICROSOFT_LOGIN_SETUP.md` |
 | 身份验证：LittleSkin 设备码流（`yggdrasil_connect`） | 🟡 部分实测 | 代码路径已用本地假 OIDC 跑通（start→pending→done，UUID 从 `selectedProfile` 取到）；真实 LittleSkin 端点已验（假 client 返回 `invalid_client`）；**缺真实 OAuth 应用走完整授权页**，见 `docs/PORTAL_YGGDRASIL_CONNECT.md` |
@@ -233,6 +237,7 @@
 | 2026-12-12 | 测试服：门户 + 聊天室 + 三张地图 | 通过 | 大厅渲染 5 个按钮（聊天室、Dynmap、Squaremap、MTR、外部「线路图工具」）；配置 `links` 中 `javascript:` 项被拒绝并 WARN；旧版 `pages/lobby.html` 被识别为未修改并自动升级；「退出登录」在未登录时正确隐藏 |
 | 2026-12-12 | 门户长轮询 + 会话持久化（类级自测 + 测试服启动） | 通过 | 会话写盘/重启读回/吊销/过期过滤均正确；设备码过期条目被清理；测试服 `provider=yggdrasil` 启动正常、`/api/device/poll` 立即返回不挂起；MTR loot table 报错与本次无关 |
 | 2026-12-12 | 测试服：门户 `provider=yggdrasil_connect`（假 `client_id`） | 部分通过 | `/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面含设备码界面；无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。真实授权页未测（无真实 OAuth 应用） |
+| 2026-12-26 | 测试服：游戏内登录码端到端 | 通过 | 控制台 `account code` / `execute run account code` 均被拒；伪造码（按 `code_secret` 算 HMAC 写入 `codes.json`）→ `/api/pair` 200 `mode=create` + Cookie 有效 + `/api/state` 登录态 + `/chat/api/state` 200；重放同码 401；错码 3 次后 429；新码 `mode=reset`、旧密码 401、旧会话失效、新密码 200；经网页端 3130 提交同样 200 |
 | 2026-12-26 | 测试服：网页接口（去页面）+ 网页端 3120 | 通过 | 模组端 `/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/portal-api.js` 全 404；`/api/state`、`/chat/api/state`、`/chat/api/messages` 200；`/dynmap/` 反代 200；经网页端 3120 访问页面、`/api/state`、`/chat/api/state`、`/dynmap/`、`/healthz` 均 200 |
 | 2026-12-26 | 测试服：门户（含内置聊天室）+ 地图 + 三张地图反代 + serverlang 0.2 | 通过 | 只装 `caihongcity-portal` 一个彩虹市网页模组：`ss -ltn` 只见 8890（8891 无监听），`/`、`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0`、`/chat/custom.css` 均 200；`/api/state` 的 `modules` 含 `chat`；未登录 `POST /chat/api/send` 返回 403；控制台 `caihong chat url` / `stats` 回显正确（修掉 `%d` 不替换） |
 | | | | |

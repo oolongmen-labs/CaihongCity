@@ -25,6 +25,7 @@
 | `/api/state` | 登录态、验证方式、已注册子模块、首页入口、地图前缀 |
 | `/api/links` | 首页「其他入口」列表 |
 | `/api/login`、`/api/logout` | 账号密码登录 / 登出 |
+| `/api/pair` | 用**游戏内登录码**建号或重设密码，成功即发会话（`POST {code,password}`） |
 | `/api/pending`、`/api/verify` | 注册与改密的一次性验证 |
 | `/api/device/start`、`/api/device/poll` | LittleSkin 设备码流 |
 | `/api/browser/start`、`/api/browser/callback` | LittleSkin 授权码流（`/api/microsoft/*` 为别名） |
@@ -55,6 +56,11 @@
 | `login_max_attempts` | `5` | 同一 IP + 账号名在窗口内最多登录失败几次 |
 | `login_window_seconds` | `300` | 登录失败计数的窗口长度 |
 | `min_password_length` | `8` | 网页账号密码最短长度 |
+| `pairing.enabled` | `true` | 游戏内登录码（`/account code` + `/api/pair`）开关；关掉就退回只走第三方验证 |
+| `pairing.code_ttl_seconds` | `300` | 登录码有效秒数（60–3600） |
+| `pairing.max_attempts` | `3` | 同一 IP 在窗口内最多试错几次登录码 |
+| `pairing.window_seconds` | `300` | 登录码试错计数窗口 |
+| `pairing.code_secret` | 首启自动生成 | 登录码摘要的 HMAC 密钥（`codes.json` 里只有摘要）；改掉等于作废所有未用的码 |
 | `provider` / `yggdrasil` / `yggdrasil_connect` / `microsoft` | — | 身份验证方式，见下 |
 | `yggdrasil_connect.flow` | `auto` | `code`（授权码流）/ `device`（设备码流）/ `auto`（有 secret 走 code） |
 | `yggdrasil_connect.client_secret` | 空（可用 `CAIHONG_LITTLESKIN_CLIENT_SECRET`） | 授权码流必填；设备码流不要填 |
@@ -73,19 +79,30 @@
 ## 命令
 
 ```text
-/account create <密码>
+/account code                # 领取网页登录码（8 位，5 分钟有效，一次性）
 /account change <旧密码> <新密码>
+/account create <密码>       # 老的第三方验证注册路径，配置了登录码后不推荐
 /caihong chat url            # 聊天网页地址（/chc chat url 同效）
 /caihong chat stats          # 累计条数、在线人数
 /caihong chat delete <seq>   # 撤回消息，需权限 2
 ```
 
-两条命令都会生成 15 分钟有效的一次性浏览器验证链接；验证通过后操作才生效。
-只能由玩家本人在聊天栏输入，控制台、命令方块、`execute as` 一律拒绝。
+- `/account code` 是**推荐入口**：不需要服主配置任何第三方应用。码只私聊给本人、不进日志、不进聊天记录，
+  网页端在登录页「用游戏内登录码」里提交它并设密码；已有账号时提交同一个码就是**重设密码**（旧密码与全部旧会话立即失效）。
+- `/account change` 在启用登录码时**直接在游戏内生效**（旧密码正确即可，吊销全部网页会话），不再走浏览器；
+  关闭登录码时才回落到老流程：生成 15 分钟有效的一次性浏览器验证链接，验证通过后生效。
+- `/account create` 是老的第三方验证注册路径，启用登录码后只作为可选；两者都不需要时可以用 `pairing.enabled=false` 关掉。
+- 所有这些命令**只能由玩家本人在自己的聊天栏输入**，共四道检查：
+  1. 顶层命令是 `execute` / `function` 就拒绝（`/execute as @p run account code` 在这里挡掉）；
+  2. 命令源必须挂着玩家实体（控制台、命令方块、数据包函数都没有）；
+  3. 命令源名字必须等于角色名——`execute as` 换实体不换名字，这是独立第二道；
+  4. 角色必须挂着真实客户端连接，其它模组造的假玩家（Carpet bot、NPC）不给发码。
+  被拒绝时会打一条 WARN 日志（记发起者与角色名，不记码）。
 
 ## 身份验证
 
-`provider` 三选一：
+**默认推荐**：不用配任何东西。玩家进服敲 `/account code`，网页凭码建号/重设密码（见上方「命令」）。
+下面三种是**可选**的第三方验证，`provider` 三选一，保留给想绑外部身份的服主：
 
 - `yggdrasil`：LittleSkin / authlib-injector / 其他兼容 Yggdrasil 的登录（**门户代填密码**）
 - `yggdrasil_connect`：LittleSkin 的 OAuth 登录（**授权码流**或设备码流），**门户完全不接触密码**，2FA 账号也能用
@@ -316,6 +333,8 @@
 ```
 
 ## 变更记录
+
+- 2026-12-26：**新增游戏内登录码（配对码）**，注册不再必须配第三方验证。`/account code` 发 8 位 Crockford Base32 码（默认 5 分钟、一次性、每玩家同时一个），只私聊给本人、不进日志与聊天记录；网页端在登录页「用游戏内登录码」提交 `POST /api/pair {code,password}` 即建号并当场发会话，已有账号时同一动作变为**重设密码**（吊销全部旧会话）。新增 `CodeStore`（`config/caihongcity-portal/codes.json`，只存 HMAC-SHA256(码, `pairing.code_secret`)，40 bit 的码用 HMAC 而不是普通加盐哈希，避免文件泄漏后被离线爆破）；`PortalConfig` 新增 `pairing.{enabled,code_ttl_seconds,max_attempts,window_seconds,code_secret}`，老配置自动补写并生成密钥。`/account change` 在启用登录码时改为游戏内直接生效（不再走浏览器），`/account create` 变成可选路径。**防 execute 冒充**共四道：`execute/function` 包装拒绝、命令源必须有玩家实体、命令源名字必须等于角色名（`execute as` 换实体不换名字）、角色必须有真实客户端连接（挡 FakePlayer）；控制台执行实测被拒。`/api/state` 增加 `pairing.{enabled,codeTtlSeconds}`；`registrationEnabled` 在启用登录码时为真。同源检查增加 `X-Forwarded-Host` 与 `public_url` 候选，修复经网页端反代时 POST 一律 403 的问题。
 
 - 2026-12-12：门户**不再默认拦截**访客进入「需登录」子页面：`requiresLogin` 只作为大厅角标，模块需要拦截时自己调用 `Portal.ensureLogin(exchange)`（302 到 `/login?next=` 的能力保留）。
 

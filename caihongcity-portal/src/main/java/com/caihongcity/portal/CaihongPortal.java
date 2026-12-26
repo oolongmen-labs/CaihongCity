@@ -1,6 +1,7 @@
 package com.caihongcity.portal;
 
 import com.caihongcity.portal.account.AccountStore;
+import com.caihongcity.portal.account.CodeStore;
 import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.SessionStore;
 import com.caihongcity.portal.auth.MicrosoftProvider;
@@ -46,6 +47,16 @@ public final class CaihongPortal implements ModInitializer {
         final SessionStore sessions = new SessionStore(config.sessionDays(),
                 PortalConfig.path().getParent().resolve("sessions.json"));
         final VerificationProvider provider = buildProvider(config);
+        // 游戏内登录码：/account code 发码、/api/pair 建号；密钥为空说明配置坏了，直接关掉这条路
+        final boolean pairing = config.pairingEnabled() && !config.pairingSecret().isBlank();
+        final CodeStore codes = pairing
+                ? new CodeStore(PortalConfig.configDir().resolve("codes.json"),
+                        config.pairingSecret(), config.pairingCodeTtlSeconds())
+                : null;
+        if (config.pairingEnabled() && codes == null) {
+            LOGGER.warn("pairing.enabled=true 但 pairing.code_secret 为空：已停用游戏内登录码，请检查 {}",
+                    PortalConfig.path());
+        }
         Portal.init(config, accounts, pending, sessions, provider);
         // 聊天室是门户的一个子页面（/chat/），与门户同端口、同会话；独立端口那套已删除
         ChatroomModule.init();
@@ -55,11 +66,11 @@ public final class CaihongPortal implements ModInitializer {
         for (String[] link : config.extraLinks()) {
             Portal.registerLink(link[0], link[1], link[2], link[3]);
         }
-        final PortalServer web = new PortalServer(config, accounts, pending, sessions, provider);
+        final PortalServer web = new PortalServer(config, accounts, pending, sessions, provider, codes);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
-                AccountCommand.register(dispatcher, config, accounts, pending, provider));
-        JoinListener.register(accounts);
+                AccountCommand.register(dispatcher, config, accounts, pending, sessions, provider, codes));
+        JoinListener.register(accounts, pairing);
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             if (!server.isDedicated()) {
@@ -87,8 +98,9 @@ public final class CaihongPortal implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> web.stop());
 
-        LOGGER.info("彩虹市：网页门户已加载，配置 {}，端口 {}，验证方式 {}（{}）",
-                PortalConfig.path(), config.port(), provider.title(), provider.available() ? "可用" : "未配置");
+        LOGGER.info("彩虹市：网页接口已加载，配置 {}，端口 {}，游戏内登录码 {}，第三方验证 {}（{}）",
+                PortalConfig.path(), config.port(), pairing ? "已启用" : "未启用",
+                provider.title(), provider.available() ? "可用" : "未配置");
     }
 
     private static boolean authlibDetected() {

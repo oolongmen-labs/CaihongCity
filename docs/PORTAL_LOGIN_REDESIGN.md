@@ -1,6 +1,8 @@
 # 网页登录机制重构：配对码方案
 
-- 状态：**设计稿，未实施**（本文只定方案，代码保持现状）
+- 状态：**P1 已实施**（2026-12-26）。落地的是「配对码 + 口令」：`/account code`、`CodeStore`、
+  `POST /api/pair`（含已有账号时重设密码）、`pairing.*` 配置；P2 的独立恢复码、P3 的会话列表/吊销、
+  P4 的邀请码仍未做，本文其余部分仍是设计口径
 - 取代对象：把「LittleSkin / 微软 OAuth 验证」从**唯一入口**降为**可选绑定**
 - 不变的部分：聊天室仍需登录、聊天记录单独存储、网页发言不回传游戏、不写服务端控制台日志
 
@@ -131,6 +133,17 @@
 
 Cookie 建议顺手收紧：TLS 部署时用 `__Host-` 前缀 + `Secure`，保持 `HttpOnly`、`SameSite=Lax`（现在的会话 Cookie 已是这套思路，只是补前缀）。
 
+### 4.1 实施时的差异（2026-12-26）
+
+- **没有新增 `provider: "pairing"`**：登录码是独立的注册/重设通道，由 `pairing.enabled` 控制，
+  三个第三方 Provider 原样保留、降为可选；`/api/state` 用 `pairing.enabled` 告诉网页端是否显示登录码表单。
+- **重设密码没有单设 `/account reset`**：`/account code` 对已注册玩家同样发码，`/api/pair` 发现账号已存在
+  就走「换密码 + `revokeAll` + 发新会话」。少一个命令和一段时间窗，代价是「能拿到码」就等于「能改密」——
+  与设计稿的信任根一致（能进服 = 是本人）。
+- **恢复码挪到 P2**：本轮不生成恢复码，忘记密码且进不了游戏的人暂时只能等管理员处理。
+- **配对码 3 次错即作废**：码本身不含玩家信息、错码查不到条目，因此限错落在来源 IP 上（`pairing.max_attempts` / `pairing.window_seconds`）。
+- **摘要用 HMAC 而不是加盐 SHA-256**：8 位码只有 40 bit，`codes.json` 泄漏后可被离线爆破；密钥放在 `config.json` 的 `pairing.code_secret`，不在同一个文件里。
+
 ## 5. 安全边界（必须接受的取舍）
 
 1. **信任根是「能进服」。** 离线模式（`online-mode=false`）且无外置登录时，任何人只要知道名字就能冒名进服，那么他也能拿到该名字的配对码——这不是本方案引入的洞，而是服务器准入本身的性质。正版校验或外置登录开到哪一级，网页身份的可信度就是哪一级。文档里要写清楚，别让服主误以为门户比服务器更严格。
@@ -143,7 +156,7 @@ Cookie 建议顺手收紧：TLS 部署时用 `__Host-` 前缀 + `Secure`，保�
 
 | 阶段 | 内容 | 上线后可观测的变化 |
 | --- | --- | --- |
-| P1 | `CodeStore` + `/account code` + `/api/pair`，`provider=pairing` | 新服主不用配 OAuth 就能开注册 |
+| P1 | ✅ 已实施（2026-12-26）：`CodeStore` + `/account code` + `/api/pair` + `pairing.enabled` | 新服主不用配 OAuth 就能开注册；没有引入 `provider=pairing`，登录码与第三方 Provider 并存，后者降为可选 |
 | P2 | `/account reset` + 恢复码（建号时发放、重设时换发） | 忘记口令不再依赖服主 |
 | P3 | 会话列表/吊销 + `sessions.json` 存 token 哈希 | 被盗号可自助踢下线 |
 | P4 | 邀请码 + `/account code` 的升级绑定 | 没客户端的人也能看聊天 |

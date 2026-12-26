@@ -5,8 +5,10 @@ import com.caihongcity.portal.CommandGuard;
 import com.caihongcity.portal.L10n;
 import com.caihongcity.portal.PortalConfig;
 import com.caihongcity.portal.account.AccountStore;
+import com.caihongcity.portal.account.CodeStore;
 import com.caihongcity.portal.account.PasswordHash;
 import com.caihongcity.portal.account.PendingStore;
+import com.caihongcity.portal.account.SessionStore;
 import com.caihongcity.portal.auth.VerificationProvider;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -18,39 +20,99 @@ import net.minecraft.text.HoverEvent;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
-/** {@code /account create <密码>} 与 {@code /account change <旧密码> <新密码>}。 */
+/**
+ * {@code /account code}（游戏内登录码）、{@code /account change <旧> <新>}、
+ * {@code /account create <密码>}（老的第三方验证注册，保留为可选）。
+ *
+ * <p><strong>防冒充</strong>：这几个命令都会修改账号，必须确认「输入命令的人就是那个玩家本人」。
+ * 共四道检查，任何一道不通过都直接拒绝、不开新路径：</p>
+ * <ol>
+ *   <li>{@link CommandGuard#underWrapper()}：顶层命令是 {@code /execute …}/{@code /function …} 就拒绝
+ *       （{@code /execute as @p run account code} 在这里挡掉，它不改变 {@code getName()} 但会被记为包装器）；</li>
+ *   <li>命令源必须挂着玩家实体（控制台、命令方块、数据包 tick 函数都没有）；</li>
+ *   <li>命令源的名字必须等于该实体的游戏名——{@code execute as} 只换实体、保留发起者名字，
+ *       所以「名字对不上」是第二道独立的拦截，不依赖 mixin 是否生效；</li>
+ *   <li>角色必须挂着真实客户端连接（{@code networkHandler != null}）——其它模组造的假玩家
+ *       （Carpet bot、NPC、任务模组）没有连接，即使名字和 UUID 都对也不给发码。</li>
+ * </ol>
+ */
 public final class AccountCommand {
 
     private AccountCommand() {
     }
 
     public static void register(CommandDispatcher<ServerCommandSource> dispatcher, PortalConfig config,
-                                AccountStore accounts, PendingStore pending, VerificationProvider provider) {
+                                AccountStore accounts, PendingStore pending, SessionStore sessions,
+                                VerificationProvider provider, CodeStore codes) {
         dispatcher.register(CommandManager.literal("account")
+                .then(CommandManager.literal("code")
+                        .executes(ctx -> code(ctx.getSource(), config, accounts, codes)))
                 .then(CommandManager.literal("create")
                         .then(CommandManager.argument("password", StringArgumentType.word())
                                 .executes(ctx -> create(ctx.getSource(), StringArgumentType.getString(ctx, "password"),
-                                        config, accounts, pending, provider))))
+                                        config, accounts, pending, provider, codes))))
                 .then(CommandManager.literal("change")
                         .then(CommandManager.argument("old", StringArgumentType.word())
                                 .then(CommandManager.argument("new", StringArgumentType.word())
                                         .executes(ctx -> change(ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "old"),
                                                 StringArgumentType.getString(ctx, "new"),
-                                                config, accounts, pending, provider))))));
+                                                config, accounts, pending, sessions, provider, codes))))));
+    }
+
+    /** {@code /account code}：发一个 8 位登录码，私聊只给本人。 */
+    private static int code(ServerCommandSource source, PortalConfig config,
+                            AccountStore accounts, CodeStore codes) {
+        final ServerPlayerEntity player = requirePlayer(source);
+        if (player == null || !dedicated(source)) {
+            return 0;
+        }
+        if (codes == null) {
+            source.sendError(L10n.t("acct.pairingOff",
+                    "服务器关闭了游戏内登录码（config/caihongcity-portal/config.json 的 pairing.enabled）"));
+            return 0;
+        }
+        final String name = player.getGameProfile().getName();
+        final String code = codes.issue(player.getUuid(), name);
+        // 只在服务端日志记「谁领了码」，码本身不进日志、不进聊天记录
+        CaihongPortal.LOGGER.info("已发放网页登录码：{}（{}）", name, player.getUuid());
+
+        final boolean registered = accounts.exists(player.getUuid());
+        source.sendFeedback(() -> L10n.t("acct.codeTitle", "[网页登录码] %s（%s 分钟内有效，只显示这一次）",
+                        code, minutes(config.pairingCodeTtlSeconds()))
+                .formatted(Formatting.GRAY), false);
+        source.sendFeedback(() -> Text.literal(code)
+                .formatted(Formatting.AQUA, Formatting.BOLD)
+                .styled(style -> style
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, code))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                L10n.t("acct.codeHover", "点击复制登录码")))), false);
+        source.sendFeedback(() -> L10n.t(registered ? "acct.codeNoteReset" : "acct.codeNote",
+                        registered
+                                ? "你已经有网页账号：在网页登录页点「用游戏内登录码」，输入这个码并设置新密码即可重设密码（旧密码立即失效）。"
+                                : "在网页登录页点「用游戏内登录码」，输入这个码并设置密码即可创建账号。码一次性，用过作废。")
+                .formatted(Formatting.DARK_GRAY), false);
+        return 1;
     }
 
     private static int create(ServerCommandSource source, String password, PortalConfig config,
-                              AccountStore accounts, PendingStore pending, VerificationProvider provider) {
+                              AccountStore accounts, PendingStore pending,
+                              VerificationProvider provider, CodeStore codes) {
         final ServerPlayerEntity player = requirePlayer(source);
-        if (player == null) {
-            return 0;
-        }
-        if (!guard(source, config, provider)) {
+        if (player == null || !dedicated(source)) {
             return 0;
         }
         if (accounts.exists(player.getUuid())) {
-            source.sendError(L10n.t("acct.exists", "你已经注册过网页账号；改密请用 /account change <旧密码> <新密码>"));
+            source.sendError(L10n.t("acct.exists",
+                    "你已经注册过网页账号；改密请用 /account change <旧密码> <新密码>，忘记密码用 /account code"));
+            return 0;
+        }
+        if (!provider.available()) {
+            // 配了游戏内登录码就不必配第三方验证，直接引导过去
+            source.sendError(codes != null
+                    ? L10n.t("acct.useCode", "本服不需要第三方验证：请改用 /account code 领取网页登录码")
+                    : L10n.t("acct.providerMissing",
+                    "服务器还没有配置身份验证方式（config/caihongcity-portal/config.json 的 pairing.enabled 或 yggdrasil.api_root）"));
             return 0;
         }
         if (!validPassword(source, player.getGameProfile().getName(), password, config)) {
@@ -67,20 +129,37 @@ public final class AccountCommand {
         return 1;
     }
 
-    private static int change(ServerCommandSource source, String oldPassword, String newPassword, PortalConfig config,
-                              AccountStore accounts, PendingStore pending, VerificationProvider provider) {
+    private static int change(ServerCommandSource source, String oldPassword, String newPassword,
+                              PortalConfig config, AccountStore accounts, PendingStore pending,
+                              SessionStore sessions, VerificationProvider provider, CodeStore codes) {
         final ServerPlayerEntity player = requirePlayer(source);
-        if (player == null) {
+        if (player == null || !dedicated(source)) {
             return 0;
         }
-        if (!guard(source, config, provider)) {
-            return 0;
-        }
-        if (accounts.authenticate(player.getGameProfile().getName(), oldPassword).isEmpty()) {
+        final String name = player.getGameProfile().getName();
+        if (accounts.authenticate(name, oldPassword).isEmpty()) {
             source.sendError(L10n.t("acct.oldWrong", "旧密码不正确"));
             return 0;
         }
-        if (!validPassword(source, player.getGameProfile().getName(), newPassword, config)) {
+        if (!validPassword(source, name, newPassword, config)) {
+            return 0;
+        }
+        // 有游戏内登录码就说明信任根是「能进服、能在自己聊天栏敲命令」，改密不必再去浏览器
+        if (codes != null) {
+            if (!accounts.changePassword(player.getUuid(), PasswordHash.create(newPassword))) {
+                source.sendError(L10n.t("acct.notRegistered", "账号不存在，请先用 /account code 创建"));
+                return 0;
+            }
+            sessions.revokeAll(player.getUuid());
+            codes.revoke(player.getUuid());
+            CaihongPortal.LOGGER.info("网页密码已修改：{}（{}）", name, player.getUuid());
+            source.sendFeedback(() -> L10n.t("acct.changed",
+                    "网页密码已修改，所有网页会话已失效，请用新密码重新登录").formatted(Formatting.GREEN), false);
+            return 1;
+        }
+        if (!provider.available()) {
+            source.sendError(L10n.t("acct.providerMissing",
+                    "服务器还没有配置身份验证方式（config/caihongcity-portal/config.json 的 pairing.enabled 或 yggdrasil.api_root）"));
             return 0;
         }
         if (pending.hasActive(player.getUuid())) {
@@ -88,35 +167,58 @@ public final class AccountCommand {
             return 0;
         }
         final PendingStore.Pending p = pending.create(PendingStore.Kind.CHANGE, player.getUuid(),
-                player.getGameProfile().getName(), PasswordHash.create(newPassword));
+                name, PasswordHash.create(newPassword));
         CaihongPortal.LOGGER.info("待验证请求 CHANGE：{}（{}）", p.name(), p.uuid());
         sendLink(source, p, config, provider, false);
         return 1;
     }
 
+    // ---------------- 防冒充 ----------------
+
+    /**
+     * 只接受「玩家本人在自己的聊天栏直接输入」。
+     *
+     * @return 玩家实体；不满足条件时已向命令源报错并返回 null
+     */
     private static ServerPlayerEntity requirePlayer(ServerCommandSource source) {
+        // 1) 顶层是 execute / function：挡 /execute as、/execute at … run account
         if (CommandGuard.underWrapper()) {
-            source.sendError(L10n.t("acct.noWrapper", "不要通过 execute / function 执行该命令；请玩家本人在聊天栏直接输入"));
+            CaihongPortal.LOGGER.warn("拒绝经 execute/function 执行的账号命令：{}", source.getName());
+            source.sendError(L10n.t("acct.noWrapper",
+                    "不要通过 execute / function 执行该命令；请玩家本人在聊天栏直接输入"));
             return null;
         }
-        if (source.getEntity() instanceof ServerPlayerEntity player) {
-            return player;
+        // 2) 必须挂着玩家实体：控制台、命令方块、数据包函数都没有
+        if (!(source.getEntity() instanceof ServerPlayerEntity player)) {
+            source.sendError(L10n.t("acct.playerOnly",
+                    "该命令只能在游戏内由玩家本人执行（防止 execute 冒充）"));
+            return null;
         }
-        source.sendError(L10n.t("acct.playerOnly", "该命令只能在游戏内由玩家本人执行（防止 execute 冒充）"));
-        return null;
+        // 3) 发起者名字必须等于角色名：execute as 换实体不换名字，这里再独立拦一次
+        final String issuer = source.getName() == null ? "" : source.getName();
+        final String playerName = player.getGameProfile().getName();
+        if (!issuer.equalsIgnoreCase(playerName)) {
+            CaihongPortal.LOGGER.warn("拒绝账号命令：命令源 {} 与角色 {} 不一致（疑似 execute as 冒充）",
+                    issuer, playerName);
+            source.sendError(L10n.t("acct.nameMismatch",
+                    "命令发起者与角色不一致，已拒绝（防止 execute 冒充）"));
+            return null;
+        }
+        // 4) 必须是真实客户端连接：假玩家（Carpet bot / NPC / 任务模组的假实体）没有网络连接
+        if (player.networkHandler == null) {
+            source.sendError(L10n.t("acct.fakePlayer",
+                    "该角色不是真实玩家连接（疑似假玩家），不能用这条命令"));
+            return null;
+        }
+        return player;
     }
 
-    private static boolean guard(ServerCommandSource source, PortalConfig config, VerificationProvider provider) {
-        if (!source.getServer().isDedicated()) {
-            source.sendError(L10n.t("acct.dedicatedOnly", "网页账户只在专用服务器上可用"));
-            return false;
+    private static boolean dedicated(ServerCommandSource source) {
+        if (source.getServer() != null && source.getServer().isDedicated()) {
+            return true;
         }
-        if (!provider.available()) {
-            source.sendError(L10n.t("acct.providerMissing",
-                    "服务器还没有配置身份验证方式（config/caihongcity-portal/config.json 的 yggdrasil.api_root）"));
-            return false;
-        }
-        return true;
+        source.sendError(L10n.t("acct.dedicatedOnly", "网页账户只在专用服务器上可用"));
+        return false;
     }
 
     private static boolean validPassword(ServerCommandSource source, String name, String password, PortalConfig config) {
@@ -129,6 +231,10 @@ public final class AccountCommand {
             return false;
         }
         return true;
+    }
+
+    private static String minutes(int seconds) {
+        return seconds % 60 == 0 ? String.valueOf(seconds / 60) : String.format(java.util.Locale.ROOT, "%.0f", seconds / 60.0);
     }
 
     private static void sendLink(ServerCommandSource source, PendingStore.Pending pending, PortalConfig config,

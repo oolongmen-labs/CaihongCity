@@ -12,5 +12,15 @@
   "caihongcity.portal.acct.linkTitleCreate": "[创建网页账号] 请在 %s 分钟内打开下面的链接，用 %s 验证身份：",
   "caihongcity.portal.acct.linkTitleChange": "[修改网页密码] 请在 %s 分钟内打开下面的链接，用 %s 验证身份：",
   "caihongcity.portal.acct.linkNoteCreate": "验证通过后，创建网页账号才会生效；链接一次性、过期作废。",
-  "caihongcity.portal.acct.linkNoteChange": "验证通过后，重新设置密码才会生效；链接一次性、过期作废。"
+  "caihongcity.portal.acct.linkNoteChange": "验证通过后，重新设置密码才会生效；链接一次性、过期作废。",
+  "caihongcity.portal.acct.codeTitle": "[网页登录码] %s（%s 分钟内有效，只显示这一次）",
+  "caihongcity.portal.acct.codeHover": "点击复制登录码",
+  "caihongcity.portal.acct.codeNote": "在网页登录页点「用游戏内登录码」，输入这个码并设置密码即可创建账号。码一次性，用过作废。",
+  "caihongcity.portal.acct.codeNoteReset": "你已经有网页账号：在网页登录页点「用游戏内登录码」，输入这个码并设置新密码即可重设密码（旧密码立即失效）。",
+  "caihongcity.portal.acct.pairingOff": "服务器关闭了游戏内登录码（config/caihongcity-portal/config.json 的 pairing.enabled）",
+  "caihongcity.portal.acct.nameMismatch": "命令发起者与角色不一致，已拒绝（防止 execute 冒充）",
+  "caihongcity.portal.acct.useCode": "本服不需要第三方验证：请改用 /account code 领取网页登录码",
+  "caihongcity.portal.acct.notRegistered": "账号不存在，请先用 /account code 创建",
+  "caihongcity.portal.acct.changed": "网页密码已修改，所有网页会话已失效，请用新密码重新登录",
+  "caihongcity.portal.acct.fakePlayer": "该角色不是真实玩家连接（疑似假玩家），不能用这条命令"
 }
