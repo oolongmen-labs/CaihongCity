@@ -12,12 +12,10 @@
 | `/caihong chat url`、`/chc chat url` | 服务端 | 0 | 显示本服聊天室网页地址 |
 | `/caihongmap <子命令>` | 服务端 | 2（OP） | 地图/线路图工具：自检、导入、图例、起工作台 |
 | `/caihongtransit <子命令>` | 服务端 | 2（OP） | 同上，`/caihongmap` 的旧名别名 |
-| `/caihong assets` | **客户端** | 无（不经过服务端） | 打开「下载文件」界面 |
-| `/caihong assets sync` | **客户端** | 无 | 打开界面并立即开始下载已勾选项 |
 
 两点容易搞错：
 
-- `/caihong` 这个根命令**在两个地方各自注册**：服务端注册了 `chat` 分支（聊天室模组），客户端注册了 `assets` 分支（资源助手）。所以没装聊天室时 `/caihong chat url` 会报未知命令，没装资源助手时 `/caihong assets` 同理。
+- `/caihong` 这个根命令只由**服务端**的聊天室模组注册（`chat` 分支）；没装聊天室时 `/caihong chat url` 会报未知命令。
 - `/caihongmap` 与 `/caihongtransit` 是同一棵树注册两次，参数完全一样；`/caihong transit ...` 这种写法**不存在**（`COMMANDS.md` 里那条是规划，不是现状）。
 
 ---
@@ -118,26 +116,7 @@ version
 
 ---
 
-## 五、资源助手：`/caihong assets`（客户端命令）
-
-```
-/caihong assets           打开「彩虹市 · 下载文件」界面
-/caihong assets sync      打开界面并立即开始下载（只下已勾选的）
-```
-
-| 项目 | 说明 |
-| --- | --- |
-| 端 | **纯客户端**。服务端不认识这条命令，也不需要 OP 权限 |
-| 前提 | 客户端装了 `caihongcity-assets`，且配置里填了 `manifest_url` |
-| 作用 | 打开勾选式下载列表（默认勾选「合规 + 本地不存在」的文件）；`sync` 额外触发一次下载 |
-| 副作用 | 只往**当前版本文件夹**写文件，越界条目整份拒绝；写 `mods/` 后需重启游戏才加载 |
-| 与按钮等价 | 标题屏幕左下角「资源助手」、物品栏界面左下角同名按钮，效果和 `/caihong assets` 完全相同 |
-
-完整用例与判据见 [`ASSETS_HELPER_TESTING.md`](ASSETS_HELPER_TESTING.md)。
-
----
-
-## 六、不归本仓库管的命令
+## 五、不归本仓库管的命令
 
 | 命令 | 归属 | 说明 |
 | --- | --- | --- |
@@ -147,15 +126,14 @@ version
 
 ---
 
-## 七、规划中、**尚未实现**的命令
+## 六、规划中、**尚未实现**的命令
 
 `COMMANDS.md` 里写了设计，但代码里还没有注册。现在输入会得到「未知的命令参数」或「未知命令」（测试服实测 `/caihong transit`、`/caihong currency balance` 均如此）：
 
 ```
 /caihong currency balance|give|take|grant
-/caihong projector set|get|clear|list
 /caihong transit ...
 /caihong debug packet|dump
 ```
 
-实现时按 `COMMANDS.md` 的命名与权限约定落地，落地后请把这里对应行移到「总表」。目前货币与投影仪只有物品/方块本身，没有命令。
+实现时按 `COMMANDS.md` 的命名与权限约定落地，落地后请把这里对应行移到「总表」。目前货币只有物品本身，没有命令。

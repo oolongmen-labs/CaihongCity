@@ -14,7 +14,6 @@
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | 网页门户 | `caihongcity-portal` | 专用服务端的统一网页入口：单端口、子页面注册、账号注册/登录/改密，供地图、聊天室等模块复用，见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 | 聊天室 | `caihongcity-chatroom` | 网页侧聊天：游戏聊天同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
-| 资源助手 | `caihongcity-assets` | **仅客户端**：启动读远端 JSON 清单，玩家按键后按 SHA-1 比对本地文件，只补缺失/变更的资源（含 `mods/`，需重启生效，支持断点续传），配置可在《模组菜单》里改；配套托管工具 `tools/assets-host`，见 [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
 
 后续模块（待建）：城市、商业。
 
@@ -80,9 +79,8 @@
 | --- | --- |
 | 地图 `caihongcity-map` | <img src="caihongcity-map/src/main/resources/assets/caihongcity_map/icon.png" width="72"> |
 | 货币 `caihongcity-currency` | <img src="caihongcity-currency/src/main/resources/assets/caihongcity-currency/icon.png" width="72"> |
-| 投影仪 `caihongcity-projector` | <img src="caihongcity-projector/src/main/resources/assets/caihongcity_projector/icon.png" width="72"> |
 
-三枚图标同属“彩虹市市徽”视觉体系：渐变双圆环 + 彩虹拱 + 深灰城市剪影，各自加入交通（悬索桥与双轨）、货币（彩虹“彩”字金币）、投影仪（彩虹光束）元素，512×512 PNG，已写入各模块 `fabric.mod.json` 的 `icon` 字段。
+两枚图标同属“彩虹市市徽”视觉体系：渐变双圆环 + 彩虹拱 + 深灰城市剪影，各自加入交通（悬索桥与双轨）、货币（彩虹“彩”字金币）元素，512×512 PNG，已写入各模块 `fabric.mod.json` 的 `icon` 字段。
 
 ## 构建
 
@@ -142,25 +140,18 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 官方线路图功能研判 | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 官方页面功能清单、API 形状与证据 | 还原官方功能、核对接口行为 |
 | 线路图主题可行性 | `docs/TRANSIT_MAP_THEME.md` | 注入式改样式 vs 整页替换的边界与成本 | 决定主题方案、评估 CSS 能改什么 |
 | RMP 导入设计 | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON 契约、渲染、orphan、车站绑定与分期 | 导入/渲染 RMP，或改绑定规则 |
-| 链路状态 | `docs/STATUS.md` | 十一条链路（门户/反代/地图/聊天室/交通/投影仪/货币/兼容/存档/构建/资源助手）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
+| 链路状态 | `docs/STATUS.md` | 九条链路（门户/反代/地图/聊天室/交通/货币/兼容/存档/构建）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
 | 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
 | 网页登录重构（设计稿） | `docs/PORTAL_LOGIN_REDESIGN.md` | 配对码 + 口令 + 恢复码的完整流程、与现有账号/会话的对接点、安全边界、分步实施与验收命令 | **不想给每个服主配 OAuth、又要有登录**时看 |
-| 资源助手设计 | `docs/ASSETS_HELPER_DESIGN.md` | 入口、勾选、哈希比对、增量下载、签名、硬边界 | 改资源助手，或部署清单托管 |
 | 控制台汉化兼容 | `docs/SERVERLANG_COMPAT.md` | 命令文案的 key + 兜底机制、语言表放哪、覆盖与不覆盖范围、加新文案步骤、复验命令 | 装/升级 serverlang、控制台语言不对、想加新文案 |
-| 资源助手测试 | `docs/ASSETS_HELPER_TESTING.md` | 服务端自测命令、12 条客户端用例、判据速查、排错表 | **发版前**、第一次部署、排查「没生效」 |
-| 资源助手模块 | `caihongcity-assets/README.md` | 配置项、清单格式、使用步骤、边界 | 安装/配置客户端资源助手 |
-| 资源助手示例清单 | `caihongcity-assets/examples/README.md` | 示例“文件目录”里有什么、最小清单格式、`manifest_url` 留空时的默认行为 | 想知道默认会下载什么、或照抄一份自己的清单 |
-| 资源托管工具 | `tools/assets-host/README.md` | `scan` 生成清单 / `serve` 内嵌 HTTP、目录约定、参数、安全提醒 | 在服务器上托管清单与资源文件 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
 | LittleSkin 设备码登录 | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth 应用注册与白名单、`yggdrasil_connect` 配置、预期效果、安全边界、排错、自测命令 | **部署 LittleSkin 登录、玩家不想把密码填进门户时** |
 | 门户模块 | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口 | 安装/运维门户 |
 | 聊天室模块 | `caihongcity-chatroom/README.md` | 聊天室两种模式、单向规则、配置、记录文件、接口与排错 | 部署聊天室、改记录上限或排查收发问题 |
 | OPanel 扩展 | `caihongcity-map-opanel/README.md` | OPanel 扩展安装、依赖与登录态 | 安装/升级 OPanel 扩展 |
 | 交通模块 | `caihongcity-transit/README.md` | 交通骨架边界、配置目录、构建 | 开发交通玩法 |
-| 投影仪模块 | `caihongcity-projector/README.md` | 投影仪用法、配方、资源包图片、白名单 | 安装/使用投影仪 |
 | 内置示例说明 | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | 内置线路图示例的文件结构与替换方式 | 修改随包默认页面 |
-| 投影仪第三方许可 | `caihongcity-projector/NOTICE.md` | 上游来源、改动清单、第三方库许可 | 分发投影仪 jar 前 |
 
 **推荐阅读顺序**：`README` → `COMMANDS` → 对应模块 README → 改契约前看对应 `docs/` 设计 → 部署门户看 `MICROSOFT_LOGIN_SETUP` / `PORTAL_YGGDRASIL_CONNECT`。
 
@@ -197,7 +188,6 @@ Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi
 | Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
 | Web portal | `caihongcity-portal` | Single web entry for dedicated servers: one port, sub-page registration, account register/login/change-password, reused by map, chatroom and others, see [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 | Chatroom | `caihongcity-chatroom` | Web-side chat: in-game chat mirrored to the web and persisted (latest 1024 lines), web messages are never sent back into the game, see [`caihongcity-chatroom/README.md`](caihongcity-chatroom/README.md) |
-| Assets helper | `caihongcity-assets` | **Client-only**: reads a remote JSON manifest on start; a key press compares local files by SHA-1 and fetches only missing/changed assets (including `mods/`, effective after restart, with resume); configurable in Mod Menu; hosting tool `tools/assets-host`, see [`caihongcity-assets/README.md`](caihongcity-assets/README.md) |
 
 Planned modules (not created yet): city, commerce.
 
@@ -263,9 +253,8 @@ Planned modules (not created yet): city, commerce.
 | --- | --- |
 | Map `caihongcity-map` | <img src="caihongcity-map/src/main/resources/assets/caihongcity_map/icon.png" width="72"> |
 | Currency `caihongcity-currency` | <img src="caihongcity-currency/src/main/resources/assets/caihongcity-currency/icon.png" width="72"> |
-| Projector `caihongcity-projector` | <img src="caihongcity-projector/src/main/resources/assets/caihongcity_projector/icon.png" width="72"> |
 
-All three icons belong to one "CaihongCity city emblem" family: a gradient double ring, a rainbow arch and a dark-grey city silhouette, each adding its own motif (suspension bridge and double track for transit, a gold coin with the character 彩 for currency, a rainbow light beam for the projector). 512×512 PNGs, already wired into each module's `icon` field in `fabric.mod.json`.
+Both icons belong to one "CaihongCity city emblem" family: a gradient double ring, a rainbow arch and a dark-grey city silhouette, each adding its own motif (suspension bridge and double track for transit, a gold coin with the character 彩 for currency). 512×512 PNGs, already wired into each module's `icon` field in `fabric.mod.json`.
 
 ## Build
 
@@ -325,24 +314,20 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Official map feature study | `docs/TRANSIT_MAP_FEATURES.md` | MTR 4.0.5 official page feature list, API shapes and evidence | Rebuilding official features, checking API behaviour |
 | Map theme feasibility | `docs/TRANSIT_MAP_THEME.md` | Injected restyling vs full page replacement: boundaries and cost | Choosing a theme approach, judging what CSS can change |
 | RMP import design | `docs/RMP_IMPORT_DESIGN.md` | RMP JSON contract, rendering, orphans, station binding, phases | Importing/rendering RMP, or changing binding rules |
-| Link status | `docs/STATUS.md` | Eleven links (portal/proxy/map/chatroom/transit/projector/currency/compat/save/build/assets) stage by stage + live test checklist | **Before a release** to see what is still 🟡; fill in results after testing |
+| Link status | `docs/STATUS.md` | Nine links (portal/proxy/map/chatroom/transit/currency/compat/save/build) stage by stage + live test checklist | **Before a release** to see what is still 🟡; fill in results after testing |
 | Route tool / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | Web tool, OPanel extension, port/key/login, API contract | Changing the tool page, OPanel integration or permissions |
 | Portal design | `docs/PORTAL_DESIGN.md` | Portal architecture, routing, account flow, module API, security boundary | Changing the portal, login, sessions or module integration |
 | Portal login redesign (draft) | `docs/PORTAL_LOGIN_REDESIGN.md` | Full pairing-code + password + recovery-code flow, hooks into the existing account/session code, security boundary, phased rollout, acceptance commands | **You want login without making every owner register an OAuth app** |
 | Assets helper design | `docs/ASSETS_HELPER_DESIGN.md` | Entry points, selection, hash compare, incremental download, signing, hard boundaries | Changing the helper, or hosting the manifest |
 | ServerLang compatibility | `docs/SERVERLANG_COMPAT.md` | Key + fallback mechanism for command text, where the language tables live, what is covered, how to add a message, how to re-verify | Installing/upgrading serverlang, wrong console language, adding a message |
 | Assets helper testing | `docs/ASSETS_HELPER_TESTING.md` | Server-side self-check commands, 12 client cases, evidence table, troubleshooting | **Before a release**, first deployment, debugging "it did nothing" |
-| Assets helper module | `caihongcity-assets/README.md` | Config keys, manifest format, usage, boundaries | Installing or configuring the client helper |
-| Assets hosting tool | `tools/assets-host/README.md` | `scan` to build a manifest / `serve` embedded HTTP, layout, options, safety notes | Hosting the manifest and files on a server |
 | Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
 | LittleSkin device-code login | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth app registration and whitelist, `yggdrasil_connect` config, expected behaviour, security boundary, troubleshooting, self-test commands | **Deploying LittleSkin login, or players do not want to type their password into the portal** |
 | Portal module | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points | Installing/operating the portal |
 | Chatroom module | `caihongcity-chatroom/README.md` | Two chatroom modes, one-way rule, config, history file, API and troubleshooting | Deploying the chatroom, changing the history cap, debugging send/receive |
 | OPanel extension | `caihongcity-map-opanel/README.md` | Extension install, dependencies and login state | Installing/upgrading the OPanel extension |
 | Transit module | `caihongcity-transit/README.md` | Skeleton boundaries, config directory, build | Developing transit gameplay |
-| Projector module | `caihongcity-projector/README.md` | Projector usage, recipe, resource-pack images, whitelist | Installing/using the projector |
 | Bundled sample | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | File layout of the bundled route page and how to replace it | Editing the bundled default page |
-| Projector third-party licence | `caihongcity-projector/NOTICE.md` | Upstream source, change list, third-party library licences | Before distributing the projector jar |
 
 **Recommended reading order**: `README` → `COMMANDS` → the relevant module README → the matching `docs/` design before changing a contract → `MICROSOFT_LOGIN_SETUP` / `PORTAL_YGGDRASIL_CONNECT` when deploying the portal.
 
@@ -368,6 +353,10 @@ The changelog is kept in Chinese only, in the last section of this file.
 ---
 
 ## 变更记录（仅中文）
+
+- 2026-12-26：**删除投影仪模块** `caihongcity-projector`（方块、配方、渲染、GIF/WebP 解码、白名单与 `NOTICE.md` 一并移除，jar 同步出库）。该模块的命令（`/caihong projector set|get|clear|list`）此前只在 `COMMANDS.md` 里规划、从未注册，因此不涉及命令下线；旧存档里的投影仪方块会按原版「未知方块」处理。同步清理：`settings.gradle`、README 模块表与图标表（「三枚图标」改两枚）、`docs/COMMANDS.md`、`docs/COMMANDS_REFERENCE.md`、`docs/STATUS.md`（链路 11 条 → 9 条并重编号）。
+
+- 2026-12-26：**资源助手迁出为独立仓库** [oolongmen-labs/AssetSmith](https://github.com/oolongmen-labs/AssetSmith)（公开，MIT），改名为 **AssetSmith（资源铁匠）**：mod id `caihongcity_assets` → `assetsmith`、包名 `com.caihongcity.assets` → `net.oolongmen.assetsmith`、配置目录 `config/assetsmith/`、客户端命令 `/assetsmith [sync]`、产物 `assetsmith-0.1.0.jar`；示例清单 `examples/` 与清单托管工具 `tools/assets-host/` 随模块迁走，默认清单地址改指新仓库 raw，`docs/ASSETS_HELPER_DESIGN.md` 与 `docs/ASSETS_HELPER_TESTING.md` 一并迁出。本仓库不再包含该模块的代码、jar 与文档，README 模块表/图标表/文档索引、`docs/COMMANDS_REFERENCE.md`、`docs/STATUS.md`（删除「资源助手」链路）已同步；老玩家换装新 jar 即可，旧 jar 与新模组不同 id、不会共存。
 
 - 2026-12-26：新增**网页登录重构设计稿** [`docs/PORTAL_LOGIN_REDESIGN.md`](docs/PORTAL_LOGIN_REDESIGN.md)（**只有设计，未改代码**）。思路是把信任根从「外部账号体系」换成「游戏内一次性信道」：`/account code` 发 8 位 Crockford Base32 配对码（5 分钟、一次性、只存哈希、只私聊给本人），网页凭码设口令完成注册并当场发会话；日常用「游戏名 + 口令」登录，忘记口令走 `/account reset`（游戏内生成重置码）或一次性**恢复码**，全程不需要邮箱与 OAuth；进不了游戏的人由管理员 `/caihong account invite` 发邀请码，建出 `web:` 身份（无游戏权限、不冒充皮肤头，日后可用配对码升级绑定）。文档同时给出与现有 `AccountStore`/`SessionStore`/`PasswordHash`/`PortalConfig` 的对接点（新增 `provider: pairing`、`CodeStore`、`sessions.json` 改存 token 哈希）、安全边界（信任根等于服务器准入强度、短码限流与作废规则）、P1–P4 分步上线与 curl 验收命令。聊天室「需登录 / 记录单独存储不写控制台日志」两条约束不变。
 
@@ -403,7 +392,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-12：资源助手改为**清单式勾选下载**：新增「下载文件」界面（标题屏幕左下角按钮、物品栏界面左下角按钮、`/caihong assets`，`/caihong assets sync` 打开即下），每行一个复选框，默认勾选「合规 + 本地不存在」的文件，支持全选/清空/滚轮翻页；勾到不合规项给提示但不阻止下载。合规范围默认改为**所有目录 + 所有后缀**（`allowed_dirs`、`allowed_extensions` 留空即全放开，`allow_mods` 关掉只影响提示）。同时**删除 `root` 配置**：落盘根永远是当前版本文件夹，`..`/绝对路径/盘符与越界一律硬拒绝，这三条没有任何开关。
 
 - 2026-12-12：资源助手**全部可调项进配置**（配置文件 / 《模组菜单》/ 界面设置三页，保存即生效）：下载侧 `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`（0/1/多份带时间戳并自动裁剪）、`cleanup_part`、`part_keep_days`；安全侧 `allowed_dirs`、`allowed_extensions`、`allow_mods`；启动侧 `startup_mode`（只拉清单 / 拉清单并比对 / 都不做，旧键 `auto_check_on_start` 自动映射）；界面侧 `open_key`（按键名直接写进配置，`K`/`F7`/`right_shift` 均可）、`show_same`、`show_skipped`、`max_rows`、`language`（中英）。新增 `Net` 统一出口（超时/UA/代理），全部界面文案走 `Lang`，不再有写死的中文。
-
-- 2026-12-12：资源助手支持**清单签名（Ed25519）**：`tools/assets-host` 新增 `keygen`（私钥写文件、公钥打印），`scan`/`serve` 加 `--sign-key` 后产出 `manifest.json.sig`；客户端新增配置 `public_key`（配置文件或《模组菜单》设置页可改，支持整段 PEM 粘贴），非空即强制验签，`.sig` 缺失或验不过整份拒绝；签名模式下 `serve` 的清单版本号改用「文件数 + 最新 mtime」指纹，保证每次现算的字节一致。已用独立程序验证：正常清单 `verify=true`、改一字节 `false`。
-
-- 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
