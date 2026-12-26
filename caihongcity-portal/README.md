@@ -1,6 +1,7 @@
-# 彩虹市：网页门户（caihongcity-portal）
+# 彩虹市：网页接口（caihongcity-portal）
 
-给地图这类需要网页的模组提供**同一个端口、同一套登录态、同一套账号**，同时**内置聊天室**并承担网页端的数据后端职责。只支持专用服务端。
+彩虹市服务端的**网页数据后端**：一个端口、一套账号、一套登录态，对外只提供 `/api/*` 与 `/chat/api/*`，
+页面与样式全部由网页端仓库 [`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website) 托管。**仅支持专用服务端**。
 
 门户是地图等模块的**可选前置**：没装门户时，地图仍按自己的 `8888` 页面独立工作；门户不会被写进地图的 `depends`，最多出现在 `recommends`。
 
@@ -8,140 +9,36 @@
 - 默认端口：`8890`
 - 配置：`config/caihongcity-portal/config.json`
 - 账号：`config/caihongcity-portal/accounts.json`
-- 网页登录有效期：默认 30 天，配置 `session_days` 可改；会话在内存，重启需重新登录
-- 页面：大厅 `/lobby`（`/` 同）/ 登录 `/login` / 聊天室 `/chat/`，前两页可**整页替换**，见下
+- 网页登录有效期：默认 30 天，配置 `session_days` 可改；会话落盘 `sessions.json`，重启不掉登录
+- 模组内**没有任何 HTML / CSS / 图片**：删干净了，避免两边各一份
 - 设计：见 [`../docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md)
 - 微软正版登录完整操作说明（Azure 注册、配置、排错）：见 [`../docs/MICROSOFT_LOGIN_SETUP.md`](../docs/MICROSOFT_LOGIN_SETUP.md)
 
-## 页面一览
+## 接口一览
 
-装齐模块与兼容模组时，门户里会出现这些页面：
+这个模组**只出数据，不出页面**：所有 HTML / CSS / 图片都在网页端仓库
+[`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website) 里，由那边的 Node 宿主托管。
+直接访问模组端口上的 `/`、`/login`、`/chat/` 会得到 404——这是预期行为。
 
-| 页面 | 路由 | 出现条件 |
-| --- | --- | --- |
-| 大厅（首页） | `/`、`/lobby` | 总是 |
-| 登录 | `/login` | 总是 |
-| 身份验证 | `/verify` | 总是（链接由游戏内 `/account` 生成） |
-| 聊天室 | `/chat/` | 总是（本模组内置） |
-| Dynmap | `/dynmap/` | 装了 dynmap |
-| Squaremap | `/squaremap/` | 装了 squaremap |
-| MTR 原版地图 | `/mtr/` | 装了 MTR 且**没装**彩虹市地图 |
-| 其他入口 | 配置 `links` 或 `registerLink` 指定 | 第三方模组或服主自己加 |
+| 路径 | 说明 |
+| --- | --- |
+| `/api/state` | 登录态、验证方式、已注册子模块、首页入口、地图前缀 |
+| `/api/links` | 首页「其他入口」列表 |
+| `/api/login`、`/api/logout` | 账号密码登录 / 登出 |
+| `/api/pending`、`/api/verify` | 注册与改密的一次性验证 |
+| `/api/device/start`、`/api/device/poll` | LittleSkin 设备码流 |
+| `/api/browser/start`、`/api/browser/callback` | LittleSkin 授权码流（`/api/microsoft/*` 为别名） |
+| `/chat/api/state`、`/chat/api/messages`、`/chat/api/stream`、`/chat/api/send` | 聊天接口（`/chat/api/stream` 是 SSE） |
+| `/dynmap/`、`/squaremap/`、`/mtr/` | 反代到对应后端端口，装了什么才有什么 |
 
-大厅首页用按钮卡片列出这些入口：子页面带「需登录 / 无需登录」角标，外部地址带 ↗ 并在新标签打开。
-线路图工具（独立端口 `8888` 或 OPanel）不在门户里，想放上首页就写进配置：
+页面侧的路径（`/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/hero.jpg`、`/portal-api.js` 等）
+由网页端提供；两边同源部署时，浏览器只看得到网页端那一层。
 
-```json
-"links": [
-  { "id": "tool", "title": "线路图工具", "url": "http://你的域名:8888/", "description": "独立端口的编辑工具" }
-]
-```
+## 登录态
 
-其它模组要加按钮，直接调 API（不需要挂门户前缀）：
-
-```java
-Portal.registerLink("tool", "线路图工具", "http://你的域名:8888/", "说明文字");
-```
-
-只接受 `http(s)://` 绝对地址或站内 `/` 开头路径，其它形式会被拒绝并记 WARN。
-
-## 页面与登录
-
-| 路径 | 页面 | 是否要登录 |
-| --- | --- | --- |
-| `/` `/lobby` | 大厅：子页面入口、地图入口、登录按钮（已登录则显示账号与退出） | 否 |
-| `/login?next=` | 登录页：账号密码表单，登录成功后回到 `next` | 否 |
-| `/verify?token=` | 注册/改密验证页 | 凭一次性 token |
-| 子模块路径（如 `/chat/`） | 由模块注册时声明是否需要登录 | 视模块 |
-
-- **需要登录时由模块自己拦**：门户**不默认拦截**访客，`Portal.registerModule(..., true, handler)` 的 `true` 只是大厅上的「需登录」角标。模块要拦就在处理器开头调 `if (!Portal.ensureLogin(exchange)) return;`，未登录会被 302 到 `/login?next=<原地址>`，登录成功后自动回到原页面；`next` 只接受站内 `/` 开头路径，防开放重定向。
-- **共用登录态**：所有页面同一个 `cc_portal` Cookie，大厅、登录页、子页面看到的都是同一份会话。
-
-### 整页替换（自定义大厅与登录页）
-
-首次启动会把内置页面复制到：
-
-```text
-config/caihongcity-portal/pages/lobby.html
-config/caihongcity-portal/pages/login.html
-```
-
-直接改这两个文件即可，**刷新浏览器就生效**（每次请求重读，不用重启）。想放到别处就把配置里的 `pages.lobby` / `pages.login` 改成相对 `pages/` 的文件名或绝对路径。文件缺失时回落 jar 内置页，不会白屏。
-
-页面能拿到门户状态，两种方式二选一：
-
-```html
-<!-- 服务端注入在 <head> 里，直接用，不用再请求一次 -->
-<script id="cc-portal-data" type="application/json">{...}</script>
-```
-
-```js
-// 或者自己请求
-const state = await fetch('/api/state').then(r => r.json());
-// state.loggedIn / state.name / state.modules[{id,title,path}] / state.maps[{id,title,path}] / state.provider
-```
-
-提交登录可以直接 POST `/api/login`（`{name, password}`），成功后 `location.href = next || '/lobby'`。
-
-### 页面外观与头图
-
-三张内置页（大厅 / 登录 / 验证）共用一套浅色主题：**顶部一张头图，向下渐隐到白色**，正文卡片压在渐变下沿，其余区域纯白。
-
-- 头图路由是 `/hero.jpg`（依次尝试 `pages/hero.jpg|jpeg|png|webp`，都没有才用 jar 内置占位图），`Cache-Control: max-age=300`，换图刷新即可。
-- **换自己的头图**：把图片放成 `config/caihongcity-portal/pages/hero.jpg`（建议 1600×520 以上的横图，主体偏上，底部会渐隐成白色，不必自己加渐变）。
-- 想改布局就按上一节整页替换 `pages/lobby.html` / `pages/login.html` / `pages/verify.html`，`/hero.jpg` 照样能用。
-
-### 只改样式：`custom.css` / `maps.css`（不用整页替换）
-
-不想重写整页、只想改几处外观时，编辑下面两个文件（首次启动会自动写出带注释的模板）：
-
-| 文件 | 路由 | 作用范围 |
-| --- | --- | --- |
-| `config/caihongcity-portal/pages/custom.css` | `/custom.css` | 只有门户自己的页面：大厅 / 登录 / 验证 |
-| `config/caihongcity-portal/pages/maps.css` | `/maps.css` | 只有反代来的地图页：dynmap / squaremap / MTR |
-
-两者都**每次请求重读**，改完刷新浏览器即可，不用重启。分成两份是为了不让门户换肤波及别人的地图页。
-
-**按页面归属各一份，不共用**：聊天室虽然已经并进本模组，样式仍单独放 `config/caihongcity-chatroom/custom.css`（地址 `/chat/custom.css`），由聊天室自己发；门户这两份不会影响它，反之亦然。
-
-**加载顺序**：内置样式 → 对应的样式文件。同权重下你写的赢，不用 `!important`。
-
-先改变量就能换整体风格（模板里都列好了）：
-
-| 变量 | 默认 | 作用 |
-| --- | --- | --- |
-| `--accent` / `--accent-2` | `#3f7ee8` / `#6f5cf0` | 主色、按钮渐变 |
-| `--text` / `--muted` / `--line` | `#1d2533` / `#5f6b7d` / `#e3e8f2` | 正文、次要文字、描边 |
-| `--radius` / `--radius-sm` | `16px` / `10px` | 卡片、按钮输入框圆角 |
-| `--card-w` | `860px`（登录 480、验证 520） | 内容区宽度 |
-| `--hero-h` / `--hero-pos` | `330px`（登录验证 280）/ `center 55%` | 头图高度与裁切位置 |
-| `--tile-bg` / `--chip-bg` / `--field-bg` | `#f8faff` / `#f5f7fb` / `#fbfcff` | 入口卡片、角标、输入框底色 |
-| `--shadow` / `--hero-scrim` | 见模板 | 卡片阴影、头图那层渐变 |
-
-再往下用选择器精修个别元素。`<body>` 上带页面标识，可以只改某一页：
-
-| 页面 | body class | 常用选择器 | 改哪个文件 |
-| --- | --- | --- | --- |
-| 大厅 | `cc-page cc-page-lobby` | `.hero h1` 标题、`.card` 卡片、`.tile` 入口卡、`.btn` 按钮、`.badge` 角标 | `custom.css` |
-| 登录 | `cc-page cc-page-login` | `input` 输入框、`button` 登录按钮、`.msg` 提示、`code` 命令 | `custom.css` |
-| 验证 | `cc-page cc-page-verify` | `.target` 角色信息框、`.code` 验证码大字、`.msbtn` 授权按钮 | `custom.css` |
-| 地图页 | `cc-page cc-page-map cc-page-dynmap`（另有 `-squaremap`、`-mtr`） | 地图 DOM 由各插件提供，通常只改 `body` 背景、字体 | `maps.css` |
-| 聊天室 | `cc-page cc-page-chat` | `.board` 消息面板、`.msg` 消息气泡、`.av` 头像、`.composer` 输入区 | 聊天室自己的 `custom.css` |
-
-举例：
-
-```css
-/* 换主色 + 把卡片做方 */
-:root{--accent:#12b886;--accent-2:#1c9bd0;--radius:6px;--shadow:none}
-
-/* 只改大厅：标题拉开字距 */
-.cc-page-lobby .hero h1{letter-spacing:10px}
-
-/* 只改地图页（写进 maps.css） */
-.cc-page-dynmap body{background:#0b0f16;font-family:"PingFang SC",sans-serif}
-```
-
-整页替换和这两个样式文件不冲突：整页替换管结构与内容，样式文件管外观，两者同时生效。
+- 登录成功后下发 `cc_portal` Cookie（`HttpOnly; SameSite=Lax`，`public_url` 是 `https://` 时再加 `Secure`），所有接口共用这一份会话。
+- 需要登录的子模块自己拦：门户**不默认拦截**访客，`Portal.registerModule(..., true, handler)` 的 `true` 只是首页上的「需登录」角标；模块在处理器开头调 `Portal.ensureLogin(exchange)`，未登录返回 302 到 `/login?next=<原地址>`（该路径由网页端提供），登录后自动回跳。
+- `public_url` 现在指**网页端的对外地址**，不是模组端口：验证链接、`/caihong chat url` 都用它拼。
 
 ## 配置
 
@@ -151,15 +48,13 @@ const state = await fetch('/api/state').then(r => r.json());
 | --- | --- | --- |
 | `port` | `8890` | 门户端口 |
 | `bind` | `0.0.0.0` | 监听地址 |
-| `public_url` | 空 | 对外地址（HTTPS 时 Cookie 加 `Secure`，也是验证链接前缀） |
+| `public_url` | 空 | **网页端的对外地址**（如 `https://mc.example.com`）；HTTPS 时 Cookie 加 `Secure`，验证链接与聊天地址都以它为前缀 |
 | `session_days` | `30` | 网页登录有效天数 |
 | `pending_minutes` | `15` | `/account` 验证链接有效分钟数 |
 | `pending_max_attempts` | `5` | 一条验证链接最多试几次 |
 | `login_max_attempts` | `5` | 同一 IP + 账号名在窗口内最多登录失败几次 |
 | `login_window_seconds` | `300` | 登录失败计数的窗口长度 |
 | `min_password_length` | `8` | 网页账号密码最短长度 |
-| `pages.lobby` | `lobby.html` | 大厅页面文件（相对 `pages/` 或绝对路径） |
-| `pages.login` | `login.html` | 登录页面文件（同上） |
 | `provider` / `yggdrasil` / `yggdrasil_connect` / `microsoft` | — | 身份验证方式，见下 |
 | `yggdrasil_connect.flow` | `auto` | `code`（授权码流）/ `device`（设备码流）/ `auto`（有 secret 走 code） |
 | `yggdrasil_connect.client_secret` | 空（可用 `CAIHONG_LITTLESKIN_CLIENT_SECRET`） | 授权码流必填；设备码流不要填 |
@@ -333,9 +228,9 @@ const state = await fetch('/api/state').then(r => r.json());
 
 安全边界：门户不接触微软密码，不保存微软 access token / refresh token；只保留验证结果与 Minecraft UUID。`client_secret` 只放服务端配置或环境变量，不写日志、不进 jar。
 
-## 聊天室（内置子页面 `/chat/`）
+## 聊天接口（`/chat/api/*`）
 
-聊天室在合并后成为门户的一部分：包 `com.caihongcity.portal.chat`，跟着门户跑在**同一个端口**（默认 `8890`），没有独立进程、没有第二个监听。`fabric.mod.json` 里也不再声明 `caihongcity_chatroom`。
+聊天接口在 `com.caihongcity.portal.chat` 包里，跟网页接口跑在**同一个端口**（默认 `8890`），没有独立进程、没有第二个监听；聊天页面在网页端仓库。
 
 **单向**：游戏里玩家说的话会同步到网页；网页里说的话只在网页里。
 
@@ -394,26 +289,14 @@ const state = await fetch('/api/state').then(r => r.json());
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | 聊天页 |
 | GET | `/api/state` | 登录状态、在线人数、上限、最新 `seq` |
 | GET | `/api/messages?since=` | 增量拉历史 |
 | GET | `/api/stream?since=` | SSE 实时推送 |
 | POST | `/api/send` | `{"text":"…"}`，需登录；校验 Origin |
-| GET | `/custom.css` | 聊天室样式（读 `config/caihongcity-chatroom/custom.css`） |
 
-### 聊天室样式
+### 聊天接口排错
 
-```text
-config/caihongcity-chatroom/custom.css
-```
-
-- 路由 `/chat/custom.css`，首访自动写出带注释模板，之后每次请求重读。
-- `<body>` 带 `cc-page cc-page-chat` 标识；门户自己的页面改 `config/caihongcity-portal/pages/custom.css`，两边互不影响。
-- 可调变量：`--bg`、`--panel`、`--panel-2`、`--line`、`--text`、`--muted`、`--accent`、`--accent-2`、`--radius`、`--board-bg`、`--av-bg`、`--composer-bg`、`--input-bg`、`--input-text`、`--glow`。
-
-### 聊天室排错
-
-- **网页 404**：看启动日志有没有 `门户已注册子模块 chat → /chat/`，再看 `/api/state` 的 `modules` 里有没有 `chat`
+- **网页 404**：看启动日志有没有 `门户已注册子模块 chat → /chat/`，再看 `/api/state` 的 `modules` 里有没有 `chat`；页面本身由网页端仓库提供
 - **能看不能发**：`require_login_to_read=true` 时需要先登录门户
 - **网页里看不到游戏聊天**：确认 `history.jsonl` 有新行；只有玩家正常发言才触发
 - **想清空**：停服后删除 `history.jsonl`
@@ -432,24 +315,6 @@ config/caihongcity-chatroom/custom.css
 ./gradlew :caihongcity-portal:build
 ```
 
-## 自定义页面
-
-`config/caihongcity-portal/pages/lobby.html`、`login.html` 可以整页替换，每次请求重读、改完刷新生效。自定义页
-自动获得 `/portal-api.js`，不用自己写按钮 HTML：
-
-```html
-<script>
-  CaihongPortal.addLink({title: '小游戏', url: 'https://example.com', description: '外部页面'});
-  CaihongPortal.addLink({title: '聊天室', url: '/chat/'});
-  CaihongPortal.state().then(s => console.log(s.loggedIn, s.modules));
-</script>
-```
-
-- 地址只收 `http(s)://` 或站内 `/` 路径，其他（`javascript:`、`//host`、相对路径）会被拒绝。
-- 其他接口：`CaihongPortal.data`（服务端注入的状态）、`.links()`、`.container()`、`.safeUrl()`。
-- 服务端接口 `GET /api/links` 返回同样的按钮列表，配合 `Portal.registerLink(...)` 给第三方模组用。
-- 细节：见 [`docs/PORTAL_DESIGN.md`](../docs/PORTAL_DESIGN.md) 7.3。
-
 ## 变更记录
 
 - 2026-12-12：门户**不再默认拦截**访客进入「需登录」子页面：`requiresLogin` 只作为大厅角标，模块需要拦截时自己调用 `Portal.ensureLogin(exchange)`（302 到 `/login?next=` 的能力保留）。
@@ -466,3 +331,5 @@ config/caihongcity-chatroom/custom.css
 - 2026-12-13：新增**样式自定义** `config/caihongcity-portal/pages/custom.css`（首启自动生成带注释模板，每次请求重读）：自动挂到门户三页、反代的 dynmap / squaremap / MTR 页面和挂载的聊天室；内置页把颜色/圆角/宽度/头图高度抽成 CSS 变量（`--accent`、`--radius`、`--card-w`、`--hero-h` 等），`<body>` 上加 `cc-page-<页面>` 标识用于分页覆盖。整页替换能力不变，两者可同时使用。
 
 - 2026-12-26：**聊天室并入本模组**。`caihongcity-chatroom` 的 8 个类迁到 `com.caihongcity.portal.chat`，由 `CaihongPortal` 在门户初始化后调用 `ChatroomModule.init()`；`settings.gradle` 去掉 `caihongcity-chatroom`，旧模块目录与 jar 一起删除。结果是一个模组、一个端口（8890）、一个入口：`/chat/` 由 `Portal.registerModule("chat", …)` 注册，身份取门户会话。删掉独立模式的 `StandaloneServer`、`standalone_port` / `standalone_bind` / `nickname_*` 配置读写与 `8891` 监听；配置与 `history.jsonl` 仍留在 `config/caihongcity-chatroom/`，老服数据不动。模组显示名改为「彩虹市：网页门户（含聊天室）」，id 仍是 `caihongcity_portal`。顺带修掉 `/caihong chat stats` 的 `%d` 占位符在控制台不替换（语言表统一用 `%s`），并把 `stats` / `delete.*` 三条文案补进 ServerLang 语言表（共 4 条）。
+
+- 2026-12-26：**模组端去掉网页界面，改名「彩虹市：网页接口」**。删掉 `caihongcity_portal/web/*` 与 `caihongcity_chatroom/web/*`（`lobby.html`、`login.html`、`verify.html`、`custom.css`、`maps.css`、`hero.jpg`、`portal-api.js`、聊天 `index.html`/`custom.css`），以及对应的页面路由、`HtmlInject`、`renderPage`/`dataJson`、`/hero.jpg`、`/custom.css`、`/maps.css`、`/portal-api.js`、聊天页与 `/chat/custom.css`；`PortalConfig` 删掉 `pages.*` 配置项与首启写出内置页的逻辑，`ChatroomConfig` 删掉 `nickname_*`，`ChatWeb` 只保留 `/chat/api/*`。反代改为纯透传（不再往地图页塞 `maps.css` 与 `cc-page-*` 标识）。`public_url` 的含义改成**网页端的对外地址**。现在访问模组端 `/`、`/login`、`/chat/` 一律 404，只留接口与地图反代。

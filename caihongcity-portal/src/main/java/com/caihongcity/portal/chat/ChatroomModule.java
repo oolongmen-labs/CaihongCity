@@ -56,11 +56,11 @@ public final class ChatroomModule {
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             service.attach(server);
-            LOGGER.info("聊天室就绪：记录上限 {} 条，网页 {}", config.historySize(), pageUrl());
+            LOGGER.info("聊天接口就绪：记录上限 {} 条，聊天页 {}", config.historySize(), pageUrl());
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> service.detach());
 
-        LOGGER.info("聊天室已加载，配置 {}，跟随门户网页 {}", ChatroomConfig.RELATIVE, PATH);
+        LOGGER.info("聊天接口已挂载 /chat/api/*，配置 {}（页面由网页端托管）", ChatroomConfig.RELATIVE);
     }
 
     /** 把 {@code /chat/} 注册成门户的一个子页面，身份直接用门户会话。 */

@@ -12,7 +12,7 @@
 | 地图 | `caihongcity-map` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，含 RMP 导入与两图车站绑定，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
-| 网页门户（含聊天室） | `caihongcity-portal` | 专用服务端的统一网页入口与**网页数据后端**：单端口 8890、子页面注册、账号注册/登录/改密，供地图等模块复用；内置聊天室挂 `/chat/`，游戏聊天单向同步到网页并落盘（最近 1024 条），网页发言不回传游戏，见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)、[`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
+| 网页接口 | `caihongcity-portal` | 专用服务端的**网页数据后端**：单端口 8890，只出 `/api/*` 与 `/chat/api/*`（账号、会话、聊天记录、SSE），并反代 dynmap / squaremap / MTR；**模组内不带任何页面**，界面与样式在 [`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website)，见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)、[`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 
 后续模块（待建）：城市、商业。
 
@@ -57,17 +57,17 @@
 
 ## 网页门户
 
-`caihongcity-portal`（id `caihongcity_portal`）是地图、聊天室这类「要开网页」模组的**可选前置**，**只支持专用服务端**。没装门户时，地图仍按自己的 `8888` 页面独立工作；门户不会写进地图的 `depends`：
+`caihongcity-portal`（id `caihongcity_portal`）是「网页接口」：**只出数据、不带页面**，页面与样式在 [`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website) 里由 Node 宿主托管，并通过 `/api/*` 反代回来。它是地图这类「要开网页」模组的**可选前置**，**只支持专用服务端**。没装网页接口时，地图仍按自己的 `8888` 页面独立工作；它不会写进地图的 `depends`：
 
-- 统一成一个网页端口（默认 `8890`）与一套登录态；各模块挂自己的子路径（`/map/`、`/chat/`），不再各开端口
+- 统一成一个后端端口（默认 `8890`）与一套登录态；接口按前缀分（`/api/*`、`/chat/api/*`），页面按路径分（`/`、`/login`、`/verify`、`/chat/`）但都归网页端
 - 账号先注册后登录：进服没有账号会在聊天框收到中英双语提示，输入 `/account create <密码>` 生成一次性验证链接；
   浏览器里用服务器实际使用的身份（LittleSkin / authlib-injector / 其他 Yggdrasil）验证，UUID 与游戏角色一致才建号
 - 改密 `/account change <旧密码> <新密码>`，同样要浏览器二次验证；改密后该账号所有网页会话立即失效
 - `/account` 只能由玩家本人在聊天栏直接输入；控制台、命令方块、`execute as` 一律拒绝
-- **大厅 + 登录两页**：`/lobby`（大厅，`/` 同）用**按钮卡片**列出子页面、地图入口与「其他入口」（子页面带需登录角标，外部链接带 ↗ 新标签打开），带「前往登录」按钮；第三方模组可用 `Portal.registerLink(id, title, url[, description])` 把自己的网址挂成按钮，服主也可在配置 `links` 里手写（只接受 `http(s)://` 或站内 `/` 路径）。内置页支持按哈希智能升级：服主没改过就随版本更新，改过则保留；`/login` 是登录页。两页都可**整页替换**——首启把内置页复制到 `config/caihongcity-portal/pages/lobby.html` / `login.html`，直接改文件，刷新即生效（每次请求重读），删了回落内置页
+- **首页入口由数据驱动**：模组不渲染页面，只在 `/api/state` 里给 `modules`（子页面与是否需登录）、`maps`（地图前缀）、`links`（其他入口）；第三方模组可用 `Portal.registerLink(id, title, url[, description])` 挂入口，服主也可在配置 `links` 里手写（只接受 `http(s)://` 或站内 `/` 路径）。大厅、登录、验证、聊天四个页面由网页端仓库渲染
 - **需要登录的页面由模块自己决定**：门户**不默认拦截**访客，`Portal.registerModule(id, title, path, true, handler)` 的 `true` 只是大厅上的「需登录」角标；要拦的模块在处理器开头调 `Portal.ensureLogin(exchange)`，未登录就 302 到 `/login?next=<原地址>`，登录成功后自动回跳，`next` 只认站内 `/` 开头路径。所有页面共用同一个 `cc_portal` Cookie，登录态天然一致
 - 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256，随机盐）；网页登录默认 **30 天**（`session_days` 按天可改，1–365），会话落盘在 `config/caihongcity-portal/sessions.json`，**服务端重启不掉登录**；改密会立刻吊销该账号全部会话
-- 登录限速、验证链接次数、页面路径等都在 `config/caihongcity-portal/config.json`：`login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages.lobby`、`pages.login`；老配置升级时缺失的新键会自动补写
+- 登录限速、验证链接次数、端口与 `public_url` 都在 `config/caihongcity-portal/config.json`：`login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`port`、`public_url`（填**网页端**对外地址）；老配置升级时缺失的新键会自动补写，`pages.*` 已废弃、留着不读
 - 验证方式三选一：`provider=yggdrasil`（LittleSkin / authlib-injector，门户代填密码）、`provider=yggdrasil_connect`（LittleSkin OAuth **设备码流**，门户不接触密码，2FA 账号也能用）、`provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - 地图反代：装了 `dynmap` / `squaremap`，或装了 `MTR` 但**没装**彩虹市地图时，门户接管它们的网页，统一走 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀，**不需要登录**；开关与端口在 `config/caihongcity-portal/proxy.json`（默认按已装模组自动探测，`backend` 手动指定优先级最高）。HTTP 与 SSE 全量转发，WebSocket 降级为轮询（返回 501 并提示直连后端端口）；dynmap 的 `%uXXXX` 世界名编码会在转发前转成标准 UTF-8 百分号编码。
 - 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)；LittleSkin 设备码登录（各服主自备 OAuth 应用）见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)；不想逐个配 OAuth 的解法则见设计稿 [`docs/PORTAL_LOGIN_REDESIGN.md`](docs/PORTAL_LOGIN_REDESIGN.md)（配对码，未实施）
@@ -146,7 +146,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 控制台汉化兼容 | `docs/SERVERLANG_COMPAT.md` | 命令文案的 key + 兜底机制、语言表放哪、覆盖与不覆盖范围、加新文案步骤、复验命令 | 装/升级 serverlang、控制台语言不对、想加新文案 |
 | 微软登录操作 | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure 应用注册、门户配置、服务端前提、排错 | **部署微软正版登录时** |
 | LittleSkin 设备码登录 | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth 应用注册与白名单、`yggdrasil_connect` 配置、预期效果、安全边界、排错、自测命令 | **部署 LittleSkin 登录、玩家不想把密码填进门户时** |
-| 门户模块（含聊天室） | `caihongcity-portal/README.md` | 门户安装、命令、Yggdrasil/Microsoft 配置入口；聊天室的单向规则、配置、记录文件、接口与排错 | 安装/运维门户、改聊天记录上限或排查收发问题 |
+| 网页接口模块 | `caihongcity-portal/README.md` | 接口清单、安装、命令、Yggdrasil/Microsoft 配置入口；聊天接口的单向规则、配置、记录文件与排错 | 部署后端、改聊天记录上限或排查收发问题 |
 | OPanel 扩展 | `caihongcity-map-opanel/README.md` | OPanel 扩展安装、依赖与登录态 | 安装/升级 OPanel 扩展 |
 | 交通模块 | `caihongcity-transit/README.md` | 交通骨架边界、配置目录、构建 | 开发交通玩法 |
 | 内置示例说明 | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | 内置线路图示例的文件结构与替换方式 | 修改随包默认页面 |
@@ -184,7 +184,7 @@ Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi
 | Map | `caihongcity-map` | Add-on for MTR 4.0.5: replaces MTR's web map page with a customizable page, including RMP import and station binding between the two maps, see [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | Map · route tool (OPanel extension) | `caihongcity-map-opanel` | Mounts the route tool as a page inside the OPanel dashboard; without OPanel the map mod serves the same tool on its own port |
 | Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
-| Web portal (with chatroom) | `caihongcity-portal` | Single web entry and **web data backend** for dedicated servers: one port (8890), sub-page registration, account register/login/change-password, reused by the map and others; the chatroom is built in at `/chat/` (in-game chat mirrored one-way to the web, latest 1024 lines, web messages never sent back into the game), see [`caihongcity-portal/README.md`](caihongcity-portal/README.md) and [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
+| Web API | `caihongcity-portal` | **Web data backend** for dedicated servers: one port (8890) serving only `/api/*` and `/chat/api/*` (accounts, sessions, chat history, SSE) plus a reverse proxy for dynmap / squaremap / MTR; the mod ships **no pages at all** — UI and styles live in [`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website), see [`caihongcity-portal/README.md`](caihongcity-portal/README.md) and [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md) |
 
 Planned modules (not created yet): city, commerce.
 
@@ -229,17 +229,17 @@ Planned modules (not created yet): city, commerce.
 
 ## Web portal
 
-`caihongcity-portal` (id `caihongcity_portal`) is an **optional prerequisite** for modules that need a web page (map, chatroom), and **dedicated servers only**. Without the portal the map still runs its own `8888` page; the portal is never declared in the map's `depends`:
+`caihongcity-portal` (id `caihongcity_portal`) is the **web API**: data only, **no pages at all**. Pages and styles live in [`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website), served by a Node host that reverse-proxies `/api/*` back here. It is an **optional prerequisite** for modules that need a web page (map), and **dedicated servers only**. Without it the map still runs its own `8888` page; it is never declared in the map's `depends`:
 
-- One web port (default `8890`) and one login state; each module mounts its own sub-path (`/map/`, `/chat/`) instead of opening ports of its own
+- One backend port (default `8890`) and one login state; APIs are split by prefix (`/api/*`, `/chat/api/*`), pages (`/`, `/login`, `/verify`, `/chat/`) all belong to the website
 - Accounts are registered before login: a player without an account gets a bilingual hint in chat and runs `/account create <password>` to get a one-time verification link;
   the browser verifies the identity the server actually uses (LittleSkin / authlib-injector / other Yggdrasil), and an account is only created when the UUID matches the in-game character
 - Password change `/account change <old> <new>` also requires browser verification; all web sessions of that account are invalidated immediately
 - `/account` can only be typed by the player in chat; console, command blocks and `execute as` are always rejected
-- **Lobby and login pages**: `/lobby` (the lobby, also `/`) renders sub-pages, map entries and "other entries" as **button cards** (sub-pages carry a "login required / public" badge, external URLs open in a new tab) plus a "go to login" button; other mods can expose their own URL as a button via `Portal.registerLink(id, title, url[, description])`, and the owner can hand-write entries in the `links` config array (`http(s)://` or site-relative `/` paths only). Bundled pages upgrade themselves by content hash until the owner edits them; `/login` is the sign-in page. Both support **full-page replacement** — on first start the bundled pages are copied to `config/caihongcity-portal/pages/lobby.html` and `login.html`, edit them directly, a browser refresh picks it up (re-read on every request), and a missing file falls back to the bundled page
+- **Entries are data, not markup**: the mod renders nothing, it only exposes `modules` (sub-pages and whether login is required), `maps` (map prefixes) and `links` (other entries) in `/api/state`; other mods add entries via `Portal.registerLink(id, title, url[, description])`, owners can hand-write the `links` config array (`http(s)://` or site-relative `/` only). Lobby, login, verify and chat pages are rendered by the website repo
 - **Login gating is opt-in per module**: the portal no longer blocks anonymous visitors itself; `Portal.registerModule(id, title, path, true, handler)` only marks the module as "requires login" on the lobby. A module that wants gating calls `Portal.ensureLogin(exchange)` first; anonymous visits then get a 302 to `/login?next=<original url>` and return after signing in. `next` only accepts same-site `/`-prefixed paths. Every page shares one `cc_portal` cookie, so the session is consistent everywhere
 - Accounts live in `config/caihongcity-portal/accounts.json` (PBKDF2-HMAC-SHA256, random salt); web login lasts **30 days** by default (`session_days`, in days, 1–365) and sessions are persisted to `config/caihongcity-portal/sessions.json`, so **a server restart does not log players out**; changing the password revokes every session of that account immediately
-- Login throttling, verification-link attempts and page paths are all in `config/caihongcity-portal/config.json`: `login_max_attempts`, `login_window_seconds`, `pending_max_attempts`, `pages.lobby`, `pages.login`; keys added in newer versions are written into an existing file automatically; `links` adds extra buttons to the lobby
+- Login throttling, verification-link attempts, port and `public_url` live in `config/caihongcity-portal/config.json`: `login_max_attempts`, `login_window_seconds`, `pending_max_attempts`, `port`, `public_url` (the **website's** public address); keys added in newer versions are written into an existing file automatically, and the old `pages.*` keys are ignored
 - Three verification providers: `provider=yggdrasil` (LittleSkin / authlib-injector, the portal **fills in the password**), `provider=yggdrasil_connect` (LittleSkin OAuth **device authorization grant**: the portal never sees the password, and 2FA accounts work), or `provider=microsoft` (Azure Web App + public HTTPS callback + client secret); every server owner configures their own app, steps in [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - Map reverse proxy: with `dynmap` / `squaremap` installed, or with `MTR` installed but **without** the CaihongCity map, the portal takes over their pages under `/dynmap/`, `/squaremap/` and `/mtr/`, **no login required**; switches and ports are in `config/caihongcity-portal/proxy.json` (auto-detected from installed mods by default, a manual `backend` wins). HTTP and SSE are forwarded in full, WebSocket degrades to polling (501 with a hint to connect to the backend port directly); dynmap's `%uXXXX` world-name encoding is converted to standard UTF-8 percent-encoding before forwarding
 - Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md); LittleSkin device-code login (each owner registers their own OAuth app): [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md); the zero-config alternative is drafted in [`docs/PORTAL_LOGIN_REDESIGN.md`](docs/PORTAL_LOGIN_REDESIGN.md) (pairing code, not implemented)
@@ -318,7 +318,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | ServerLang compatibility | `docs/SERVERLANG_COMPAT.md` | Key + fallback mechanism for command text, where the language tables live, what is covered, how to add a message, how to re-verify | Installing/upgrading serverlang, wrong console language, adding a message |
 | Microsoft login setup | `docs/MICROSOFT_LOGIN_SETUP.md` | Azure app registration, portal config, server prerequisites, troubleshooting | **Deploying Microsoft login** |
 | LittleSkin device-code login | `docs/PORTAL_YGGDRASIL_CONNECT.md` | OAuth app registration and whitelist, `yggdrasil_connect` config, expected behaviour, security boundary, troubleshooting, self-test commands | **Deploying LittleSkin login, or players do not want to type their password into the portal** |
-| Portal module (with chatroom) | `caihongcity-portal/README.md` | Portal install, commands, Yggdrasil/Microsoft config entry points; chatroom one-way rule, config, history file, API and troubleshooting | Installing/operating the portal, changing the chat history cap, debugging send/receive |
+| Web API module | `caihongcity-portal/README.md` | API list, install, commands, Yggdrasil/Microsoft config entry points; chat API one-way rule, config, history file and troubleshooting | Deploying the backend, changing the chat history cap, debugging send/receive |
 | OPanel extension | `caihongcity-map-opanel/README.md` | Extension install, dependencies and login state | Installing/upgrading the OPanel extension |
 | Transit module | `caihongcity-transit/README.md` | Skeleton boundaries, config directory, build | Developing transit gameplay |
 | Bundled sample | `caihongcity-map/src/main/resources/caihongcity_map/examples/README.md` | File layout of the bundled route page and how to replace it | Editing the bundled default page |
@@ -347,6 +347,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 ---
 
 ## 变更记录（仅中文）
+
+- 2026-12-26：**模组端删掉网页界面，改名为「彩虹市：网页接口」**。`caihongcity-portal` 现在只出数据：删掉 `caihongcity_portal/web/*`、`caihongcity_chatroom/web/*`（`lobby.html`、`login.html`、`verify.html`、`custom.css`、`maps.css`、`hero.jpg`、`portal-api.js`、聊天 `index.html` 与 `custom.css`）以及全部页面路由、`HtmlInject`、`renderPage`/`dataJson`、`/hero.jpg`、`/custom.css`、`/maps.css`、`/portal-api.js`、聊天页与 `/chat/custom.css`；`PortalConfig` 去掉 `pages.*` 与首启写出内置页的逻辑，`ChatroomConfig` 去掉 `nickname_*`，`ChatWeb` 只留 `/chat/api/*`，反代改为纯透传（不再给地图页注入样式）。`public_url` 语义改为**网页端的对外地址**。页面与样式由 [`CaihongCity-Website`](https://github.com/oolongmen-labs/CaihongCity-Website) 的 Node 宿主托管，数据同步暂不做（网页端仍走 `/api/*` 拉取）。测试服实测：模组端 `/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/portal-api.js` 全部 404，`/api/state`、`/chat/api/state`、`/chat/api/messages` 200，`/dynmap/` 反代 200；经网页端 3120 端口访问时页面、接口、`/dynmap/` 均 200。
 
 - 2026-12-26：**聊天室并入门户**，两模块合成一个模组、一个端口。`caihongcity-chatroom` 的 8 个类迁到 `caihongcity-portal` 的 `com.caihongcity.portal.chat`，`CaihongPortal` 在门户初始化后调用 `ChatroomModule.init()`；`/chat/` 改由 `Portal.registerModule("chat", "聊天室", "/chat/", false, handler)` 注册，身份取 `Portal.session(exchange)`。删掉独立模式宿主 `StandaloneServer` 与 `standalone_port` / `standalone_bind` / `nickname_*` 配置读写，`8891` 不再监听；配置与 `history.jsonl` 仍在 `config/caihongcity-chatroom/`，老服数据与记录不动（老配置里的这几个键留着也不报错）。模组显示名改为「彩虹市：网页门户（含聊天室）」，id 仍是 `caihongcity_portal`，`settings.gradle` 去掉 `caihongcity-chatroom`，旧模块目录与 jar 一起删除，新 jar 仍入库。顺带修掉 `/caihong chat stats` 控制台 `%d` 不替换的问题（语言表统一 `%s`，并补齐 `stats` / `delete.*` 文案共 4 条）。测试服实测：`ss -ltn` 只剩 8890，`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0` 均 200，`8891` 无监听。文档同步：本文件模块表与文档索引、`docs/PORTAL_DESIGN.md`、`docs/COMMANDS_REFERENCE.md`、`docs/STATUS.md`、`caihongcity-portal/README.md`。
 
@@ -384,5 +386,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-12：三个服务端模块（门户 / 聊天室 / 地图）**兼容 ServerLang（汉化控制台）**：命令回执改成 `L10n.t(key, 中文兜底, args)`，装了 ServerLang 时反射注册 `en_us` / `zh_cn` 语言表（`assets/<modid>/serverlang/*.json`），控制台按 `/serverlang set` 输出；没装则照旧显示中文。`fabric.mod.json` 只写 `recommends`，不硬依赖。踩到的坑写进 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md)：语言表若放 `assets/<modid>/lang/`，Fabric 专用服务端会把它并入服务器语言表，导致没装 ServerLang 也全变英文。测试服实测 `zh_cn` / `en_us` 双向通过、`serverlang missing` 无本模组 key。
 
 - 2026-12-12：补**资源助手测试文档** [`docs/ASSETS_HELPER_TESTING.md`](docs/ASSETS_HELPER_TESTING.md)：服务端 `curl` 自测（两次 scan 哈希一致、`Range` 206、越界 404、签名验签）、12 条客户端用例（清单加载/三入口/默认勾选/落盘/SHA 一致/幂等/变更只下一条/断点续传/签名四种场景/越界拒绝/不合规仅提示/版本过滤/设置生效）、判据速查与排错表；仓库内置 `tools/assets-host/example/`（两个小文件 + 清单）供五分钟冒烟；`docs/STATUS.md` 新增第 11 条「资源助手」链路，`docs/COMMANDS.md` 记录 `/caihong assets` 为客户端命令。
-
-- 2026-12-12：资源助手改为**清单式勾选下载**：新增「下载文件」界面（标题屏幕左下角按钮、物品栏界面左下角按钮、`/caihong assets`，`/caihong assets sync` 打开即下），每行一个复选框，默认勾选「合规 + 本地不存在」的文件，支持全选/清空/滚轮翻页；勾到不合规项给提示但不阻止下载。合规范围默认改为**所有目录 + 所有后缀**（`allowed_dirs`、`allowed_extensions` 留空即全放开，`allow_mods` 关掉只影响提示）。同时**删除 `root` 配置**：落盘根永远是当前版本文件夹，`..`/绝对路径/盘符与越界一律硬拒绝，这三条没有任何开关。

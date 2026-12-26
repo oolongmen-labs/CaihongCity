@@ -24,8 +24,6 @@ public final class ChatroomConfig {
     private final int historySize;
     private final int maxLength;
     private final int cooldownMs;
-    private final int nicknameSessionDays;
-    private final int nicknameMaxLength;
     private final int streamPingSeconds;
     private final int streamQueueSize;
     private final int sseRetryMs;
@@ -34,14 +32,12 @@ public final class ChatroomConfig {
     private final String avatarUrl;
 
     private ChatroomConfig(int historySize, int maxLength, int cooldownMs,
-                           int nicknameSessionDays, int nicknameMaxLength, int streamPingSeconds,
+                           int streamPingSeconds,
                            int streamQueueSize, int sseRetryMs, boolean requireLoginToRead,
                            String avatarSource, String avatarUrl) {
         this.historySize = historySize;
         this.maxLength = maxLength;
         this.cooldownMs = cooldownMs;
-        this.nicknameSessionDays = nicknameSessionDays;
-        this.nicknameMaxLength = nicknameMaxLength;
         this.streamPingSeconds = streamPingSeconds;
         this.streamQueueSize = streamQueueSize;
         this.sseRetryMs = sseRetryMs;
@@ -63,8 +59,6 @@ public final class ChatroomConfig {
         int history = 1024;
         int maxLength = 256;
         int cooldown = 1000;
-        int nickDays = 30;
-        int nickMaxLength = 16;
         int pingSeconds = 15;
         int queueSize = 128;
         int retryMs = 3000;
@@ -77,8 +71,6 @@ public final class ChatroomConfig {
                 history = clamp(o, "history_size", history, 16, 8192);
                 maxLength = clamp(o, "max_length", maxLength, 16, 512);
                 cooldown = clamp(o, "cooldown_ms", cooldown, 0, 60_000);
-                nickDays = clamp(o, "nickname_session_days", nickDays, 1, 365);
-                nickMaxLength = clamp(o, "nickname_max_length", nickMaxLength, 1, 32);
                 pingSeconds = clamp(o, "stream_ping_seconds", pingSeconds, 5, 120);
                 queueSize = clamp(o, "stream_queue_size", queueSize, 8, 4096);
                 retryMs = clamp(o, "sse_retry_ms", retryMs, 500, 60_000);
@@ -91,8 +83,6 @@ public final class ChatroomConfig {
                 defaults.addProperty("history_size", history);
                 defaults.addProperty("max_length", maxLength);
                 defaults.addProperty("cooldown_ms", cooldown);
-                defaults.addProperty("nickname_session_days", nickDays);
-                defaults.addProperty("nickname_max_length", nickMaxLength);
                 defaults.addProperty("stream_ping_seconds", pingSeconds);
                 defaults.addProperty("stream_queue_size", queueSize);
                 defaults.addProperty("sse_retry_ms", retryMs);
@@ -114,8 +104,6 @@ public final class ChatroomConfig {
                 o.addProperty("history_size", history);
                 o.addProperty("max_length", maxLength);
                 o.addProperty("cooldown_ms", cooldown);
-                o.addProperty("nickname_session_days", nickDays);
-                o.addProperty("nickname_max_length", nickMaxLength);
                 o.addProperty("stream_ping_seconds", pingSeconds);
                 o.addProperty("stream_queue_size", queueSize);
                 o.addProperty("sse_retry_ms", retryMs);
@@ -128,8 +116,8 @@ public final class ChatroomConfig {
         } catch (Exception e) {
             ChatroomModule.LOGGER.warn("读取 {} 失败，使用默认配置：{}", RELATIVE, e.toString());
         }
-        final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown, nickDays,
-                nickMaxLength, pingSeconds, queueSize, retryMs, requireLoginToRead, avatarSource, avatarUrl);
+        final ChatroomConfig config = new ChatroomConfig(history, maxLength, cooldown,
+                pingSeconds, queueSize, retryMs, requireLoginToRead, avatarSource, avatarUrl);
         instance = config;
         return config;
     }
@@ -192,8 +180,6 @@ public final class ChatroomConfig {
     public int historySize() { return historySize; }
     public int maxLength() { return maxLength; }
     public int cooldownMs() { return cooldownMs; }
-    public int nicknameSessionDays() { return nicknameSessionDays; }
-    public int nicknameMaxLength() { return nicknameMaxLength; }
     public int streamPingSeconds() { return streamPingSeconds; }
     public int streamQueueSize() { return streamQueueSize; }
     public int sseRetryMs() { return sseRetryMs; }

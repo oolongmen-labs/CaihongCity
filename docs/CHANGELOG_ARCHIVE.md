@@ -88,3 +88,5 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
 - 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
 
 - 2026-12-12：资源助手**全部可调项进配置**（配置文件 / 《模组菜单》/ 界面设置三页，保存即生效）：下载侧 `threads`、`timeout_seconds`、`max_retries`、`retry_backoff_ms`、`proxy_url`、`backup_before_overwrite`、`backup_keep`（0/1/多份带时间戳并自动裁剪）、`cleanup_part`、`part_keep_days`；安全侧 `allowed_dirs`、`allowed_extensions`、`allow_mods`；启动侧 `startup_mode`（只拉清单 / 拉清单并比对 / 都不做，旧键 `auto_check_on_start` 自动映射）；界面侧 `open_key`（按键名直接写进配置，`K`/`F7`/`right_shift` 均可）、`show_same`、`show_skipped`、`max_rows`、`language`（中英）。新增 `Net` 统一出口（超时/UA/代理），全部界面文案走 `Lang`，不再有写死的中文。
+
+- 2026-12-12：资源助手改为**清单式勾选下载**：新增「下载文件」界面（标题屏幕左下角按钮、物品栏界面左下角按钮、`/caihong assets`，`/caihong assets sync` 打开即下），每行一个复选框，默认勾选「合规 + 本地不存在」的文件，支持全选/清空/滚轮翻页；勾到不合规项给提示但不阻止下载。合规范围默认改为**所有目录 + 所有后缀**（`allowed_dirs`、`allowed_extensions` 留空即全放开，`allow_mods` 关掉只影响提示）。同时**删除 `root` 配置**：落盘根永远是当前版本文件夹，`..`/绝对路径/盘符与越界一律硬拒绝，这三条没有任何开关。

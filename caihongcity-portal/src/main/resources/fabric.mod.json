@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "caihongcity_portal",
   "version": "${version}",
-  "name": "彩虹市：网页门户（含聊天室）",
-  "description": "专用服务端的统一网页入口与网页数据后端：单端口（默认 8890）、子页面注册、统一账号与登录会话；聊天室作为 /chat/ 子页面内置，游戏聊天单向同步到网页并独立落盘，网页发言不回传游戏、不写控制台日志。",
+  "name": "彩虹市：网页接口",
+  "description": "专用服务端的网页接口（后端）：只提供 /api/* 与 /chat/api/* 数据接口、账号与统一会话，并反代 dynmap / squaremap / MTR 页面；界面由 CaihongCity-Website 仓库的 Node 宿主托管，模组内不再带任何 HTML / CSS。",
   "authors": [
     "CaihongCity"
   ],

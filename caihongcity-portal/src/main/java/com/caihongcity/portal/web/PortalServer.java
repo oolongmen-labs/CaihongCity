@@ -88,7 +88,12 @@ public final class PortalServer {
         server.createContext("/", this::route);
         running = true;
         server.start();
-        CaihongPortal.LOGGER.info("网页门户已启动：{}（端口 {}）", config.baseUrl(), config.port());
+        CaihongPortal.LOGGER.info("网页接口已启动（只出数据，页面归网页端）：{}（端口 {}）",
+                config.baseUrl(), config.port());
+        if (config.publicUrl().isEmpty()) {
+            CaihongPortal.LOGGER.info("未配置 public_url：部署 CaihongCity-Website 后请填它的对外地址，"
+                    + "验证链接与 /caihong chat url 会用这个地址");
+        }
     }
 
     public synchronized void stop() {
@@ -112,35 +117,6 @@ public final class PortalServer {
     private void route(HttpExchange ex) throws IOException {
         try {
             final String path = ex.getRequestURI().getPath();
-            if (path.equals("/") || path.equals("/index.html") || path.equals(Portal.LOBBY_PATH)
-                    || path.equals("/lobby.html")) {
-                lobby(ex);
-                return;
-            }
-            if (path.equals(Portal.LOGIN_PATH) || path.equals("/login.html")) {
-                loginPage(ex);
-                return;
-            }
-            if (path.equals("/verify") || path.equals("/verify.html")) {
-                page(ex, renderPage(null, "verify.html", Portal.session(ex), "verify"));
-                return;
-            }
-            if (path.equals("/portal-api.js")) {
-                script(ex);
-                return;
-            }
-            if (path.equals("/hero.jpg")) {
-                hero(ex);
-                return;
-            }
-            if (path.equals(HtmlInject.CUSTOM_CSS)) {
-                customCss(ex, HtmlInject.CUSTOM_CSS);
-                return;
-            }
-            if (path.equals(HtmlInject.MAP_CSS)) {
-                customCss(ex, HtmlInject.MAP_CSS);
-                return;
-            }
             if (path.equals("/api/state")) {
                 state(ex);
                 return;
@@ -641,90 +617,6 @@ public final class PortalServer {
                 : "密码已修改，请重新登录");
     }
 
-    // ---------------- 大厅与登录页 ----------------
-
-    private void lobby(HttpExchange ex) throws IOException {
-        page(ex, renderPage(config.lobbyPageFile(), "lobby.html", Portal.session(ex), "lobby"));
-    }
-
-    private void loginPage(HttpExchange ex) throws IOException {
-        page(ex, renderPage(config.loginPageFile(), "login.html", Portal.session(ex), "login"));
-    }
-
-    /**
-     * 取页面：{@code config/caihongcity-portal/pages/} 下能读到就用它（每次请求重读，改完刷新即生效），
-     * 否则用 jar 内置的默认页。返回前把门户状态塞进 {@code <head>}，页面不必再请求一次；
-     * 同时挂上自定义样式 {@code /custom.css}，并给 {@code <body>} 打上 {@code cc-page-<页面>} 标识。
-     */
-    private byte[] renderPage(java.nio.file.Path custom, String bundled, SessionStore.Session session,
-                             String pageId) {
-        String html = null;
-        if (custom != null && java.nio.file.Files.isRegularFile(custom)) {
-            try {
-                html = java.nio.file.Files.readString(custom, StandardCharsets.UTF_8);
-            } catch (Exception e) {
-                CaihongPortal.LOGGER.warn("读取自定义页面 {} 失败，改用内置页面：{}", custom, e.toString());
-            }
-        }
-        if (html == null) {
-            html = readBundled(bundled);
-        }
-        final String data = "<script id=\"cc-portal-data\" type=\"application/json\">"
-                + escapeForScript(dataJson(session)) + "</script>"
-                // 自定义页面也能直接用 CaihongPortal.addLink(...) 加按钮
-                + "\n<script src=\"/portal-api.js\" defer></script>";
-        if (!html.contains("portal-api.js")) {
-            html = HtmlInject.addToHead(html, data);
-        }
-        // 自定义样式排在内置样式之后：同权重下服主写的那份说了算
-        html = HtmlInject.addToHead(html, HtmlInject.styleTag(HtmlInject.CUSTOM_CSS));
-        html = HtmlInject.addBodyClass(html, "cc-page cc-page-" + pageId);
-        return html.getBytes(StandardCharsets.UTF_8);
-    }
-
-    /** 页面可直接用的门户状态；字段与 /api/state 对齐，另加 next 与两个地址。 */
-    private String dataJson(SessionStore.Session me) {
-        final JsonObject out = new JsonObject();
-        out.addProperty("ok", true);
-        out.addProperty("loggedIn", me != null);
-        out.addProperty("name", me != null ? me.name() : "");
-        out.addProperty("lobbyUrl", Portal.LOBBY_PATH);
-        out.addProperty("loginUrl", Portal.LOGIN_PATH);
-        out.addProperty("verifyUrl", "/verify");
-        final JsonObject p = new JsonObject();
-        p.addProperty("id", provider.id());
-        p.addProperty("title", provider.title());
-        p.addProperty("available", provider.available());
-        p.addProperty("browserFlow", provider.browserFlow());
-        out.add("provider", p);
-        out.addProperty("registrationEnabled", provider.available());
-        final JsonArray modules = new JsonArray();
-        for (Portal.Module m : Portal.modules()) {
-            final JsonObject o = new JsonObject();
-            o.addProperty("id", m.id());
-            o.addProperty("title", m.title());
-            o.addProperty("path", m.path());
-            o.addProperty("requiresLogin", m.requiresLogin());
-            modules.add(o);
-        }
-        out.add("modules", modules);
-        out.add("links", linksJson());
-        final JsonArray maps = new JsonArray();
-        for (ProxyTargets.Target t : ProxyTargets.all()) {
-            final JsonObject o = new JsonObject();
-            o.addProperty("id", t.id());
-            o.addProperty("title", t.title());
-            o.addProperty("path", t.prefix());
-            maps.add(o);
-        }
-        out.add("maps", maps);
-        return gson.toJson(out);
-    }
-
-    private static String escapeForScript(String json) {
-        return json.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026");
-    }
-
     // ---------------- helpers ----------------
 
     private void redirect(HttpExchange ex, String location) throws IOException {
@@ -808,100 +700,11 @@ public final class PortalServer {
         return null;
     }
 
-    /** 页面 API 脚本（自定义页也能用），来自 jar 内置资源。 */
-    private void script(HttpExchange ex) throws IOException {
-        final String js = readBundled("portal-api.js");
-        final Headers h = ex.getResponseHeaders();
-        h.set("Content-Type", "application/javascript; charset=utf-8");
-        h.set("Cache-Control", "no-cache");
-        security(h);
-        final byte[] bytes = js.getBytes(StandardCharsets.UTF_8);
-        ex.sendResponseHeaders(200, bytes.length);
-        try (OutputStream os = ex.getResponseBody()) {
-            os.write(bytes);
-        }
-    }
-
-    /**
-     * 自定义样式：{@code /custom.css} 管门户自己的页面，{@code /maps.css} 管反代来的地图页。
-     * 两者都是 {@code pages/} 下的同名文件，每次请求重读（改完刷新就生效），没有文件就发内置模板。
-     */
-    private void customCss(HttpExchange ex, String name) throws IOException {
-        byte[] bytes = null;
-        final java.nio.file.Path file = PortalConfig.pagesDir().resolve(name.substring(1));
-        if (java.nio.file.Files.isRegularFile(file)) {
-            try {
-                bytes = java.nio.file.Files.readAllBytes(file);
-            } catch (Exception e) {
-                CaihongPortal.LOGGER.warn("读取自定义样式 {} 失败，改用内置模板：{}", file, e.toString());
-            }
-        }
-        if (bytes == null) {
-            bytes = readBundled(name.substring(1)).getBytes(StandardCharsets.UTF_8);
-        }
-        final Headers h = ex.getResponseHeaders();
-        h.set("Content-Type", "text/css; charset=utf-8");
-        h.set("Cache-Control", "no-cache");
-        security(h);
-        ex.sendResponseHeaders(200, bytes.length);
-        try (OutputStream os = ex.getResponseBody()) {
-            os.write(bytes);
-        }
-    }
-
-    /** 大厅/登录页顶部的头图：优先用 {@code pages/hero.*}，没放就用内置占位图。 */
-    private void hero(HttpExchange ex) throws IOException {
-        for (String name : new String[]{"hero.jpg", "hero.jpeg", "hero.png", "hero.webp"}) {
-            final java.nio.file.Path custom = PortalConfig.pagesDir().resolve(name);
-            if (java.nio.file.Files.isRegularFile(custom)) {
-                try {
-                    final byte[] bytes = java.nio.file.Files.readAllBytes(custom);
-                    image(ex, bytes, name);
-                    return;
-                } catch (Exception e) {
-                    CaihongPortal.LOGGER.warn("读取自定义头图 {} 失败，改用内置图：{}", custom, e.toString());
-                }
-            }
-        }
-        final String resource = "caihongcity_portal/web/hero.jpg";
-        try (java.io.InputStream in = PortalServer.class.getClassLoader().getResourceAsStream(resource)) {
-            if (in == null) {
-                text(ex, 404, "hero image missing");
-                return;
-            }
-            image(ex, in.readAllBytes(), "hero.jpg");
-        }
-    }
-
-    private void image(HttpExchange ex, byte[] bytes, String name) throws IOException {
-        final String type = name.endsWith(".png") ? "image/png"
-                : name.endsWith(".webp") ? "image/webp" : "image/jpeg";
-        final Headers h = ex.getResponseHeaders();
-        h.set("Content-Type", type);
-        h.set("Cache-Control", "public, max-age=300");
-        security(h);
-        ex.sendResponseHeaders(200, bytes.length);
-        try (OutputStream os = ex.getResponseBody()) {
-            os.write(bytes);
-        }
-    }
-
     /** 「其他入口」列表：第三方模组注册的 + 配置里写的，自定义页可自行渲染。 */
     private void linksApi(HttpExchange ex) throws IOException {
         final JsonObject out = ok();
         out.add("links", linksJson());
         json(ex, 200, out);
-    }
-
-    private void page(HttpExchange ex, byte[] bytes) throws IOException {
-        final Headers h = ex.getResponseHeaders();
-        h.set("Content-Type", "text/html; charset=utf-8");
-        h.set("Cache-Control", "no-store");
-        security(h);
-        ex.sendResponseHeaders(200, bytes.length);
-        try (OutputStream os = ex.getResponseBody()) {
-            os.write(bytes);
-        }
     }
 
     private void json(HttpExchange ex, int status, JsonObject body) throws IOException {
@@ -942,16 +745,5 @@ public final class PortalServer {
         o.addProperty("ok", false);
         o.addProperty("error", message);
         return o;
-    }
-
-    /** jar 内置的默认页面。 */
-    private static String readBundled(String name) {
-        try (InputStream in = PortalServer.class.getResourceAsStream("/caihongcity_portal/web/" + name)) {
-            return in == null
-                    ? "<!doctype html><meta charset=\"utf-8\"><h1>页面缺失：" + name + "</h1>"
-                    : new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return "<!doctype html><meta charset=\"utf-8\"><h1>页面读取失败：" + name + "</h1>";
-        }
     }
 }

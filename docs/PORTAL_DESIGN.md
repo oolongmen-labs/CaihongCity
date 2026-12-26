@@ -145,24 +145,23 @@
 
 ## 6. 路由
 
-| 路径 | 说明 | 是否要登录 |
-| --- | --- | --- |
-| `/` `/lobby` | 大厅：模块入口、地图入口、登录按钮 / 当前账号 | 否 |
-| `/login?next=` | 登录页：账号密码表单，成功后回跳 `next` | 否 |
-| `/verify?token=…` | 注册/改密验证页 | 否（凭一次性 token） |
-| `/api/state` | 当前会话、Provider、模块列表 | 否 |
-| `/api/login` | 账号名 + 密码登录，下发 `cc_portal` cookie | 否 |
-| `/api/logout` | 退出 | 否 |
-| `/api/pending?token=` | 查询待验证请求的角色名与类型 | 凭 token |
-| `/api/verify` | 提交第三方账号密码完成验证（仅密码型 Provider） | 凭 token |
-| `/api/device/start?token=` | 申请 LittleSkin 设备码 | 凭 token，POST |
-| `/api/device/poll?token=` | 查询/长轮询设备码授权结果（`wait=1` 最多等 20 秒），成功即完成验证 | 凭 token，POST |
-| `/api/microsoft/start?token=` | 发起微软授权跳转 | 凭 token |
-| `/api/microsoft/callback` | 微软 OAuth 回调，完成验证 | 凭一次性 state |
-| `/map/…` | 地图模块（后续迁入；未装门户时地图仍用 8888） | 由模块决定 |
-| `/chat/…` | 聊天室（本模组内置，`com.caihongcity.portal.chat`；永远可打开；`require_login_to_read` 为真时访客只读，为假时访客可以「访客」身份发言） | 由聊天室自己决定 |
+模组只认接口与反代两类路径，其余一律 `404 not found`：
 
-地图迁入时，门户还需要把页面里用到的 `/mtr/api/*` 反代到 MTR 自己的 `8888`。
+| 路径 | 用途 | 鉴权 |
+| --- | --- | --- |
+| `/api/state` | 登录态、Provider、已注册子模块、首页入口、地图前缀 | 否 |
+| `/api/links` | 首页「其他入口」 | 否 |
+| `/api/login` | 账号密码登录 | 否（限流 + 失败计数） |
+| `/api/logout` | 退出 | 凭 Cookie |
+| `/api/pending?token=` | 查询待验证请求 | 凭 token |
+| `/api/verify` | 提交第三方账号密码完成验证（仅密码型 Provider） | 凭 token |
+| `/api/device/start?token=` / `/api/device/poll?token=` | LittleSkin 设备码流（`wait=1` 长轮询 20 秒） | 凭 token |
+| `/api/browser/start?token=` / `/api/browser/callback` | LittleSkin 授权码流（`/api/microsoft/*` 为别名） | 凭 token / state |
+| `/chat/api/state`、`/chat/api/messages`、`/chat/api/stream`、`/chat/api/send` | 聊天接口，`stream` 是 SSE | 读：否（`require_login_to_read` 时只读）；写：需登录 |
+| `/dynmap/`、`/squaremap/`、`/mtr/` | 反代到后端端口，纯透传（只改写 `<base>` 与绝对路径，不再注入样式） | 否 |
+
+页面路径（`/`、`/lobby`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/maps.css`、`/hero.jpg`、`/portal-api.js`）都在网页端；
+两边同源部署时，浏览器只会看到网页端那一层，接口由网页端反代回来。
 
 ## 7. 给子模块的 API
 
@@ -208,61 +207,12 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 2. `next` 回跳地址由门户拼好并编码，登录页登录后 `location.href = next`；`Portal.safeNext` 只认站内路径；
 3. 所有页面共用一个 Cookie（`cc_portal`，`Path=/`），大厅、登录页、子页面看到的是同一份会话。
 
-## 7.1 大厅与登录页（整页替换）
+## 7.1 页面与样式（已迁出模组）
 
-- 内置页：`lobby.html`（大厅）、`login.html`（登录页），路由 `/`、`/lobby`、`/login`。
-- 首启把内置页复制到 `config/caihongcity-portal/pages/`，服主直接改文件即可，**每次请求重读**，改完刷新生效；文件缺失回落 jar 内置页。
-- 服务端在 `</head>` 前注入 `<script id="cc-portal-data" type="application/json">`，内容与 `/api/state` 对齐（`loggedIn`/`name`/`modules`/`maps`/`links`/`provider`），自定义页可直接读取，也可以自己 fetch `/api/state`。
-- 大厅首页是三组**按钮卡片**：子页面（`modules`，带「需登录 / 无需登录」角标）、地图入口（`maps`）、其他入口（`links`，外部地址带 ↗）。
-- 内置页升级：首次写出时把内容哈希记到 `pages/.<文件名>.bundled`；下次启动若当前文件哈希与记录一致（服主没改过），
-  自动换成新版；一旦改过就保留并记一行日志。老版本升级上来的目录没有记录文件，用「旧内置页哈希白名单」判定。
-- 注入时把 `<`、`>`、`&` 转成 `\u003c` 等，避免页面内容截断脚本标签。
-- 每个页面（含自定义页、验证页）都会自动引用 `/portal-api.js`，暴露 `window.CaihongPortal`（见 7.3）；自定义页
-  如果自己写了同名脚本标签，服务端不再重复注入。
-- **外观**：三张内置页共用一套浅色主题——顶部 280–330px 的头图（`/hero.jpg`），叠一层「上暗下白」的渐变（`rgba(7,15,32,.70)` → 白），正文卡片用负 margin 压在渐变下沿，其余区域纯白。
-  头图按 `pages/hero.jpg|jpeg|png|webp` 顺序查找，都没有才用 jar 内置占位图；因此服主只换图、不改页面也能换风格。
-
-## 7.2 样式自定义（`/custom.css`）
-
-内置页之外再开一条「只改样式」的口子，避免为了改一个颜色去整页替换。
-
-- 两份文件、两个路由，按「谁拥有这个页面」划分：
-  - `GET /custom.css` → `pages/custom.css`：门户自己的大厅 / 登录 / 验证页（`renderPage`）。
-  - `GET /maps.css` → `pages/maps.css`：反代来的 dynmap / squaremap / MTR 页面（`ReverseProxy.rewriteHtml`，本来就缓冲 HTML 改写，多插一个 `<link>` 不增加阻塞）。
-- 都**每次请求重读**（`Cache-Control: no-cache`）；文件不在就发 jar 内置模板，首启把两份模板都写进 `pages/`。
-- 注入位置：`</head>` 前，排在页面自带 `<style>` 之后 —— 同权重下服主写的覆盖内置样式，不需要 `!important`。
-- **按页面归属分文件**：聊天室虽与门户同模块，样式仍单独放 `config/caihongcity-chatroom/custom.css`（路由 `/chat/custom.css`），由聊天室自己发；门户这两份不注入聊天页。
-- 页面标识：`<body class="cc-page cc-page-<页面>">`；地图页额外带 `cc-page-map`，聊天室带 `cc-page-chat`。
-- 主题变量：内置页把主色、圆角、内容宽度、头图高度与渐隐层都写成 CSS 变量，`custom.css` 里重写 `:root` 即整站换肤。
-- 与整页替换的关系：整页替换管结构与内容，`custom.css` 管外观，两者叠加，互不影响。
-
-## 7.3 页面 API（`/portal-api.js`）
-
-自定义大厅页不用自己画按钮，一行就能加：
-
-```html
-<script>
-  CaihongPortal.addLink({title: '小游戏', url: 'https://example.com', description: '外部页面'});
-  CaihongPortal.addLink({title: '聊天室', url: '/chat/'});
-</script>
-```
-
-| 成员 | 说明 |
-| --- | --- |
-| `CaihongPortal.data` | 服务端注入的页面状态（与 `/api/state` 同结构，无需请求） |
-| `CaihongPortal.state()` | `Promise`，重新拉 `/api/state`（登录人、验证方式、`modules`、`maps`、`links`） |
-| `CaihongPortal.links()` | `Promise`，拉 `/api/links` 的按钮列表 |
-| `CaihongPortal.addLink({title,url,description,id})` | 生成一个按钮卡片并追加到容器，返回元素；`addButton` 是别名 |
-| `CaihongPortal.container()` | 取（必要时创建）按钮容器 `#cc-portal-links` |
-| `CaihongPortal.safeUrl(url)` | 判断地址是否会被接受（`http(s)://` 或站内 `/`） |
-
-- 地址规则与服务端 `Portal.registerLink` 一致：`http(s)://` 整链或站内 `/` 路径；`javascript:`、`//host`、
-  相对路径一律拒绝（`addLink` 返回 `null` 并在控制台说明），避免自定义页把按钮做成 XSS 入口。
-- 外部地址自动 `target="_blank" rel="noopener"`。
-- 样式：脚本自带一套最小的 `.cc-portal-links` / `.cc-portal-link` 样式，只在自定义页缺样式时兜底；
-  想完全自定义就自己写 CSS 覆盖，不会和内置页的样式冲突。
-- 按钮数据仍然走服务端：第三方模组用 `Portal.registerLink(...)` 注册的入口会出现在 `/api/links` 与
-  `data.links` 里，自定义页遍历渲染即可。
+整页替换（`pages/lobby.html`、`pages/login.html`、`pages/verify.html`）、两份样式（`custom.css` / `maps.css`）、
+头图 `hero.*` 与页面 API `/portal-api.js` 全部归网页端仓库：那边的 Node 宿主按门户路径发页面，并把接口反代回本模组。
+模组只保留 `Portal.registerModule` / `registerLink` / `session` / `ensureLogin` 这些**给代码用**的接口，
+`/api/state` 里的 `modules` / `links` / `maps` 字段喂给网页端渲染入口。
 
 ## 8. 安全措施
 
@@ -278,10 +228,10 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 
 | 页面 | 路由 | 来源 |
 | --- | --- | --- |
-| 大厅 | `/`、`/lobby` | 门户内置 |
-| 登录 | `/login` | 门户内置 |
-| 身份验证 | `/verify` | 门户内置，链接由游戏内 `/account` 生成 |
-| 聊天室 | `/chat/` | 本模组内置，启动时 `Portal.registerModule` 注册 |
+| 大厅 | `/`、`/lobby` | 网页端仓库 |
+| 登录 | `/login` | 网页端仓库 |
+| 身份验证 | `/verify` | 网页端仓库，链接由游戏内 `/account` 生成 |
+| 聊天室 | `/chat/` | 网页端页面；接口 `/chat/api/*` 由本模组提供 |
 | Dynmap | `/dynmap/` | 反代（装了 dynmap 才出现） |
 | Squaremap | `/squaremap/` | 反代（装了 squaremap 才出现） |
 | MTR 原版 | `/mtr/` | 反代（装了 MTR 且**没装**彩虹市地图才出现） |
@@ -296,4 +246,6 @@ Portal.registerLink("docs", "帮助文档", "/help/");            // 站内路�
 - Yggdrasil 服必须真的用 Yggdrasil 登录（authlib-injector / LittleSkin）；微软服必须 `online-mode=true` 或代理转发正版 UUID。离线模式下游戏 UUID 与验证档案不同，验证会拒绝
 - 地图尚未迁入 `/map/`；门户对地图是可选前置，地图现在仍按自己的 8888 页面独立工作
 - 聊天室已并入门户（单模组、单端口 8890）：配置与记录文件仍留在 `config/caihongcity-chatroom/`，模块 id 仍为 `caihongcity_portal`
+- 模组端**不再托管任何页面**：`public_url` 指网页端对外地址；页面缺失时模组只回 404，不会兜底
+- 数据同步暂不做：网页端仍是「拉」模式（`/api/state`、`/chat/api/messages`、SSE），模组不主动推送
 - 会话不落盘，重启后需重新登录

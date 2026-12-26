@@ -39,17 +39,14 @@
 | 身份验证：Microsoft 正版 | 🟡 待实机 | Azure 应用 + 公网 HTTPS 回调，见 `docs/MICROSOFT_LOGIN_SETUP.md` |
 | 身份验证：LittleSkin 设备码流（`yggdrasil_connect`） | 🟡 部分实测 | 代码路径已用本地假 OIDC 跑通（start→pending→done，UUID 从 `selectedProfile` 取到）；真实 LittleSkin 端点已验（假 client 返回 `invalid_client`）；**缺真实 OAuth 应用走完整授权页**，见 `docs/PORTAL_YGGDRASIL_CONNECT.md` |
 | 设备码流 ID 令牌验签（RS256/PS256/ES256） | ✅ 已自测 | 自签令牌验证通过；篡改 payload、`aud` 不符、`exp` 过期均被拒 |
-| 大厅页 `/lobby`（`/` 也指向大厅）整页可替换 | ✅ 已实现 | `PortalConfig` 的 `pages.lobby`；模板 `caihongcity_portal/web/lobby.html`；大厅列出已挂子页面与地图入口，带「前往登录」按钮 |
-| 登录页 `/login` 整页可替换 | ✅ 已实现 | `pages.login`；样式与文案全在模板里，换文件即可改 |
 | 模块自选登录拦截（`Portal.ensureLogin`） | ✅ 已实现 | 门户**不默认拦截**访客；模块在处理器开头调用时写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
 | 登录态全局共用 | ✅ 已实现 | 一个会话 Cookie 贯穿大厅、聊天室、地图工具等所有门户子页面，不各建一套 |
 | 会话有效期可配（`session_days`，默认 30 天） | ✅ 已实现 | Cookie `Max-Age` 与服务端 `expiresAt` 同源，1–365 天；到期必须重新登录 |
 | 会话落盘、重启不掉登录 | 🟡 部分实测 | `config/caihongcity-portal/sessions.json`（`600`）；类级自测通过（写盘/重启读回/吊销/过期过滤），**未在真实登录后重启服务端验证** |
 | 服务端硬编码数值进配置 | ✅ 已实现 | 端口、会话天数、验证链接有效期、聊天记录上限等均在 `config/caihongcity-portal/config.json` 与各模块配置里 |
-| 首页按钮：子页面 / 地图入口 / 其他入口 | ✅ 已实现 | 大厅按 `modules`/`maps`/`links` 渲染按钮卡片；子页面带需登录角标，外部链接新标签打开；实机见过 5 个入口（聊天室 + 3 地图 + 1 外部） |
+| 首页入口数据（`/api/state` 的 `modules`/`maps`/`links`） | ✅ 已实现 | 模组只出数据，渲染在网页端；实测 `modules` 含 `chat`、`maps` 含 dynmap/squaremap/mtr |
 | 第三方模组提供网址 → 首页按钮 | ✅ 已实现 | `Portal.registerLink(id,title,url[,description])`；只收 `http(s)://` 或站内 `/` 路径，`javascript:`/`//host`/相对路径被拒并 WARN；同 id 后注册覆盖；服主也可在配置 `links` 手写 |
-| 内置页按哈希智能升级 | ✅ 已自测 | 首次写 `pages/.<名>.bundled`；未改过自动升级（测试服日志「已升级到新版」），改过则保留并提示；旧版大厅页哈希在兼容白名单里 |
-| 大厅/登录页视觉与窄屏表现 | 🟡 待实机 | 已交付模板与截图验证过一遍，仍需真机看字号、按钮位置与手机宽度 |
+| 页面与样式 | ➡️ 已迁出 | 模组端已无 HTML/CSS；`/`、`/login`、`/verify`、`/chat/` 在模组端口一律 404，页面由 `CaihongCity-Website` 的 Node 宿主托管（实测 200） |
 
 ### 2. 地图反代：门户统一接管端口
 
@@ -85,25 +82,25 @@
 | OPanel 里的线路图查看 | ✅ 已实现（待实机） | 扩展只做只读页，嵌入 `:8888/caihong/index.html`；不注册路由、不依赖主模组类；工具本身不再兼容 OPanel |
 | OPanel 装了但扩展缺失时的提示 | ✅ 已实现 | `OpanelCompat.missing()`：只对权限 ≥2 的玩家发提示；缺了只影响面板里的查看入口 |
 
-### 4. 聊天室（并入门户，`/chat/`）
+### 4. 聊天接口（并入门户，`/chat/api/*`）
 
 ```
 游戏聊天 ──[单向]──> history.jsonl（最近 1024 条）──> 网页 8890/chat/
 网页发言 ──[不回传]──> 仅网页可见，不写服务端日志
 ```
 
-聊天室代码在 `caihongcity-portal` 的 `com.caihongcity.portal.chat` 包内，跟门户共用 8890 一个端口，没有独立进程、没有自己的监听。数据与配置仍留在 `config/caihongcity-chatroom/`（老服数据不动）。
+聊天接口在 `caihongcity-portal` 的 `com.caihongcity.portal.chat` 包内，跟网页接口共用 8890 一个端口，没有独立进程、没有自己的监听。数据与配置仍留在 `config/caihongcity-chatroom/`（老服数据不动）；页面由网页端仓库托管。
 
 | 环节 | 状态 | 说明 / 证据 |
 |---|---|---|
 | 并入门户、共用 8890 | ✅ 实测 | 合并后测试服 `ss -ltn` 只有 8890；启动日志 `门户已注册子模块 chat → /chat/`；`8891` 无监听 |
-| `/chat/` 页面与接口 | ✅ 实测 | `/chat/`、`/chat/custom.css`、`/chat/api/state`、`/chat/api/messages?since=0` 均 200，`mode` 恒为 `portal` |
+| `/chat/api/*` | ✅ 实测 | `/chat/api/state`、`/chat/api/messages?since=0`、`/chat/api/stream` 均 200；`/chat/` 与 `/chat/custom.css` 在模组端口 404（页面归网页端） |
 | 游戏 → 网页镜像并落盘 | ✅ 已实现 | `config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条 |
 | 网页发言不回传游戏 | ✅ 已实现 | 单向是硬规则，非开关；未登录发 `/api/send` 返回 403 |
 | 复用门户账号 | ✅ 已实现 | 身份取 `Portal.session(exchange)`；不再有昵称登录与 `8891` 独立模式 |
 | 匿名只读 | ✅ 已实现 | `require_login_to_read=true` 时页面照开、访客只读 |
 | 控制台命令 `/caihong chat …` | ✅ 实测 | `url` / `stats` 回显正确（合并后修掉了 `%d` 占位符不替换的问题），`delete` 需权限 2 |
-| 页面样式、Enter 发送、滚动跟随、手机窄屏 | 🟡 待实机 | 已交付 jar，浏览器体验待用户确认 |
+| 页面样式、Enter 发送、滚动跟随、手机窄屏 | 🟡 待实机 | 页面已移到网页端仓库，浏览器体验待用户确认 |
 
 ### 5. 交通模块（骨架）
 
@@ -236,5 +233,6 @@
 | 2026-12-12 | 测试服：门户 + 聊天室 + 三张地图 | 通过 | 大厅渲染 5 个按钮（聊天室、Dynmap、Squaremap、MTR、外部「线路图工具」）；配置 `links` 中 `javascript:` 项被拒绝并 WARN；旧版 `pages/lobby.html` 被识别为未修改并自动升级；「退出登录」在未登录时正确隐藏 |
 | 2026-12-12 | 门户长轮询 + 会话持久化（类级自测 + 测试服启动） | 通过 | 会话写盘/重启读回/吊销/过期过滤均正确；设备码过期条目被清理；测试服 `provider=yggdrasil` 启动正常、`/api/device/poll` 立即返回不挂起；MTR loot table 报错与本次无关 |
 | 2026-12-12 | 测试服：门户 `provider=yggdrasil_connect`（假 `client_id`） | 部分通过 | `/api/state` 返回 `provider.id=yggdrasil_connect`、`deviceFlow=true`；`/verify` 页面含设备码界面；无有效 token 时 `/api/device/start` 返回「链接无效或已过期」。真实授权页未测（无真实 OAuth 应用） |
+| 2026-12-26 | 测试服：网页接口（去页面）+ 网页端 3120 | 通过 | 模组端 `/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/portal-api.js` 全 404；`/api/state`、`/chat/api/state`、`/chat/api/messages` 200；`/dynmap/` 反代 200；经网页端 3120 访问页面、`/api/state`、`/chat/api/state`、`/dynmap/`、`/healthz` 均 200 |
 | 2026-12-26 | 测试服：门户（含内置聊天室）+ 地图 + 三张地图反代 + serverlang 0.2 | 通过 | 只装 `caihongcity-portal` 一个彩虹市网页模组：`ss -ltn` 只见 8890（8891 无监听），`/`、`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0`、`/chat/custom.css` 均 200；`/api/state` 的 `modules` 含 `chat`；未登录 `POST /chat/api/send` 返回 403；控制台 `caihong chat url` / `stats` 回显正确（修掉 `%d` 不替换） |
 | | | | |

@@ -24,10 +24,6 @@ public final class PortalConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static volatile PortalConfig instance;
 
-    /** 页面整页替换：放在 {@code config/caihongcity-portal/pages/} 下，首启自动生成可改副本。 */
-    public static final String DEFAULT_LOBBY_PAGE = "lobby.html";
-    public static final String DEFAULT_LOGIN_PAGE = "login.html";
-
     private final int port;
     private final String bind;
     private final String publicUrl;
@@ -36,8 +32,6 @@ public final class PortalConfig {
     private final int loginMaxAttempts;
     private final int loginWindowSeconds;
     private final int pendingMaxAttempts;
-    private final String lobbyPage;
-    private final String loginPage;
     private final int minPasswordLength;
     private final String provider;
     private final String yggdrasilApiRoot;
@@ -52,7 +46,6 @@ public final class PortalConfig {
 
     private PortalConfig(int port, String bind, String publicUrl, int sessionDays, int pendingMinutes,
                          int loginMaxAttempts, int loginWindowSeconds, int pendingMaxAttempts,
-                         String lobbyPage, String loginPage,
                          int minPasswordLength, String provider, String yggdrasilApiRoot, String yggdrasilTitle,
                          String microsoftClientId, String microsoftClientSecret, String microsoftRedirectUri,
                          String microsoftTenant, Connect connect,
@@ -65,8 +58,6 @@ public final class PortalConfig {
         this.loginMaxAttempts = loginMaxAttempts;
         this.loginWindowSeconds = loginWindowSeconds;
         this.pendingMaxAttempts = pendingMaxAttempts;
-        this.lobbyPage = lobbyPage;
-        this.loginPage = loginPage;
         this.minPasswordLength = minPasswordLength;
         this.provider = provider;
         this.yggdrasilApiRoot = yggdrasilApiRoot;
@@ -97,8 +88,6 @@ public final class PortalConfig {
         int loginMaxAttempts = 5;
         int loginWindowSeconds = 300;
         int pendingMaxAttempts = 5;
-        String lobbyPage = DEFAULT_LOBBY_PAGE;
-        String loginPage = DEFAULT_LOGIN_PAGE;
         int minPassword = 8;
         String provider = "yggdrasil";
         String apiRoot = "https://littleskin.cn/api/yggdrasil";
@@ -131,10 +120,6 @@ public final class PortalConfig {
                 def.addProperty("login_window_seconds", loginWindowSeconds);
                 def.addProperty("pending_max_attempts", pendingMaxAttempts);
                 def.addProperty("min_password_length", minPassword);
-                final JsonObject pages = new JsonObject();
-                pages.addProperty("lobby", lobbyPage);
-                pages.addProperty("login", loginPage);
-                def.add("pages", pages);
                 def.addProperty("provider", provider);
                 final JsonObject ygg = new JsonObject();
                 ygg.addProperty("api_root", apiRoot);
@@ -161,21 +146,12 @@ public final class PortalConfig {
                 loginMaxAttempts = clamp(o, "login_max_attempts", loginMaxAttempts, 1, 100);
                 loginWindowSeconds = clamp(o, "login_window_seconds", loginWindowSeconds, 10, 86_400);
                 pendingMaxAttempts = clamp(o, "pending_max_attempts", pendingMaxAttempts, 1, 20);
-                if (o.has("pages") && o.get("pages").isJsonObject()) {
-                    final JsonObject pages = o.getAsJsonObject("pages");
-                    lobbyPage = str(pages, "lobby", lobbyPage);
-                    loginPage = str(pages, "login", loginPage);
-                }
 
                 // 老配置里没有的新键补写进去，升级后能在文件里看到并直接改
                 final JsonObject defaults = new JsonObject();
                 defaults.addProperty("login_max_attempts", loginMaxAttempts);
                 defaults.addProperty("login_window_seconds", loginWindowSeconds);
                 defaults.addProperty("pending_max_attempts", pendingMaxAttempts);
-                final JsonObject pagesDefault = new JsonObject();
-                pagesDefault.addProperty("lobby", lobbyPage);
-                pagesDefault.addProperty("login", loginPage);
-                defaults.add("pages", pagesDefault);
                 boolean changed = false;
                 for (String key : defaults.keySet()) {
                     if (!o.has(key)) {
@@ -260,99 +236,13 @@ public final class PortalConfig {
             msClientSecret = envSecret;
         }
         instance = new PortalConfig(port, bind, publicUrl, sessionDays, pendingMinutes,
-                loginMaxAttempts, loginWindowSeconds, pendingMaxAttempts, lobbyPage, loginPage,
+                loginMaxAttempts, loginWindowSeconds, pendingMaxAttempts,
                 minPassword, provider, apiRoot, title,
                 msClientId, msClientSecret, msRedirectUri, msTenant,
                 new Connect(connectClientId, connectClientSecret, connectTitle, connectFlow,
                         connectRedirectUri, connectDiscoveryUrl, connectScopes,
                         connectAuthorize, connectToken), extraLinks);
-        preparePages(instance);
         return instance;
-    }
-
-    /**
-     * 准备整页替换目录：把内置页面复制成 {@code pages/lobby.html}、{@code pages/login.html}。
-     *
-     * <p>升级时只在服主<strong>没改过</strong>的情况下覆盖：每次写出内置页时把内容哈希记到
-     * {@code pages/.<文件名>.bundled}；下次启动如果当前文件哈希与记录一致，说明还是我们写的那份，
-     * 直接换成新版；一旦服主动过，哈希对不上，就保留他的文件、只打一行提示。</p>
-     */
-    private static void preparePages(PortalConfig config) {
-        try {
-            final Path dir = pagesDir();
-            Files.createDirectories(dir);
-            // 第二参数是以前随包发过的大厅页哈希：老版本升级上来的目录没有 .bundled 记录，
-            // 只要内容与旧内置页一致，就认为服主没改过，可以安全换新版。
-            syncBundledPage(dir.resolve(config.lobbyPage()), "/caihongcity_portal/web/lobby.html",
-                    "0b78f8f39fd1a9b9b11045b9ddd7cf0473ffbb8de54fe6c81feb8ac6dab3bdbf");
-            syncBundledPage(dir.resolve(config.loginPage()), "/caihongcity_portal/web/login.html");
-            // 两份自定义样式只写一次：服主改过就一直用他的，不会被覆盖。
-            // custom.css 管门户自己的页面，maps.css 管反代来的地图页，互不共用。
-            for (String name : new String[]{"custom.css", "maps.css"}) {
-                final Path css = dir.resolve(name);
-                if (Files.exists(css)) {
-                    continue;
-                }
-                try (var in = PortalConfig.class.getClassLoader()
-                        .getResourceAsStream("caihongcity_portal/web/" + name)) {
-                    if (in != null) {
-                        Files.write(css, in.readAllBytes());
-                    }
-                }
-            }
-        } catch (Exception e) {
-            CaihongPortal.LOGGER.warn("准备门户页面目录失败：{}", e.toString());
-        }
-    }
-
-    private static void syncBundledPage(Path target, String resource, String... legacyHashes) throws IOException {
-        final byte[] bundled;
-        try (var in = PortalConfig.class.getResourceAsStream(resource)) {
-            if (in == null) {
-                return;
-            }
-            bundled = in.readAllBytes();
-        }
-        final Path stamp = target.resolveSibling("." + target.getFileName() + ".bundled");
-        final String bundledHash = hash(bundled);
-        if (!Files.exists(target)) {
-            Files.write(target, bundled);
-            Files.writeString(stamp, bundledHash + System.lineSeparator(), StandardCharsets.UTF_8);
-            return;
-        }
-        final String recorded = Files.isRegularFile(stamp) ? Files.readString(stamp, StandardCharsets.UTF_8).trim() : "";
-        final String current = hash(Files.readAllBytes(target));
-        if (bundledHash.equals(current)) {
-            // 已经是新版，补一次记录即可
-            if (!bundledHash.equals(recorded)) {
-                Files.writeString(stamp, bundledHash + System.lineSeparator(), StandardCharsets.UTF_8);
-            }
-            return;
-        }
-        boolean untouched = !recorded.isEmpty() && recorded.equals(current);
-        for (String legacy : legacyHashes) {
-            if (legacy != null && legacy.equals(current)) {
-                untouched = true;
-            }
-        }
-        if (untouched) {
-            // 还是我们上次写的那份，服主没动过 → 升级成新版
-            Files.write(target, bundled);
-            Files.writeString(stamp, bundledHash + System.lineSeparator(), StandardCharsets.UTF_8);
-            CaihongPortal.LOGGER.info("门户内置页面 {} 已升级到新版（服主未修改过）", target.getFileName());
-            return;
-        }
-        CaihongPortal.LOGGER.info("门户页面 {} 已被自定义，保留不动；想用新版内置页请先备份后删除它",
-                target.getFileName());
-    }
-
-    private static String hash(byte[] data) {
-        try {
-            final byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(data);
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (Exception e) {
-            return "";
-        }
     }
 
     private static int clamp(JsonObject o, String key, int def, int min, int max) {
@@ -386,32 +276,9 @@ public final class PortalConfig {
         return path().getParent();
     }
 
-    /** 整页替换目录：{@code config/caihongcity-portal/pages/}。 */
-    public static Path pagesDir() {
-        return configDir().resolve("pages");
-    }
-
-    /** 大厅页面文件（相对 pages 目录或绝对路径）。 */
-    public String lobbyPage() {
-        return lobbyPage;
-    }
-
-    public String loginPage() {
-        return loginPage;
-    }
-
-    public Path lobbyPageFile() {
-        return resolvePage(lobbyPage);
-    }
-
-    /** 登录页面文件（相对 pages 目录或绝对路径）。 */
-    public Path loginPageFile() {
-        return resolvePage(loginPage);
-    }
-
-    private static Path resolvePage(String name) {
-        final Path p = Path.of(name);
-        return p.isAbsolute() ? p.normalize() : pagesDir().resolve(name).normalize();
+    /** 对外地址原值（网页端部署地址），空串表示没配。 */
+    public String publicUrl() {
+        return publicUrl;
     }
 
     /** 聊天里展示给玩家、供浏览器打开的地址；没配就用本机端口。 */
