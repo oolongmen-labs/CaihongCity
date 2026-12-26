@@ -72,7 +72,7 @@
 - 登录限速、验证链接次数、页面路径等都在 `config/caihongcity-portal/config.json`：`login_max_attempts`、`login_window_seconds`、`pending_max_attempts`、`pages.lobby`、`pages.login`；老配置升级时缺失的新键会自动补写
 - 验证方式三选一：`provider=yggdrasil`（LittleSkin / authlib-injector，门户代填密码）、`provider=yggdrasil_connect`（LittleSkin OAuth **设备码流**，门户不接触密码，2FA 账号也能用）、`provider=microsoft`（微软正版，Azure Web 应用 + 公网 HTTPS 回调 + client secret）；每个服主配置自己的 Azure 应用，配置步骤见 [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - 地图反代：装了 `dynmap` / `squaremap`，或装了 `MTR` 但**没装**彩虹市地图时，门户接管它们的网页，统一走 `/dynmap/`、`/squaremap/`、`/mtr/` 前缀，**不需要登录**；开关与端口在 `config/caihongcity-portal/proxy.json`（默认按已装模组自动探测，`backend` 手动指定优先级最高）。HTTP 与 SSE 全量转发，WebSocket 降级为轮询（返回 501 并提示直连后端端口）；dynmap 的 `%uXXXX` 世界名编码会在转发前转成标准 UTF-8 百分号编码。
-- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)；LittleSkin 设备码登录（各服主自备 OAuth 应用）见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)
+- 设计、路由、给模块的 API 见 [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md)；微软正版登录的 Azure 配置与排错见 [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md)；LittleSkin 设备码登录（各服主自备 OAuth 应用）见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)；不想逐个配 OAuth 的解法则见设计稿 [`docs/PORTAL_LOGIN_REDESIGN.md`](docs/PORTAL_LOGIN_REDESIGN.md)（配对码，未实施）
 
 ## 徽标
 
@@ -145,6 +145,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 链路状态 | `docs/STATUS.md` | 十一条链路（门户/反代/地图/聊天室/交通/投影仪/货币/兼容/存档/构建/资源助手）逐环状态 + 实机测试清单 | **发版前**看还有哪些 🟡 待实机；测完往里填记录 |
 | 线路图工具 / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | 网页工具、OPanel 扩展、端口/密钥/登录、接口契约 | 改工具网页、OPanel 集成或权限 |
 | 网页门户设计 | `docs/PORTAL_DESIGN.md` | 门户架构、路由、账号流程、给模块的 API、安全边界 | 改门户、登录、会话或子模块接入 |
+| 网页登录重构（设计稿） | `docs/PORTAL_LOGIN_REDESIGN.md` | 配对码 + 口令 + 恢复码的完整流程、与现有账号/会话的对接点、安全边界、分步实施与验收命令 | **不想给每个服主配 OAuth、又要有登录**时看 |
 | 资源助手设计 | `docs/ASSETS_HELPER_DESIGN.md` | 入口、勾选、哈希比对、增量下载、签名、硬边界 | 改资源助手，或部署清单托管 |
 | 控制台汉化兼容 | `docs/SERVERLANG_COMPAT.md` | 命令文案的 key + 兜底机制、语言表放哪、覆盖与不覆盖范围、加新文案步骤、复验命令 | 装/升级 serverlang、控制台语言不对、想加新文案 |
 | 资源助手测试 | `docs/ASSETS_HELPER_TESTING.md` | 服务端自测命令、12 条客户端用例、判据速查、排错表 | **发版前**、第一次部署、排查「没生效」 |
@@ -254,7 +255,7 @@ Planned modules (not created yet): city, commerce.
 - Login throttling, verification-link attempts and page paths are all in `config/caihongcity-portal/config.json`: `login_max_attempts`, `login_window_seconds`, `pending_max_attempts`, `pages.lobby`, `pages.login`; keys added in newer versions are written into an existing file automatically; `links` adds extra buttons to the lobby
 - Three verification providers: `provider=yggdrasil` (LittleSkin / authlib-injector, the portal **fills in the password**), `provider=yggdrasil_connect` (LittleSkin OAuth **device authorization grant**: the portal never sees the password, and 2FA accounts work), or `provider=microsoft` (Azure Web App + public HTTPS callback + client secret); every server owner configures their own app, steps in [`caihongcity-portal/README.md`](caihongcity-portal/README.md)
 - Map reverse proxy: with `dynmap` / `squaremap` installed, or with `MTR` installed but **without** the CaihongCity map, the portal takes over their pages under `/dynmap/`, `/squaremap/` and `/mtr/`, **no login required**; switches and ports are in `config/caihongcity-portal/proxy.json` (auto-detected from installed mods by default, a manual `backend` wins). HTTP and SSE are forwarded in full, WebSocket degrades to polling (501 with a hint to connect to the backend port directly); dynmap's `%uXXXX` world-name encoding is converted to standard UTF-8 percent-encoding before forwarding
-- Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md); LittleSkin device-code login (each owner registers their own OAuth app): [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)
+- Architecture, routing and the module-facing API: [`docs/PORTAL_DESIGN.md`](docs/PORTAL_DESIGN.md); Microsoft login setup and troubleshooting: [`docs/MICROSOFT_LOGIN_SETUP.md`](docs/MICROSOFT_LOGIN_SETUP.md); LittleSkin device-code login (each owner registers their own OAuth app): [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md); the zero-config alternative is drafted in [`docs/PORTAL_LOGIN_REDESIGN.md`](docs/PORTAL_LOGIN_REDESIGN.md) (pairing code, not implemented)
 
 ## Logos
 
@@ -327,6 +328,7 @@ Whenever a doc is added, moved or deleted, this table must be updated with **whe
 | Link status | `docs/STATUS.md` | Eleven links (portal/proxy/map/chatroom/transit/projector/currency/compat/save/build/assets) stage by stage + live test checklist | **Before a release** to see what is still 🟡; fill in results after testing |
 | Route tool / OPanel | `docs/OPANEL_TOOL_DESIGN.md` | Web tool, OPanel extension, port/key/login, API contract | Changing the tool page, OPanel integration or permissions |
 | Portal design | `docs/PORTAL_DESIGN.md` | Portal architecture, routing, account flow, module API, security boundary | Changing the portal, login, sessions or module integration |
+| Portal login redesign (draft) | `docs/PORTAL_LOGIN_REDESIGN.md` | Full pairing-code + password + recovery-code flow, hooks into the existing account/session code, security boundary, phased rollout, acceptance commands | **You want login without making every owner register an OAuth app** |
 | Assets helper design | `docs/ASSETS_HELPER_DESIGN.md` | Entry points, selection, hash compare, incremental download, signing, hard boundaries | Changing the helper, or hosting the manifest |
 | ServerLang compatibility | `docs/SERVERLANG_COMPAT.md` | Key + fallback mechanism for command text, where the language tables live, what is covered, how to add a message, how to re-verify | Installing/upgrading serverlang, wrong console language, adding a message |
 | Assets helper testing | `docs/ASSETS_HELPER_TESTING.md` | Server-side self-check commands, 12 client cases, evidence table, troubleshooting | **Before a release**, first deployment, debugging "it did nothing" |
@@ -367,6 +369,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-26：新增**网页登录重构设计稿** [`docs/PORTAL_LOGIN_REDESIGN.md`](docs/PORTAL_LOGIN_REDESIGN.md)（**只有设计，未改代码**）。思路是把信任根从「外部账号体系」换成「游戏内一次性信道」：`/account code` 发 8 位 Crockford Base32 配对码（5 分钟、一次性、只存哈希、只私聊给本人），网页凭码设口令完成注册并当场发会话；日常用「游戏名 + 口令」登录，忘记口令走 `/account reset`（游戏内生成重置码）或一次性**恢复码**，全程不需要邮箱与 OAuth；进不了游戏的人由管理员 `/caihong account invite` 发邀请码，建出 `web:` 身份（无游戏权限、不冒充皮肤头，日后可用配对码升级绑定）。文档同时给出与现有 `AccountStore`/`SessionStore`/`PasswordHash`/`PortalConfig` 的对接点（新增 `provider: pairing`、`CodeStore`、`sessions.json` 改存 token 哈希）、安全边界（信任根等于服务器准入强度、短码限流与作废规则）、P1–P4 分步上线与 curl 验收命令。聊天室「需登录 / 记录单独存储不写控制台日志」两条约束不变。
+
 - 2026-12-20：资源助手**修入口按钮被挡**：标题屏/物品栏的「资源助手」按钮原先放在 `height-26`，底边压住原版左下角 `height-10` 那行客户端版本号；改为 `height-46`（`EntryPoints.entryY`，20 高按钮底边落在 `height-26`，留 16 px）。新增**示例文件目录** `caihongcity-assets/examples/`（`manifest.json` + `README.md`）：`manifest_url` 留空时客户端自动读取它（`AssetsConfig.DEFAULT_MANIFEST_URL`，raw main），里面是一条真实可下的 Modrinth 资源包 `Stay True Amendments 1.20.1-v3`（`resourcepacks/Stay_True_Amendment3.zip`，41730 B，sha1 `09e821cb…de23f`），新装即可跑通「拉清单 → 比对 → 下载」全链路；填了自己的链接就以你的为准，设置页留空时显示占位「留空＝使用内置示例清单」。日志改为 `使用内置示例清单` 并打印实际地址。
 
 - 2026-12-14：线路图工具重新划边界。**删掉全部「自定义网页」工具**：工具页的「自定义文件 / 编辑」两栏、`GET/PUT /files`、`POST /files/restore`、`PageStore` 与 `login.html` 一并移除，样式与页面改成用户直接把 `theme.css` / `theme.js` 放进 `map/theme/`、或覆盖 `map/index.html`（8888 首页照旧自动注入，静态服务不变）。**导入标准线路图改为 IP 白名单**：工具固定绑 `0.0.0.0`、端口读 `tool.port`（默认 8899），本机回环始终放行，其他 IP 需玩家在游戏内执行 `/caihongmap tool allow`（写入该玩家当前连接 IP，固定 7 天，存 `config/caihongcity-map/tool-access.json`；另加 `tool whitelist` 查看）；未授权时 `/` 返回说明页、`/api/tool/*` 返回 403。**工具不再兼容 OPanel**：删除 `ToolHost` 反射门面、`OpanelConfig`、密钥登录与会话 cookie，`ToolBootstrap` 不再让位端口；`caihongcity-map-opanel` 只保留**查看**——扩展只注册一个 `@Extension` 入口 + `web/index.html` 只读页，嵌入 `http://<host>:<mtrPort>/caihong/index.html`（端口可在页面改），不再依赖 Javalin 与主模组类。文档同步：`CUSTOMIZE.md` 工具章节重写、`docs/OPANEL_TOOL_DESIGN.md` 按新边界重写、`docs/COMMANDS_REFERENCE.md` 与 `docs/RMP_IMPORT_DESIGN.md` 补 `tool allow`。
@@ -403,5 +407,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-12：资源助手支持**清单签名（Ed25519）**：`tools/assets-host` 新增 `keygen`（私钥写文件、公钥打印），`scan`/`serve` 加 `--sign-key` 后产出 `manifest.json.sig`；客户端新增配置 `public_key`（配置文件或《模组菜单》设置页可改，支持整段 PEM 粘贴），非空即强制验签，`.sig` 缺失或验不过整份拒绝；签名模式下 `serve` 的清单版本号改用「文件数 + 最新 mtime」指纹，保证每次现算的字节一致。已用独立程序验证：正常清单 `verify=true`、改一字节 `false`。
 
 - 2026-12-12：资源助手支持**断点续传**：中断后保留 `*.part`，下次按已有长度发 `Range: bytes=N-` 接着下；服务器回 206 追加、回 200（不支持 Range）从 0 重写、回 416（远端换过文件）删半成品重来；只有长度/哈希校验失败才判定需要整条重下，网络异常最多重试 3 次（0.6s/1.2s 退避）。`tools/assets-host serve` 端本就支持 `Range`，两端已可直连。
-
-- 2026-12-12：资源助手按确认的形态落地：`path` 相对**当前游戏目录**（版本隔离开启时即 `versions/<版本>/`），清单新增 `name`（**清单名优先于 URL 名**）、`base_url`、`mc` 版本过滤；落盘加 `allowed_dirs` 白名单（默认放行 `resourcepacks/`、`shaderpacks/`、`config/`、`defaultconfigs/`、`mods/`，越界条目显示 `[禁止]`）；下载失败自动重试一次，`mods/` 有改动结束时提示重启；配置项全部可通过《模组菜单》（编译期可选依赖）或界面「设置」修改并即时保存。新增托管工具 `tools/assets-host/AssetsHost.java`（单文件零依赖）：`scan` 生成清单、`serve` 内嵌只读 HTTP（清单现算、支持 `Range` 与 `ETag`、禁目录列表）。
