@@ -107,6 +107,7 @@
 /caihong chat url            # 聊天网页地址（/chc chat url 同效）
 /caihong chat stats          # 累计条数、在线人数
 /caihong chat delete <seq>   # 撤回消息，需权限 2
+/caihong chat reload         # 重读聊天配置，需权限 2（history_size 改了要重启）
 ```
 
 - `/account code` 是**推荐入口**：不需要服主配置任何第三方应用。码只私聊给本人、不进日志、不进聊天记录，
@@ -286,24 +287,23 @@
 
 聊天接口在 `com.caihongcity.portal.chat` 包里，跟网页接口跑在**同一个端口**（默认 `8890`），没有独立进程、没有第二个监听；聊天页面在网页端仓库。
 
-**单向**：游戏里玩家说的话会同步到网页；网页里说的话只在网页里。
+**两个方向都通，只是都绕开控制台**：游戏里说的话进网页存档，控制台照常显示（不拦截原版聊天）；网页里说的话存档后逐个推给**当时在线**的每名玩家，不进服务器控制台。
 
 | 方向 | 行为 |
 | --- | --- |
-| 游戏 → 网页 | 玩家聊天实时推给网页，并存进记录文件 |
-| 网页 → 游戏 | **不回传**。网页发言不广播到游戏，也不写服务端日志，避免控制台被刷屏 |
+| 游戏 → 网页 | 玩家聊天实时推给网页，并存进记录文件；控制台/游戏内显示不受影响 |
+| 网页 → 游戏 | 存档后逐个 `player.sendMessage("[网页] <名字> 内容")`，只写客户端聊天框。**刻意不用 `broadcast`**——那个会顺手写控制台，网页闲聊不该在日志里刷屏 |
 | 网页 → 网页 | 网页之间实时同步（SSE），刷新后从记录文件补历史 |
-| 记录 | 只保留最近 1024 条，存在 `config/caihongcity-chatroom/history.jsonl` |
+| 记录 | 只保留最近 `history_size` 条（默认 1000，可配），存在 `config/caihongcity-chatroom/history.jsonl` |
 
-只镜像玩家聊天，**不镜像**进服/退服/死亡这类系统消息，也不镜像控制台 `say`。
+只镜像玩家聊天，**不镜像**进服/退服/死亡这类系统消息，也不镜像控制台 `say`。网页发言按「当时在线」投递：玩家中途上线，看不到自己上线前的网页发言（和游戏内聊天一致）。
 
 身份与发言：
 
 - 身份取门户会话（`Portal.session(exchange)`），登录了显示玩家名 + 头像；未登录显示「访客」且无头像。
-- `require_login_to_read=true`（默认）：页面照开、记录照看，访客只读，`/api/send` 返回 403「当前为只读模式，登录后才能发言」，输入框禁用。
-- `require_login_to_read=false`：访客可以「访客」身份发言。
+- **看历史永远不需要登录**，页面打开就是最近一页。
+- `allow_guest_send`（默认 `false`）：关着时只有登录用户可以发言，访客输入框禁用、`POST /api/send` 返回 403「访客发言已关闭，登录后才能发言」；打开后访客以「访客」身份发言，写入记录时 `uuid` 为空。
 - 头像获取失败（离线 UUID、皮肤站没这个角色）时退回名字首字方块，不会破图。
-- 想对游戏里说话，请回游戏里说——网页是旁听席，不是麦克风。
 
 ### 引用、重复抑制与撤回
 
@@ -318,19 +318,26 @@
 
 撤回是**软删除**：`seq` 不复用，`since` 游标不受影响，历史里也不会出现空洞语义（拉到的是一条 `deleted:true` 的空正文条目）。
 
+### 分页与本地缓存的分工
+
+| 位置 | 负责什么 |
+| --- | --- |
+| 服务端（本模组） | 只留最近 `history_size` 条；`/chat/api/messages?before=&limit=` 往前翻页并回 `hasEarlier` |
+| 网页端（浏览器） | 把见过的消息按 `seq` 存进 `localStorage`（最多 2000 条），**服务端裁掉的旧消息仍在本地**；启动时先画本地缓存，再并服务端最新一页，按 `seq` 有序插入，久未登录再进来顺序也不会乱 |
+
 ### 聊天室配置
 
-`config/caihongcity-chatroom/config.json`，首次启动自动生成；改完重启生效。合并后**不再有** `standalone_port` / `standalone_bind` / `nickname_*`（老配置里留着也不影响，只是不再读写）。
+`config/caihongcity-chatroom/config.json`，首次启动自动生成；`/caihong chat reload` 即时重读（`history_size` 改了要重启）。合并后**不再有** `standalone_port` / `standalone_bind` / `nickname_*`，老配置里残留的这几个键会在启动时被清掉，`require_login_to_read` 反读一次后删除（值取反变成 `allow_guest_send`）。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `history_size` | `1024` | 保留条数，范围 16–8192；文件里也只有这么多行 |
+| `history_size` | `1000` | 保留条数，范围 16–8192；文件里也只留这么多行（旧默认值 1024 会被统一成 1000） |
 | `max_length` | `256` | 单条消息最大字符数，超出截断 |
 | `cooldown_ms` | `1000` | 同一账号两次发言的最小间隔 |
 | `stream_ping_seconds` | `15` | SSE 空闲心跳间隔，防代理掐断长连接 |
 | `stream_queue_size` | `128` | 每条 SSE 连接的待发队列长度，溢出丢弃最新 |
 | `sse_retry_ms` | `3000` | 浏览器断线后的重连间隔 |
-| `require_login_to_read` | `true` | 是否强制登录才能发言（页面不跳转、不拦截） |
+| `allow_guest_send` | `false` | 是否允许未登录访客发言（看历史始终不需要登录） |
 | `avatar_source` | `auto` | 头像来源：`auto` / `mojang` / `littleskin` / `off`，`auto` 跟随门户登录方式 |
 | `avatar_url` | 空 | 自定义头像模板，用 `{uuid}` 占位，非空时优先 |
 
@@ -344,30 +351,35 @@
 {"seq":1,"ts":1796831037975,"kind":"chat","name":"Steve","uuid":"…","text":"你好"}
 ```
 
-- `kind`：`chat`（游戏内聊天）/ `web`（网页发言）
+- `kind`：`chat`（游戏内聊天）/ `web`（网页发言，含访客）
 - `seq` 全局递增，重启接着文件里的最大值继续，网页用 `since` 增量补拉
 - 撤回以 `{"op":"delete","seq":N}` 事件行追加，回放时抹掉正文、保留序号
-- 追加到超过 `history_size` 时整体重写，文件里始终只有最近 N 条
+- 超过容量阈值（`history_size + max(64, history_size/8)`）时整体重写，文件回落到最近 `history_size` 条
 - 删掉文件等于清空历史，下次启动从 `seq = 1` 重新开始
 
 ### 聊天室网页接口
 
-挂在 `/chat` 下：
+挂在 `/chat/api` 下：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/state` | 登录状态、在线人数、上限、最新 `seq` |
-| GET | `/api/messages?since=` | 增量拉历史 |
+| GET | `/api/state` | 登录状态、在线人数、`maxLength`、`cooldownMs`、`capacity`、`stored`、`latest`、`pageSize`、`allowGuestSend`、`avatarUrl` |
+| GET | `/api/messages?limit=60` | 最新一页（`before` 省略为 `0`，等价于「最新一页」） |
+| GET | `/api/messages?before=<seq>&limit=60` | 取 `seq` 之前的更早一页；返回 `latest` 与 `hasEarlier` |
+| GET | `/api/messages?since=<seq>` | 增量拉新消息（SSE 断开时的兜底） |
 | GET | `/api/stream?since=` | SSE 实时推送 |
-| POST | `/api/send` | `{"text":"…","replyTo":12}`（`replyTo` 可省），需登录；校验 Origin |
+| POST | `/api/send` | `{"text":"…","replyTo":12}`（`replyTo` 可省），需登录或开 `allow_guest_send`；校验 Origin |
+
+`limit` 夹在 1–200，网页端默认一页 60 条。
 
 ### 聊天接口排错
 
-- **网页 404**：看启动日志有没有 `门户已注册子模块 chat → /chat/`，再看 `/api/state` 的 `modules` 里有没有 `chat`；页面本身由网页端仓库提供
-- **能看不能发**：`require_login_to_read=true` 时需要先登录门户
+- **网页 404**：页面在网页端仓库；模组端只应有 `/chat/api/*`，`/chat/` 本身就是 404
+- **能看不能发**：`allow_guest_send=false` 时需要先登录门户；改完用 `/caihong chat reload`
 - **网页里看不到游戏聊天**：确认 `history.jsonl` 有新行；只有玩家正常发言才触发
+- **游戏里看不到网页发言**：只有**发言当时在线**的玩家会收到；控制台本来就不会有这类行
 - **想清空**：停服后删除 `history.jsonl`
-- **老服升级**：`config/caihongcity-chatroom/config.json` 里的 `standalone_port`（旧 8891）不再被监听，`ss -ltn` 只应看到门户端口
+- **老服升级**：`standalone_port`（旧 8891）不再被监听，`ss -ltn` 只应看到门户端口，配置文件里残留的旧键启动时会被清掉
 
 ## 控制台汉化（ServerLang）
 
@@ -383,6 +395,8 @@
 ```
 
 ## 变更记录
+
+- 2026-12-27：**聊天改成双向但都绕开控制台**（此前一直写成「网页发言不回传游戏」，按服主口径纠正）。网页发言存档后逐个 `player.sendMessage("[网页] <名字> 内容")` 给**当时在线**的每名玩家，**刻意不用 `broadcast`**（那会顺手写控制台）；游戏内发言照旧进网页与记录文件，控制台显示不受影响。`history_size` 默认 1024→**1000**，`require_login_to_read` 换成语义更直接的 `allow_guest_send`（默认 `false`，老键反读一次后删除），顺带清掉作废的 `standalone_port` / `standalone_bind` / `nickname_*`。新增 `GET /chat/api/messages?before=<seq>&limit=<n>`（往前翻页）与 `hasEarlier`，`?limit=` 首屏、`?since=` 增量依旧可用；`/chat/api/state` 增 `stored` / `pageSize` / `allowGuestSend`。新增 `/caihong chat reload`（权限 2）即时重读配置——配置改为每次用时读当前实例，不再由构造器捕获，所以 `max_length` / `cooldown_ms` / `allow_guest_send` / 头像不重启也能改。删死代码：`mode` 字段、`sendFromWeb` 四参重载、`ChatWeb`/`ChatService` 里缓存配置的字段。另外补齐 `reload` 文案并修掉 `%d` 占位（语言表统一 `%s`，`delete`/`stats` 的旧文案一并修）。实测（测试服 8890）：游客发言关 → 403 文案正确、开 → 200 且**控制台零命中年消息正文**（`grep -c` 为 0）；`?limit=5` 回 5 条且 `hasEarlier=true`、`?before=5&limit=3` 回 #2–#4；`history_size=30` 起服后 `stored=30`、灌 120 条后仍为 30 条、文件回落到 30 行，改了 `history_size` 的 `/caihong chat reload` 明确提示「改记录上限需重启」；登录态（`空降玩家`）网页发言 200 且 `uuid` 正确。
 
 - 2026-12-27：**新增恢复码与管理员离线重置（P2）+ 会话管理（P3）**。恢复码 12 位、长期有效、每次使用即换新，只在「本人刚证明过身份」时发放（配对码建号/改密、恢复码找回、管理员重置后），接口为 `POST /api/recover {name,code,password}`；新增 `/account recover`（玩家本人重发恢复码）与 `/account reset <玩家名>`（权限 2，发 8 位 5 分钟一次性重置码，玩家走 `POST /api/reset {code,password}` 改密，**不建号**）。`SessionStore` 改为**只存 `SHA-256(token)`** + 对外 8 位短 id，新增 `GET /api/sessions` 与 `POST /api/sessions/revoke`、`/api/sessions/revoke-others`；旧的明文 `sessions.json` 启动时自动迁移。`/api/pair`、`/api/recover`、`/api/reset` 成功都会返回一次性 `recoveryCode`，登录/建号会话记录 IP 与 UA。`/account reset` 的玩家名改用「整行参数」解析——原版 `word()` 只认 `[0-9A-Za-z_-+.]+`，中文名必须加引号，现在 `/account reset 空降玩家` 直接可用。实测（测试服 8890 + 网页端 3142）：`sessions.json` 明文 token 启动后变摘要且登录态保持；控制台 `account reset 空降玩家` 拿到 `6TJB-QCBM`，`/api/reset` 用它改密成功并返回新恢复码，用**登录码**冒充重置码返回 401；`/api/recover` 错码/不存在账号均 401 同文案、12 位码带小写与无横线容错通过、旧码立刻失效；`/api/sessions` 列出 2 台设备、踢掉另一台后该 Cookie 立即 401、踢当前这台被拒并提示用「退出登录」。Chromium + CDP 实测网页端：找回页拿到恢复码展示卡 → 点「我已抄好」进大厅 → 大厅出现「登录设备」按钮 → `/sessions` 显示 `Chrome · Linux（当前这台）` 与 `浏览器 · iOS`，点「退出这台」后剩 1 台。
 

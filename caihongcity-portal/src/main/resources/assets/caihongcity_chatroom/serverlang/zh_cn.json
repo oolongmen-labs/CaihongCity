@@ -2,5 +2,6 @@
   "caihongcity.chatroom.url": "聊天室：%s",
   "caihongcity.chatroom.stats": "聊天室：累计 %s 条，在线 %s 人",
   "caihongcity.chatroom.delete.done": "已撤回 #%s（%s）",
-  "caihongcity.chatroom.delete.miss": "没有序号 %s 的消息，或它已经被撤回"
+  "caihongcity.chatroom.delete.miss": "没有序号 %s 的消息，或它已经被撤回",
+  "caihongcity.chat.reload": "聊天配置已重读：上限 %s 字符 · 冷却 %s ms · 访客发言 %s · 记录上限 %s（改记录上限需重启）"
 }

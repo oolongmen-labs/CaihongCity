@@ -275,6 +275,38 @@ public final class ChatStore {
         return out;
     }
 
+    /**
+     * 取 {@code before} 之前的最近 {@code limit} 条，按 {@code seq} 升序（网页上滑加载更早的消息）。
+     *
+     * @param before 取 {@code seq < before}；{@code <= 0} 表示「从最新的往回收」
+     * @param limit  最多几条（服务端会夹到 1–200）
+     */
+    public synchronized List<Entry> before(long before, int limit) {
+        final int want = Math.max(1, Math.min(200, limit));
+        final List<Entry> window = new ArrayList<>(Math.min(items.size(), want));
+        for (java.util.Iterator<Entry> it = items.descendingIterator(); it.hasNext(); ) {
+            final Entry e = it.next();
+            if (before > 0 && e.seq() >= before) {
+                continue;
+            }
+            window.add(e);
+            if (window.size() >= want) {
+                break;
+            }
+        }
+        java.util.Collections.reverse(window);
+        return window;
+    }
+
+    /** {@code seq} 之前是否还有更早的消息（网页判断「还能不能继续上滑」）。 */
+    public synchronized boolean hasEarlier(long seq) {
+        return !items.isEmpty() && items.peekFirst().seq() < seq;
+    }
+
+    public synchronized int size() {
+        return items.size();
+    }
+
     public synchronized long latestSeq() {
         return seq;
     }

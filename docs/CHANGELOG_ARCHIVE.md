@@ -98,3 +98,5 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
 - 2026-12-12：对齐 **serverlang `0f0554c`**（它这次改了查找顺序、新增 `translateIn`、修了两参 `translate` 误绑）：我们的 `register(key, language, pattern)` 签名未变，代码无需改动；复验 `en_us` / `zh_cn` 双向通过、`serverlang missing` 无本模组 key。已知差异：控制台选 `zh_tw` 会落到 `en_us` 兜底（要繁体需补一张 `zh_tw.json`）。细节见 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md) 第 7 节。
 
 - 2026-12-12：门户 LittleSkin 登录新增**授权码流**（`flow=code`）：`/api/browser/start` + `/api/browser/callback`（`/api/microsoft/*` 保留别名），配置新增 `flow` / `client_secret` / `redirect_uri` / `authorization_endpoint` / `token_endpoint`，`auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案按 `title` 显示。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)。
+
+- 2026-12-12：聊天室 `require_login_to_read` 默认改为 `true`（门户模式下看聊天需先登录）；门户新增页面 API `/portal-api.js`（`CaihongPortal.addLink` 等）与 `GET /api/links`，自定义大厅页一行即可加按钮。

@@ -3,6 +3,9 @@ package com.caihongcity.portal.chat;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
 import java.util.List;
 import java.util.Map;
@@ -12,10 +15,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * 聊天服务：游戏聊天 → 记录；网页发言 → 记录。
+ * 聊天服务：两个方向都通，但**都不进服务器控制台**。
  *
- * <p><b>单向</b>：游戏里说的话会进网页；网页说的话只在网页里，不广播到游戏，
- * 也不写服务端日志——避免控制台被网页消息刷屏。想对游戏内说话请回游戏里说。</p>
+ * <ul>
+ *   <li><b>游戏 → 网页</b>：玩家聊天（{@code CHAT_MESSAGE}）落库并推给网页订阅者；游戏内的显示不受影响
+ *       （本来就在控制台与游戏里照常出现，这里只额外记一份）。</li>
+ *   <li><b>网页 → 游戏</b>：网页发言落库后，逐条私发（{@code ServerPlayerEntity#sendMessage}）给**当时在线**的
+ *       每一名玩家，所以只在在线玩家的客户端聊天框里出现，**不经过 {@code broadcast}，控制台一行都不写**。
+ *       离线玩家看不到这段时间的消息——游戏内本来就只能看见自己在线的消息。</li>
+ * </ul>
  *
  * <p>只镜像玩家聊天（{@code CHAT_MESSAGE}），不镜像进服/退服/死亡这类系统消息。</p>
  */
@@ -29,15 +37,13 @@ public final class ChatService {
     }
 
     private final ChatStore store;
-    private final ChatroomConfig config;
     private final List<Consumer<ChatStore.Entry>> listeners = new CopyOnWriteArrayList<>();
     private final Map<String, Long> lastSend = new ConcurrentHashMap<>();
     private final Map<String, LastSent> lastText = new ConcurrentHashMap<>();
     private volatile MinecraftServer server;
 
-    public ChatService(ChatStore store, ChatroomConfig config) {
+    public ChatService(ChatStore store) {
         this.store = store;
-        this.config = config;
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) ->
                 onGameChat(sender, message.getContent().getString()));
     }
@@ -57,6 +63,22 @@ public final class ChatService {
 
     public java.util.List<ChatStore.Entry> since(long since) {
         return store.since(since);
+    }
+
+    public java.util.List<ChatStore.Entry> before(long before, int limit) {
+        return store.before(before, limit);
+    }
+
+    public boolean hasEarlier(long seq) {
+        return store.hasEarlier(seq);
+    }
+
+    public int capacity() {
+        return store.capacity();
+    }
+
+    public int stored() {
+        return store.size();
     }
 
     public long latestSeq() {
@@ -117,17 +139,39 @@ public final class ChatService {
             throw new IllegalStateException("刚刚已经发过同样的内容");
         }
         final Long last = lastSend.get(key);
-        if (last != null && now - last < config.cooldownMs()) {
+        if (last != null && now - last < ChatroomConfig.get().cooldownMs()) {
             throw new IllegalStateException("发得太快了，稍等一下");
         }
         final long target = resolveReply(replyTo);
         lastSend.put(key, now);
         lastText.put(key, new LastSent(text, now));
-        return publish(store.add("web", name, uuid == null ? "" : uuid.toString(), text, target));
+        final ChatStore.Entry entry = publish(store.add("web", name,
+                uuid == null ? "" : uuid.toString(), text, target));
+        mirrorToGame(entry);
+        return entry;
     }
 
-    public ChatStore.Entry sendFromWeb(String key, String name, UUID uuid, String raw) {
-        return sendFromWeb(key, name, uuid, raw, 0L);
+    /**
+     * 网页发言 → 当时在线的每一名玩家（逐个 {@code sendMessage}）。
+     *
+     * <p>刻意不用 {@code server.getPlayerManager().broadcast(...)}：那个会同时写进服务器控制台，
+     * 网页闲聊在日志里刷屏没有意义。这里只写客户端聊天框，控制台一行不留。</p>
+     */
+    private void mirrorToGame(ChatStore.Entry entry) {
+        final MinecraftServer mc = server;
+        if (mc == null || entry.deleted()) {
+            return;
+        }
+        final MutableText line = Text.literal("[网页] ").formatted(Formatting.DARK_GRAY)
+                .append(Text.literal("<" + entry.name() + "> ").formatted(Formatting.GRAY))
+                .append(Text.literal(entry.text()).formatted(Formatting.WHITE));
+        for (ServerPlayerEntity player : mc.getPlayerManager().getPlayerList()) {
+            try {
+                player.sendMessage(line, false);
+            } catch (Exception ignored) {
+                // 单个玩家掉线/阻塞不影响其它人
+            }
+        }
     }
 
     /** 引用目标必须存在且未撤回；不合法的引用静默降级为普通消息。 */
@@ -166,7 +210,8 @@ public final class ChatService {
     }
 
     private String truncate(String text) {
-        return text.length() > config.maxLength() ? text.substring(0, config.maxLength()) : text;
+        final int max = ChatroomConfig.get().maxLength();
+        return text.length() > max ? text.substring(0, max) : text;
     }
 
     /** 去掉控制字符与 § 颜色符，并压掉换行，避免把网页当终端注入。 */

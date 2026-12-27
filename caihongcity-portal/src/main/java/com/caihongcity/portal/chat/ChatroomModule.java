@@ -13,17 +13,18 @@ import org.slf4j.LoggerFactory;
 import java.util.Locale;
 
 /**
- * 聊天室：门户（{@code caihongcity_portal}）里的一个子页面，不再是独立模组。
+ * 聊天室的后端：只出数据（{@code /chat/api/*}），页面在网页端仓库里。
  *
  * <ul>
- *   <li>游戏里玩家说的话会进网页并落盘；</li>
- *   <li>网页里说的话只在网页里，不广播进游戏、不写服务端日志；</li>
- *   <li>最近 {@code history_size}（默认 1024）条存在 {@code config/caihongcity-chatroom/history.jsonl}。</li>
+ *   <li>游戏里玩家说的话进网页并落盘，控制台照常显示（不拦截原版聊天）；</li>
+ *   <li>网页里说的话落盘，并逐个 {@code sendMessage} 给当时在线的玩家——<b>不进服务器控制台</b>；</li>
+ *   <li>最近 {@code history_size}（默认 1000，可配）条存在 {@code config/caihongcity-chatroom/history.jsonl}，
+ *       超出按容量裁剪，网页端本地缓存不受影响。</li>
  * </ul>
  *
- * <p>页面固定挂在门户的 {@code /chat/} 下、与门户共用同一个端口（默认 8890）与同一份会话 Cookie。
- * 独立端口那套已经删除：{@code config/caihongcity-chatroom/config.json} 里的
- * {@code standalone_port} / {@code standalone_bind} 以及昵称登录相关键不再生效，文件里留着也不会报错。</p>
+ * <p>接口挂在网页接口的 {@code /chat/api/} 下，与门户共用同一个端口（默认 8890）与同一份会话 Cookie。
+ * 独立端口那套已经删除：配置文件里残留的 {@code standalone_port} / {@code standalone_bind}
+ * 以及昵称登录相关键会在启动时被清掉。</p>
  */
 public final class ChatroomModule {
 
@@ -48,8 +49,7 @@ public final class ChatroomModule {
             LOGGER.info("聊天室已接入 ServerLang：{} 条文案", keys);
         }
         config = ChatroomConfig.get();
-        service = new ChatService(new ChatStore(ChatroomConfig.dir().resolve("history.jsonl"), config.historySize()),
-                config);
+        service = new ChatService(new ChatStore(ChatroomConfig.dir().resolve("history.jsonl"), config.historySize()));
 
         registerWeb();
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> ChatCommand.register(dispatcher));
@@ -65,14 +65,14 @@ public final class ChatroomModule {
 
     /** 把 {@code /chat/} 注册成门户的一个子页面，身份直接用门户会话。 */
     private static void registerWeb() {
-        final ChatWeb web = new ChatWeb("/chat", "portal", service, config, exchange -> {
+        final ChatWeb web = new ChatWeb("/chat", service, exchange -> {
             final SessionStore.Session session = Portal.session(exchange);
             if (session == null) {
                 return new Viewer(null, null, false, Portal.loginUrl(PATH));
             }
             return new Viewer(session.name(), session.uuid(), true, null);
         }, avatars(config));
-        // 聊天室永远允许打开：require_login_to_read=true 时只是把访客改成只读（不发跳转、不拦访问）
+        // 聊天室永远允许打开：游客能不能发言由 allow_guest_send 决定，页面本身不拦访问
         Portal.registerModule("chat", "聊天室", PATH, false, (exchange, session) -> web.handle(exchange));
     }
 

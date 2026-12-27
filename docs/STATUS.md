@@ -93,8 +93,12 @@
 ### 4. 聊天接口（并入门户，`/chat/api/*`）
 
 ```
-游戏聊天 ──[单向]──> history.jsonl（最近 1024 条）──> 网页 8890/chat/
-网页发言 ──[不回传]──> 仅网页可见，不写服务端日志
+游戏聊天 ──> history.jsonl（最近 history_size 条，默认 1000）──> 网页 8890/chat/api/*
+           └─> 控制台/游戏内显示不受影响（不拦截原版聊天）
+
+网页发言 ──> history.jsonl ──> 逐个 sendMessage 给「发言当时在线」的玩家（进客户端聊天框）
+                          └─> 不进服务器控制台（刻意不用 broadcast）
+                          └─> 其余网页用户走 SSE 实时收到
 ```
 
 聊天接口在 `caihongcity-portal` 的 `com.caihongcity.portal.chat` 包内，跟网页接口共用 8890 一个端口，没有独立进程、没有自己的监听。数据与配置仍留在 `config/caihongcity-chatroom/`（老服数据不动）；页面由网页端仓库托管。
@@ -103,16 +107,23 @@
 |---|---|---|
 | 并入门户、共用 8890 | ✅ 实测 | 合并后测试服 `ss -ltn` 只有 8890；启动日志 `门户已注册子模块 chat → /chat/`；`8891` 无监听 |
 | `/chat/api/*` | ✅ 实测 | `/chat/api/state`、`/chat/api/messages?since=0`、`/chat/api/stream` 均 200；`/chat/` 与 `/chat/custom.css` 在模组端口 404（页面归网页端） |
-| 游戏 → 网页镜像并落盘 | ✅ 已实现 | `config/caihongcity-chatroom/history.jsonl`，只留最近 1024 条 |
-| 网页发言不回传游戏 | ✅ 已实现 | 单向是硬规则，非开关；未登录发 `/api/send` 返回 403 |
+| 游戏 → 网页镜像并落盘 | ✅ 已实现 | `config/caihongcity-chatroom/history.jsonl`，只留最近 `history_size` 条（默认 1000） |
+| 网页发言 → 在线玩家 | ✅ 已实现（客户端显示待实机） | 存档后逐个 `player.sendMessage("[网页] <名字> 内容")`，不用 `broadcast`；测试服无人在线，只能验「调用不报错 + 控制台零命中」 |
+| 网页发言不进控制台 | ✅ 实测 | 灌 120+ 条网页消息后 `grep -c` 消息正文在 `sl-chat*.log` 里为 0 |
+| 记录上限裁剪 | ✅ 实测 | 临时把 `history_size` 设 30 起服：`stored=30`，再灌 120 条后 `stored=30`、`history.jsonl` 回落 30 行；`/caihong chat reload` 明确提示「改记录上限需重启」 |
+| 分页 `?before=&limit=` | ✅ 实测 | `?limit=5` 回 5 条且 `hasEarlier=true`；`?before=5&limit=3` 回 #2–#4；`?since=` 增量仍可用 |
+| 配置即时重读 | ✅ 实测 | `/caihong chat reload` 后 `cooldown_ms` 300→1000、`allow_guest_send` 开→关立即生效 |
+| 游客发言开关 | ✅ 实测 | 关：`/chat/api/send` 403「访客发言已关闭，登录后才能发言」、输入框禁用；开：游客 200 落盘 `uuid` 为空 |
 | 复用门户账号 | ✅ 已实现 | 身份取 `Portal.session(exchange)`；不再有昵称登录与 `8891` 独立模式 |
-| 匿名只读 | ✅ 已实现 | `require_login_to_read=true` 时页面照开、访客只读 |
+| 匿名只读 | ✅ 已实现 | 看历史永远不需要登录；`allow_guest_send=false` 时访客只读（`require_login_to_read` 已废弃，启动时迁移） |
 | 控制台命令 `/caihong chat …` | ✅ 实测 | `url` / `stats` 回显正确（合并后修掉了 `%d` 占位符不替换的问题），`delete` 需权限 2 |
 | 引用 `replyTo` | ✅ 实测 | 测试服：带 `replyTo` 的发言返回条目带 `replyTo`；`replyTo:9999`（不存在）静默降级为普通消息，返回 200 且不带 `replyTo` |
 | 重复抑制 / 限流 | ✅ 实测 | 同内容连发第二条回「刚刚已经发过同样的内容」；换内容立刻回「发得太快了，稍等一下」（判断顺序：重复优先于限流） |
 | 撤回（软删除 + 广播） | ✅ 实测 | 控制台 `caihong chat delete 1` → 网页 #1 正文变「该消息已被撤回」、引用它的 #2 引用块同步变灰；`history.jsonl` 追加 `{"op":"delete"}` |
 | 经网页端反代提交 | ✅ 实测 | `ChatWeb.sameOrigin` 认 `Host`/`X-Forwarded-Host`/`public_url`；修前经 3142 的 `POST /chat/api/send` 一律 403「跨站请求被拒绝」，修后 200 |
 | 网页端交互（引用条、@ 高亮、撤回样式、未读、断线横幅、字数） | ✅ 实测 | Chromium + CDP 真操作（测试服 8890 + 网页端 3142）：未读 1→2 与点击回底、杀网页宿主后断线横幅出现并在重启后自动恢复 |
+| 网页端本地缓存 | ✅ 实测 | `localStorage` 的 `cc-chat-cache-v1` 最多 2000 条；服务端把 `history_size` 收到 30 条后刷新页面，本地仍显示 155 条（1–284 中的已见部分），顺序正确、无重复 |
+| 上滑分页 + 有序插入 | ✅ 实测 | 空缓存首屏 60 条，滚到顶连翻两页 60→120→155（服务端最早 #130），全程 `seq` 严格升序、无重复，翻到头显示「已经是最早的消息了」；滚动位置按 `scrollHeight` 差值补偿，读者不会跳走 |
 | 手机窄屏、真实皮肤头像 | 🟡 待实机 | 需要真人客户端/真机确认渲染与头像加载 |
 
 ### 5. 交通模块（骨架）
@@ -249,4 +260,4 @@
 | 2026-12-26 | 测试服：游戏内登录码端到端 | 通过 | 控制台 `account code` / `execute run account code` 均被拒；伪造码（按 `code_secret` 算 HMAC 写入 `codes.json`）→ `/api/pair` 200 `mode=create` + Cookie 有效 + `/api/state` 登录态 + `/chat/api/state` 200；重放同码 401；错码 3 次后 429；新码 `mode=reset`、旧密码 401、旧会话失效、新密码 200；经网页端 3130 提交同样 200 |
 | 2026-12-26 | 测试服：网页接口（去页面）+ 网页端 3120 | 通过 | 模组端 `/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/portal-api.js` 全 404；`/api/state`、`/chat/api/state`、`/chat/api/messages` 200；`/dynmap/` 反代 200；经网页端 3120 访问页面、`/api/state`、`/chat/api/state`、`/dynmap/`、`/healthz` 均 200 |
 | 2026-12-26 | 测试服：门户（含内置聊天室）+ 地图 + 三张地图反代 + serverlang 0.2 | 通过 | 只装 `caihongcity-portal` 一个彩虹市网页模组：`ss -ltn` 只见 8890（8891 无监听），`/`、`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0`、`/chat/custom.css` 均 200；`/api/state` 的 `modules` 含 `chat`；未登录 `POST /chat/api/send` 返回 403；控制台 `caihong chat url` / `stats` 回显正确（修掉 `%d` 不替换） |
-| | | | |
+| 2026-12-27 | 测试服：网页接口 8890 + 网页端 3142（Chromium CDP） | 通过 | 聊天双向、不进控制台：网页发言存档并逐个 `sendMessage` 给在线玩家（当时 0 人，只能验「不报错 + 日志零命中」）；游客关 403 / 开 200；`?limit=5`、`?before=5&limit=3` 分页与 `hasEarlier` 正确；`history_size=30` 起服灌 120 条仍剩 30 条；`/caihong chat reload` 即时改冷却与访客开关；网页端空缓存首屏 60 → 连续上滑 120 → 155 无重复升序，服务端裁掉后本地缓存仍完整、顺序正确 |

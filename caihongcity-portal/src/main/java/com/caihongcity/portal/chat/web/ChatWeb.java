@@ -25,7 +25,8 @@ import java.util.function.Function;
  * 聊天接口的 HTTP 处理：只出数据，不出页面。
  *
  * <p>挂在网页接口的 {@code /chat/api/*} 下，身份来自门户会话；页面本身由网页端仓库托管。
- * 允许匿名读取；发言需要登录，除非服主关掉 {@code require_login_to_read}（此时匿名可以「访客」身份发言）。</p>
+ * 读取永远不需要登录（打开页面就是最近一页）；发言默认需要登录，服主打开
+ * {@code allow_guest_send} 后匿名也可以「访客」身份发言。</p>
  */
 public final class ChatWeb {
 
@@ -35,21 +36,23 @@ public final class ChatWeb {
 
     private final String base;
     private final ChatService service;
-    private final ChatroomConfig config;
     private final Function<HttpExchange, Viewer> viewerResolver;
     /** 头像地址模板（含 {@code {uuid}}），空串表示不显示头像。 */
     private final String avatarTemplate;
 
     /**
+     * 一页多少条：网页上滑加载用这个量级，一次给太多既慢又没人看。
+     */
+    public static final int PAGE_SIZE = 60;
+
+    /**
      * @param base           挂载前缀，固定为 {@code /chat}
-     * @param mode           历史参数，恒为 {@code portal}（保留签名以免调用点跟着改）
      * @param viewerResolver 从请求解析当前访问者（门户会话）
      */
-    public ChatWeb(String base, String mode, ChatService service, ChatroomConfig config,
+    public ChatWeb(String base, ChatService service,
                    Function<HttpExchange, Viewer> viewerResolver, String avatarTemplate) {
         this.base = base;
         this.service = service;
-        this.config = config;
         this.viewerResolver = viewerResolver;
         this.avatarTemplate = avatarTemplate == null ? "" : avatarTemplate.trim();
     }
@@ -96,27 +99,49 @@ public final class ChatWeb {
 
     private void state(HttpExchange exchange, Viewer viewer) throws IOException {
         final JsonObject out = ok();
-        out.addProperty("mode", "portal");
         out.addProperty("loggedIn", viewer.loggedIn());
         out.addProperty("canSpeak", canSpeak(viewer));
         out.addProperty("name", viewer.name() == null ? "" : viewer.name());
         out.addProperty("uuid", viewer.uuid() == null ? "" : viewer.uuid().toString());
         out.addProperty("loginUrl", viewer.loginUrl() == null ? "" : viewer.loginUrl());
         out.addProperty("online", service.onlineCount());
+        final ChatroomConfig config = ChatroomConfig.get();
         out.addProperty("maxLength", config.maxLength());
         out.addProperty("cooldownMs", config.cooldownMs());
         out.addProperty("latest", service.latestSeq());
         out.addProperty("capacity", config.historySize());
+        out.addProperty("stored", service.stored());
+        out.addProperty("pageSize", PAGE_SIZE);
+        out.addProperty("allowGuestSend", config.allowGuestSend());
         out.addProperty("avatarUrl", avatarTemplate);
         out.addProperty("guestName", GUEST_NAME);
         json(exchange, 200, out);
     }
 
+    /**
+     * 历史消息，两种用法：
+     *
+     * <ul>
+     *   <li>{@code ?before=<seq>&limit=<n>}：取 {@code seq} 之前最近的 {@code n} 条（网页上滑加载更早的）；
+     *       {@code before} 省略或为 0 表示「最新一页」，首次打开页面就用这个。</li>
+     *   <li>{@code ?since=<seq>}：取 {@code seq} 之后的全部（增量补拉、SSE 断线兜底）。</li>
+     * </ul>
+     *
+     * <p>两种用法都按 {@code seq} 升序返回，并带上 {@code hasEarlier} 告诉网页还能不能继续往上翻。</p>
+     */
     private void messages(HttpExchange exchange) throws IOException {
-        final long since = queryLong(exchange.getRequestURI(), "since", 0);
-        final List<ChatStore.Entry> items = service.since(since);
+        final URI uri = exchange.getRequestURI();
+        final long sinceRaw = queryLong(uri, "since", -1);
+        final long before = queryLong(uri, "before", 0);
+        final int limit = (int) Math.max(1, Math.min(200, queryLong(uri, "limit", PAGE_SIZE)));
+        final List<ChatStore.Entry> items = sinceRaw >= 0
+                ? service.since(sinceRaw)
+                : service.before(before, limit);
         final JsonObject out = ok();
         out.addProperty("latest", service.latestSeq());
+        out.addProperty("hasEarlier", items.isEmpty()
+                ? service.hasEarlier(before <= 0 ? Long.MAX_VALUE : before)
+                : service.hasEarlier(items.get(0).seq()));
         final JsonArray arr = new JsonArray();
         for (ChatStore.Entry e : items) {
             arr.add(entryJson(e));
@@ -135,8 +160,8 @@ public final class ChatWeb {
             return;
         }
         final boolean guest = !viewer.loggedIn();
-        if (guest && config.requireLoginToRead()) {
-            json(exchange, 403, error("当前为只读模式，登录后才能发言"));
+        if (guest && !ChatroomConfig.get().allowGuestSend()) {
+            json(exchange, 403, error("访客发言已关闭，登录后才能发言"));
             return;
         }
         final JsonObject body = body(exchange);
@@ -164,9 +189,9 @@ public final class ChatWeb {
         }
     }
 
-    /** 只读模式下一律只有登录用户能发言；非只读模式允许匿名以「访客」发言。 */
+    /** 登录用户永远能发言；未登录只有服主开了 {@code allow_guest_send} 才行。 */
     private boolean canSpeak(Viewer viewer) {
-        return viewer.loggedIn() || !config.requireLoginToRead();
+        return viewer.loggedIn() || ChatroomConfig.get().allowGuestSend();
     }
 
     // ---------------- SSE ----------------
@@ -179,6 +204,7 @@ public final class ChatWeb {
         exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
         exchange.sendResponseHeaders(200, 0);
 
+        final ChatroomConfig config = ChatroomConfig.get();
         final LinkedBlockingQueue<ChatStore.Entry> queue = new LinkedBlockingQueue<>(config.streamQueueSize());
         final Consumer<ChatStore.Entry> listener = entry -> queue.offer(entry);
         service.addListener(listener);
