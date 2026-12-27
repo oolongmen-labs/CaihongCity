@@ -1,8 +1,11 @@
 # 网页登录机制重构：配对码方案
 
-- 状态：**P1 已实施**（2026-12-26）。落地的是「配对码 + 口令」：`/account code`、`CodeStore`、
-  `POST /api/pair`（含已有账号时重设密码）、`pairing.*` 配置；P2 的独立恢复码、P3 的会话列表/吊销、
-  P4 的邀请码仍未做，本文其余部分仍是设计口径
+- 状态：**P1 / P2 / P3 已实施**。P1（2026-12-26）：配对码 + 口令——`/account code`、`CodeStore`、
+  `POST /api/pair`（含已有账号时重设密码）、`pairing.*` 配置。P2 + P3（2026-12-27）：恢复码
+  （`RecoveryCodes`、`/account recover`、`POST /api/recover`）、管理员离线重置（`/account reset <玩家名>`、
+  `POST /api/reset`）、会话列表与吊销（`GET /api/sessions`、`POST /api/sessions/revoke`、
+  `/api/sessions/revoke-others`）、`sessions.json` 改存 `SHA-256(token)`。**P4 的邀请码仍未做**，
+  本文其余部分仍是设计口径
 - 取代对象：把「LittleSkin / 微软 OAuth 验证」从**唯一入口**降为**可选绑定**
 - 不变的部分：聊天室仍需登录、聊天记录单独存储、网页发言不回传游戏、不写服务端控制台日志
 
@@ -141,8 +144,26 @@ Cookie 建议顺手收紧：TLS 部署时用 `__Host-` 前缀 + `Secure`，保�
   就走「换密码 + `revokeAll` + 发新会话」。少一个命令和一段时间窗，代价是「能拿到码」就等于「能改密」——
   与设计稿的信任根一致（能进服 = 是本人）。
 - **恢复码挪到 P2**：本轮不生成恢复码，忘记密码且进不了游戏的人暂时只能等管理员处理。
+  （2026-12-27 已补，见 4.2）
 - **配对码 3 次错即作废**：码本身不含玩家信息、错码查不到条目，因此限错落在来源 IP 上（`pairing.max_attempts` / `pairing.window_seconds`）。
 - **摘要用 HMAC 而不是加盐 SHA-256**：8 位码只有 40 bit，`codes.json` 泄漏后可被离线爆破；密钥放在 `config.json` 的 `pairing.code_secret`，不在同一个文件里。
+
+### 4.2 P2 / P3 实施时的差异（2026-12-27）
+
+- **恢复码 12 位、`XXXX-XXXX-XXXX` 分组、长期有效、每次使用即换新**，与设计稿一致；字符集是 Crockford Base32，
+  `normalize` 做容错（`O→0`、`I/L→1`、`U→V`、忽略横线与大小写），所以玩家抄错形近字符还能救回来。
+- **发放时机限定在「本人刚证明过身份」的四类场合**：用配对码建号、用配对码重设口令、用恢复码找回、
+  管理员重置码改密——每次都覆盖旧码。设计稿只说「建号时发放、重设时换发」，实现上把「找回后」也算进去，
+  否则用恢复码找回一次就等于把自己唯一的第二把钥匙用掉了。
+- **`/account reset` 采用「管理员发码、玩家自己改密」**：管理员只拿到 8 位、5 分钟、一次性的改密权，
+  看不到玩家的新口令；重置码带 `Purpose.RESET` 标记，**只对已有账号生效、绝不建号**，
+  与配对码（`Purpose.PAIR`，可建号）在存储层就分开，`/api/reset` 收到配对码一律 401。
+- **恢复码限错复用 `pairing.max_attempts` / `pairing.window_seconds`**：按「IP + 账号名」计，避免一个人试错
+  拖累整站，也避免同 IP 轮流试不同账号；不新增配置段。
+- **目录里没有明文 token**：`sessions.json` 只存 `SHA-256(token)` 与对外 8 位短 id（摘要前 8 位十六进制），
+  短 id 无法反推 token，所以可以放心显示在页面上；旧格式明文行在启动时被就地换成摘要并重写。
+- **网页端多了三块界面**：登录页「忘记密码（恢复码 / 管理员重置码）」、恢复码一次性展示卡（`/api/pair`、
+  `/api/recover`、`/api/reset` 成功都走同一个卡片，点「我已抄好」才继续）、`/sessions` 设备页与大厅「登录设备」入口。
 
 ## 5. 安全边界（必须接受的取舍）
 
@@ -157,8 +178,8 @@ Cookie 建议顺手收紧：TLS 部署时用 `__Host-` 前缀 + `Secure`，保�
 | 阶段 | 内容 | 上线后可观测的变化 |
 | --- | --- | --- |
 | P1 | ✅ 已实施（2026-12-26）：`CodeStore` + `/account code` + `/api/pair` + `pairing.enabled` | 新服主不用配 OAuth 就能开注册；没有引入 `provider=pairing`，登录码与第三方 Provider 并存，后者降为可选 |
-| P2 | `/account reset` + 恢复码（建号时发放、重设时换发） | 忘记口令不再依赖服主 |
-| P3 | 会话列表/吊销 + `sessions.json` 存 token 哈希 | 被盗号可自助踢下线 |
+| P2 | ✅ 已实施（2026-12-27）：`/account reset <玩家名>` + 恢复码（建号/改密/找回/重置时发放，用一次即换） + `/account recover` + `POST /api/recover`、`/api/reset` | 忘记口令不再依赖服主：玩家自己能找回，实在不行管理员发一次性重置码 |
+| P3 | ✅ 已实施（2026-12-27）：`GET /api/sessions`、`POST /api/sessions/revoke`、`/revoke-others` + `sessions.json` 只存 `SHA-256(token)` | 被盗号可自助踢下线；拿到 `sessions.json` 也拿不到可冒用的 Cookie |
 | P4 | 邀请码 + `/account code` 的升级绑定 | 没客户端的人也能看聊天 |
 
 P1 完成即可把 `PORTAL_YGGDRASIL_CONNECT.md` 降级为「可选」，README 的推荐路径改为「默认配对码，需要时再配 OAuth」。

@@ -37,6 +37,9 @@
 | 注册（可选）：`/account create` 一次性验证链接 | ✅ 已实现 | 账号存 `config/caihongcity-portal/accounts.json`（PBKDF2-HMAC-SHA256 + 随机盐）；启用登录码后降为可选 |
 | 重设密码：同一个码 | ✅ 实测 | 账号已存在时 `/api/pair` 走 `changePassword` + `revokeAll(uuid)`，返回 `mode=reset`；实测旧密码 401、旧会话 Cookie `loggedIn:false`、新密码 200 |
 | 登录码限错 | ✅ 实测 | 同 IP 错码 3 次后第 4 次 429（`pairing.max_attempts` / `pairing.window_seconds`） |
+| 恢复码：长期凭据 + 每用一次即换新 | ✅ 实测 | 建号/改密/找回/管理员重置成功时下发 12 位码并只显示一次；`POST /api/recover {name,code,password}` 改密 + `revokeAll` + 换发新码。实测：12 位码带小写与无横线容错通过、错码与不存在账号同回 401 同文案、旧码再用 401、`accounts.json` 只存 `HMAC-SHA256(secret,"recovery:"+码)` |
+| 管理员离线重置：`/account reset <玩家名>` | ✅ 实测 | 权限 2 发 8 位 5 分钟一次性 `RESET` 码（控制台 `account reset 空降玩家` 直接可用，中文名不需引号）；`POST /api/reset` 只对已有账号改密、**不建号**，用登录码冒充 401，成功后吊销全部会话并换发恢复码 |
+| 会话管理：列表 / 踢单台 / 踢其它 | ✅ 实测 | `sessions.json` 只存 `SHA-256(token)` + 8 位短 id（旧明文启动时自动迁移，登录态保持）；`GET /api/sessions`、`POST /api/sessions/revoke {id}`、`/revoke-others`；踢掉另一台后其 Cookie 立即 401，踢当前这台被拒；网页端 `/sessions` 显示 `Chrome · Linux（当前这台）` 与 `浏览器 · iOS`，点「退出这台」后剩 1 台 |
 | 改密：`/account change` + 会话全失效 | ✅ 已实现 | 启用登录码时游戏内直接生效并吊销全部会话；关闭时才走浏览器验证 |
 | 只允许玩家本人在聊天栏输入 | ✅ 实测 | 四道：`execute`/`function` 包装（实测控制台 `execute run account code` 被拒并 WARN）→ 必须有玩家实体（实测控制台被拒）→ 名字必须等于角色名（挡 `execute as`）→ 必须有真实客户端连接（挡 FakePlayer） |
 | 同源检查兼容网页端反代 | ✅ 实测 | 接受 `Host` / `X-Forwarded-Host` / `public_url` 三者之一；经 Node 宿主（3130）带 `Origin` 的 `POST /api/login`、`/api/pair` 200，伪造 `Origin` 仍 403 |
@@ -47,7 +50,7 @@
 | 模块自选登录拦截（`Portal.ensureLogin`） | ✅ 已实现 | 门户**不默认拦截**访客；模块在处理器开头调用时写 `Location: /login?next=<原地址>`，登录后回跳原页面 |
 | 登录态全局共用 | ✅ 已实现 | 一个会话 Cookie 贯穿大厅、聊天室、地图工具等所有门户子页面，不各建一套 |
 | 会话有效期可配（`session_days`，默认 30 天） | ✅ 已实现 | Cookie `Max-Age` 与服务端 `expiresAt` 同源，1–365 天；到期必须重新登录 |
-| 会话落盘、重启不掉登录 | 🟡 部分实测 | `config/caihongcity-portal/sessions.json`（`600`）；类级自测通过（写盘/重启读回/吊销/过期过滤），**未在真实登录后重启服务端验证** |
+| 会话落盘、重启不掉登录 | ✅ 实测 | `config/caihongcity-portal/sessions.json`（`600`，只存摘要）；2026-12-27 实测：旧格式明文 token 的服务端重启后文件被重写为摘要，原 Cookie 仍然有效（`/api/state` 登录态保持） |
 | 服务端硬编码数值进配置 | ✅ 已实现 | 端口、会话天数、验证链接有效期、聊天记录上限等均在 `config/caihongcity-portal/config.json` 与各模块配置里 |
 | 首页入口数据（`/api/state` 的 `modules`/`maps`/`links`） | ✅ 已实现 | 模组只出数据，渲染在网页端；实测 `modules` 含 `chat`、`maps` 含 dynmap/squaremap/mtr |
 | 第三方模组提供网址 → 首页按钮 | ✅ 已实现 | `Portal.registerLink(id,title,url[,description])`；只收 `http(s)://` 或站内 `/` 路径，`javascript:`/`//host`/相对路径被拒并 WARN；同 id 后注册覆盖；服主也可在配置 `links` 手写 |

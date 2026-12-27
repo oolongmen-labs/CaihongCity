@@ -22,5 +22,13 @@
   "caihongcity.portal.acct.useCode": "This server needs no third-party verification: use /account code to get a web login code",
   "caihongcity.portal.acct.notRegistered": "No account yet; use /account code first",
   "caihongcity.portal.acct.changed": "Web password changed; all web sessions are now invalid, please sign in again",
-  "caihongcity.portal.acct.fakePlayer": "This character has no real client connection (fake player); the command is not allowed"
+  "caihongcity.portal.acct.fakePlayer": "This character has no real client connection (fake player); the command is not allowed",
+  "caihongcity.portal.acct.recoverTitle": "[Recovery code] %s (shown once - store it somewhere safe)",
+  "caihongcity.portal.acct.recoverHover": "Click to copy the recovery code",
+  "caihongcity.portal.acct.recoverNote": "If you forget your web password and cannot join the game, open the login page, choose \"Recover with a recovery code\", and enter your game name, the code and a new password. The code never expires, but it is rotated every time it is used.",
+  "caihongcity.portal.acct.recoverNoAccount": "You have no web account yet: run /account code first and you will get a recovery code along with it",
+  "caihongcity.portal.acct.resetTitle": "[Reset code] %s (valid %s minutes, single use) -> %s",
+  "caihongcity.portal.acct.resetNote": "Hand this code to the player: they open the login page, choose \"Use an admin reset code\", and enter the code plus a new password. It is single use, only affects %s, and never creates an account.",
+  "caihongcity.portal.acct.resetNoAccount": "No web account found: %s",
+  "caihongcity.portal.acct.resetUsage": "Usage: /account reset <player> (requires permission level 2)"
 }

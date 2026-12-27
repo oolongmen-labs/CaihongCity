@@ -25,7 +25,12 @@
 | `/api/state` | 登录态、验证方式、已注册子模块、首页入口、地图前缀 |
 | `/api/links` | 首页「其他入口」列表 |
 | `/api/login`、`/api/logout` | 账号密码登录 / 登出 |
-| `/api/pair` | 用**游戏内登录码**建号或重设密码，成功即发会话（`POST {code,password}`） |
+| `/api/pair` | 用**游戏内登录码**建号或重设密码，成功即发会话并**返回一次性恢复码** `recoveryCode`（`POST {code,password}`） |
+| `/api/recover` | 用**恢复码**找回账号：改密 + 吊销全部会话 + 换发新恢复码（`POST {name,code,password}`） |
+| `/api/reset` | 用**管理员重置码**改密（`POST {code,password}`）；只对已有账号生效，绝不建号 |
+| `/api/sessions` | 当前账号的登录设备列表（需登录；每条含 `id`/`ip`/`ua`/`created`/`seen`/`expiresAt`/`current`） |
+| `/api/sessions/revoke` | 退出一台设备（`POST {id}`；当前这台要走 `/api/logout`） |
+| `/api/sessions/revoke-others` | 退出除当前以外的全部设备（`POST`，无需参数） |
 | `/api/pending`、`/api/verify` | 注册与改密的一次性验证 |
 | `/api/device/start`、`/api/device/poll` | LittleSkin 设备码流 |
 | `/api/browser/start`、`/api/browser/callback` | LittleSkin 授权码流（`/api/microsoft/*` 为别名） |
@@ -84,14 +89,19 @@
 - 登录后下发 `cc_portal` Cookie，`HttpOnly; SameSite=Lax`（`public_url` 是 `https://` 时再加 `Secure`）。
 - 有效期由 `session_days` 决定，**默认 30 天**（1–365，按天）；Cookie 的 `Max-Age` 与服务端的
   `expiresAt` 用同一个值，到期后必须重新登录。
-- 会话落盘在 `config/caihongcity-portal/sessions.json`，**服务器重启不掉登录**；该文件里是明文 token，
-  权限设为仅属主可读写（`600`），不要提交到仓库。
-- 改密（`/account change` 验证通过）会立刻吊销该账号的全部会话，需要重新登录。
+- 会话落盘在 `config/caihongcity-portal/sessions.json`，**服务器重启不掉登录**；文件里只存
+  `SHA-256(token)` 与对外的 8 位短 id，**没有任何可直接冒用的 Cookie 值**（旧版本的明文 `token` 行
+  在启动时会被就地换成摘要并重写文件）。权限设为仅属主可读写（`600`），不要提交到仓库。
+- 改密（`/account change` 验证通过、恢复码找回、管理员重置码改密）都会立刻吊销该账号的全部会话，需要重新登录。
+- 设备列表页（`/sessions`，由网页端提供）能看「哪台设备、哪个 IP、最近什么时候活跃、什么时候到期」，并支持退出某一台、
+  退出其它所有设备。踢人只能踢自己的会话：接口按「当前登录账号 + 会话短 id」定位，短 id 无法反推 token。
 
 ## 命令
 
 ```text
 /account code                # 领取网页登录码（8 位，5 分钟有效，一次性）
+/account recover             # 换发网页恢复码（12 位，长期有效，用一次即换新）
+/account reset <玩家名>      # 给已有账号发一次性重置码，权限 2；玩家凭码在网页改密
 /account change <旧密码> <新密码>
 /account create <密码>       # 老的第三方验证注册路径，配置了登录码后不推荐
 /caihong chat url            # 聊天网页地址（/chc chat url 同效）
@@ -110,6 +120,21 @@
   3. 命令源名字必须等于角色名——`execute as` 换实体不换名字，这是独立第二道；
   4. 角色必须挂着真实客户端连接，其它模组造的假玩家（Carpet bot、NPC）不给发码。
   被拒绝时会打一条 WARN 日志（记发起者与角色名，不记码）。
+
+## 找回账号：恢复码与管理员重置码
+
+登录码（`/account code`）只有 5 分钟且一次性，用完就没了；系统另外给每条账号准备了两条**找回**通道：
+
+| 凭据 | 形态 | 有效期 | 谁能拿到 | 能做什么 |
+| --- | --- | --- | --- | --- |
+| 恢复码 | 12 位 Crockford Base32，显示为 `XXXX-XXXX-XXXX` | 长期（用一次即换新） | 玩家本人：建号/改密/找回成功时在网页**显示一次**，或在游戏内 `/account recover` 私聊给自己 | 在网页「忘记密码」里改密并登录，不建号 |
+| 重置码 | 8 位，同登录码格式 | 5 分钟，一次性 | 管理员执行 `/account reset <玩家名>` 得到，转交玩家 | 只能给**已有账号**改密，绝不建号 |
+
+- 两者都只存 `HMAC-SHA256(码, pairing.code_secret)`（恢复码带 `recovery:` 域前缀），文件泄漏也无法反推出码。
+- 恢复码的发放时机严格限定在「本人刚刚证明过身份」的四类场合：用登录码建号、用登录码重设口令、用恢复码找回、
+  管理员重置码改密——每次覆盖旧码，旧码立即失效。
+- 试错限次复用 `pairing.max_attempts` / `pairing.window_seconds`：恢复码按「IP + 账号名」计，重置码按 IP 计。
+- 管理员这条路是**离线兜底**：玩家进不了游戏、也没保存恢复码时，管理员只拿到一个 5 分钟的改密权，看不到玩家的新口令。
 
 ## 身份验证
 
@@ -358,6 +383,8 @@
 ```
 
 ## 变更记录
+
+- 2026-12-27：**新增恢复码与管理员离线重置（P2）+ 会话管理（P3）**。恢复码 12 位、长期有效、每次使用即换新，只在「本人刚证明过身份」时发放（配对码建号/改密、恢复码找回、管理员重置后），接口为 `POST /api/recover {name,code,password}`；新增 `/account recover`（玩家本人重发恢复码）与 `/account reset <玩家名>`（权限 2，发 8 位 5 分钟一次性重置码，玩家走 `POST /api/reset {code,password}` 改密，**不建号**）。`SessionStore` 改为**只存 `SHA-256(token)`** + 对外 8 位短 id，新增 `GET /api/sessions` 与 `POST /api/sessions/revoke`、`/api/sessions/revoke-others`；旧的明文 `sessions.json` 启动时自动迁移。`/api/pair`、`/api/recover`、`/api/reset` 成功都会返回一次性 `recoveryCode`，登录/建号会话记录 IP 与 UA。`/account reset` 的玩家名改用「整行参数」解析——原版 `word()` 只认 `[0-9A-Za-z_-+.]+`，中文名必须加引号，现在 `/account reset 空降玩家` 直接可用。实测（测试服 8890 + 网页端 3142）：`sessions.json` 明文 token 启动后变摘要且登录态保持；控制台 `account reset 空降玩家` 拿到 `6TJB-QCBM`，`/api/reset` 用它改密成功并返回新恢复码，用**登录码**冒充重置码返回 401；`/api/recover` 错码/不存在账号均 401 同文案、12 位码带小写与无横线容错通过、旧码立刻失效；`/api/sessions` 列出 2 台设备、踢掉另一台后该 Cookie 立即 401、踢当前这台被拒并提示用「退出登录」。Chromium + CDP 实测网页端：找回页拿到恢复码展示卡 → 点「我已抄好」进大厅 → 大厅出现「登录设备」按钮 → `/sessions` 显示 `Chrome · Linux（当前这台）` 与 `浏览器 · iOS`，点「退出这台」后剩 1 台。
 
 - 2026-12-27：**聊天接口补齐引用、重复抑制、撤回**（页面在网页端仓库）。`POST /api/send` 接受可选的 `replyTo`，目标不存在或已撤回时静默降级为普通消息；同一作者 3 秒内重复内容判为重发（**重复判断移到限流之前**——窗口 3 秒比冷却 1 秒长，反过来的话同内容重发只会收到「发得太快了」，前端拿不到真实原因）；`/caihong chat delete <seq>` 软删除并广播同 `seq` 的撤回条目。修掉 `ChatWeb.sameOrigin` 只看 `Host` 的老问题：经网页端反代提交时 `Origin` 是网页端地址而 `Host` 是 `127.0.0.1:8890`，之前所有经反代的 `POST /chat/api/send` 都被判成跨站 403；现在按 `Host` / `X-Forwarded-Host` / `public_url` 任一匹配即放行（与门户登录接口同一套规则）。实测（测试服 8890 + 网页端 3142，Chromium 走 CDP 真操作）：反代下发消息 200；同内容连发第二条回「刚刚已经发过同样的内容」、换内容立刻回「发得太快了」；`replyTo:9999` 返回的消息不带 `replyTo`；控制台 `caihong chat delete 1` 后网页上 #1 变「该消息已被撤回」、引用它的 #2 引用块同步变灰。
 

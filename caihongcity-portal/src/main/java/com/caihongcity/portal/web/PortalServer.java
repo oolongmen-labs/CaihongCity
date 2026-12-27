@@ -7,6 +7,7 @@ import com.caihongcity.portal.account.AccountStore;
 import com.caihongcity.portal.account.CodeStore;
 import com.caihongcity.portal.account.PendingStore;
 import com.caihongcity.portal.account.PasswordHash;
+import com.caihongcity.portal.account.RecoveryCodes;
 import com.caihongcity.portal.account.SessionStore;
 import com.caihongcity.portal.auth.BrowserVerificationProvider;
 import com.caihongcity.portal.auth.DeviceFlowStore;
@@ -61,6 +62,10 @@ public final class PortalServer {
     private final Map<String, Fail> loginFails = new ConcurrentHashMap<>();
     /** 登录码试错：按来源 IP 计，不用码做 key（不存在的码没有条目可计）。 */
     private final Map<String, Fail> pairFails = new ConcurrentHashMap<>();
+    /** 恢复码试错：按「IP + 账号名」计，避免一个人试错拖累整站，也避免同一 IP 反复试不同账号。 */
+    private final Map<String, Fail> recoverFails = new ConcurrentHashMap<>();
+    /** 重置码试错：按来源 IP 计。 */
+    private final Map<String, Fail> resetFails = new ConcurrentHashMap<>();
     private HttpServer server;
     private ExecutorService pool;
     private volatile boolean running;
@@ -141,6 +146,26 @@ public final class PortalServer {
             }
             if (path.equals("/api/pair")) {
                 pair(ex);
+                return;
+            }
+            if (path.equals("/api/recover")) {
+                recover(ex);
+                return;
+            }
+            if (path.equals("/api/reset")) {
+                reset(ex);
+                return;
+            }
+            if (path.equals("/api/sessions")) {
+                sessionsApi(ex);
+                return;
+            }
+            if (path.equals("/api/sessions/revoke")) {
+                sessionRevoke(ex, false);
+                return;
+            }
+            if (path.equals("/api/sessions/revoke-others")) {
+                sessionRevoke(ex, true);
                 return;
             }
             if (path.equals("/api/pending")) {
@@ -277,7 +302,8 @@ public final class PortalServer {
             return;
         }
         loginFails.remove(key);
-        final String token = sessions.create(UUID.fromString(account.get().uuid()), account.get().name()).token();
+        final String token = sessions.create(UUID.fromString(account.get().uuid()), account.get().name(),
+                ip, header(ex, "User-Agent")).token();
         ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
         final JsonObject out = ok();
         out.addProperty("name", account.get().name());
@@ -342,7 +368,8 @@ public final class PortalServer {
             json(ex, 409, error("该角色或名字已经被占用，请联系管理员"));
             return;
         }
-        final String token = sessions.create(uuid, redeemed.name()).token();
+        final String recovery = issueRecovery(uuid);
+        final String token = sessions.create(uuid, redeemed.name(), ip, header(ex, "User-Agent")).token();
         ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
         CaihongPortal.LOGGER.info("网页登录码已使用：{}（{}）{}", redeemed.name(), uuid,
                 existing ? "，重设了密码" : "，新建账号");
@@ -350,12 +377,235 @@ public final class PortalServer {
         out.addProperty("name", redeemed.name());
         out.addProperty("uuid", uuid.toString());
         out.addProperty("mode", existing ? "reset" : "create");
+        out.addProperty("recoveryCode", recovery);
         json(ex, 200, out);
     }
 
     private void logout(HttpExchange ex) throws IOException {
         sessions.revoke(Portal.cookie(ex));
         ex.getResponseHeaders().set("Set-Cookie", Portal.COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+        json(ex, 200, ok());
+    }
+
+    /** 换发恢复码：生成明文、只把摘要写进账号文件，明文交给调用方显示一次。 */
+    private String issueRecovery(UUID uuid) {
+        final String code = RecoveryCodes.generate();
+        accounts.setRecovery(uuid, RecoveryCodes.hash(code, config.pairingSecret()));
+        return code;
+    }
+
+    private static String header(HttpExchange ex, String name) {
+        final String value = ex.getRequestHeaders().getFirst(name);
+        return value == null ? "" : value;
+    }
+
+    /**
+     * {@code POST /api/recover {name, code, password}}：用恢复码找回账号（忘了口令、又进不了游戏）。
+     *
+     * <p>恢复码是长期凭据，所以这里做三件事：校验用常数时间比较、失败按「IP + 账号名」限次、
+     * 成功后**吊销全部会话**并**换发新恢复码**（旧码立即失效，防止被人偷偷留着）。</p>
+     */
+    private void recover(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        final String ip = ex.getRemoteAddress().getAddress().getHostAddress();
+        final JsonObject body = body(ex);
+        final String name = body.has("name") ? body.get("name").getAsString().trim() : "";
+        final String code = body.has("code") ? body.get("code").getAsString().trim() : "";
+        final String password = body.has("password") ? body.get("password").getAsString() : "";
+        if (name.isEmpty() || code.isEmpty()) {
+            json(ex, 400, error("请填写游戏名和恢复码"));
+            return;
+        }
+        if (password.length() < config.minPasswordLength() || password.length() > 64) {
+            json(ex, 400, error("密码长度需要在 " + config.minPasswordLength() + "–64 个字符之间"));
+            return;
+        }
+        final String key = ip + "|recover|" + name.toLowerCase(java.util.Locale.ROOT);
+        if (tooMany(recoverFails, key, config.pairingMaxAttempts(), config.pairingWindowSeconds())) {
+            json(ex, 429, error("恢复码试错次数太多，请 " + retryHint(config.pairingWindowSeconds()) + "后再试"));
+            return;
+        }
+        final var found = accounts.byName(name);
+        // 找不到账号也报同一句话：不要让人靠提示语区分「有没有这个账号」
+        if (found.isEmpty()) {
+            recordFail(recoverFails, key, config.pairingWindowSeconds());
+            json(ex, 401, error("游戏名或恢复码不正确"));
+            return;
+        }
+        final AccountStore.Account account = found.get();
+        if (account.recovery() == null || account.recovery().isEmpty()) {
+            json(ex, 400, error("这个账号还没有恢复码：请在游戏内输入 /account recover 领取一个"));
+            return;
+        }
+        if (!RecoveryCodes.matches(code, account.recovery(), config.pairingSecret())) {
+            recordFail(recoverFails, key, config.pairingWindowSeconds());
+            json(ex, 401, error("游戏名或恢复码不正确"));
+            return;
+        }
+        if (password.equalsIgnoreCase(account.name())) {
+            json(ex, 400, error("密码不能和角色名相同，请换一个"));
+            return;
+        }
+        recoverFails.remove(key);
+        final UUID uuid = UUID.fromString(account.uuid());
+        if (!accounts.changePassword(uuid, PasswordHash.create(password))) {
+            json(ex, 500, error("重设密码失败，请稍后再试"));
+            return;
+        }
+        sessions.revokeAll(uuid);
+        final String recovery = issueRecovery(uuid);
+        final String token = sessions.create(uuid, account.name(), ip, header(ex, "User-Agent")).token();
+        ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
+        CaihongPortal.LOGGER.info("用恢复码重设了网页密码：{}（{}）", account.name(), uuid);
+        final JsonObject out = ok();
+        out.addProperty("name", account.name());
+        out.addProperty("uuid", uuid.toString());
+        out.addProperty("recoveryCode", recovery);
+        json(ex, 200, out);
+    }
+
+    /**
+     * {@code POST /api/reset {code, password}}：用管理员发的重置码改密。
+     *
+     * <p>重置码只是**一次性的密码修改权**，不建号、不发会话以外的任何权限；
+     * 玩家改完会拿到一份新的恢复码，管理员手里的码当场作废。</p>
+     */
+    private void reset(HttpExchange ex) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        if (codes == null) {
+            json(ex, 503, error("服务器关闭了游戏内登录码，管理员重置码也不可用"));
+            return;
+        }
+        final String ip = ex.getRemoteAddress().getAddress().getHostAddress();
+        final String key = ip + "|reset";
+        if (tooMany(resetFails, key, config.pairingMaxAttempts(), config.pairingWindowSeconds())) {
+            json(ex, 429, error("重置码试错次数太多，请 " + retryHint(config.pairingWindowSeconds()) + "后再试"));
+            return;
+        }
+        final JsonObject body = body(ex);
+        final String raw = body.has("code") ? body.get("code").getAsString().trim() : "";
+        final String password = body.has("password") ? body.get("password").getAsString() : "";
+        if (password.length() < config.minPasswordLength() || password.length() > 64) {
+            json(ex, 400, error("密码长度需要在 " + config.minPasswordLength() + "–64 个字符之间"));
+            return;
+        }
+        final CodeStore.Redeemed redeemed = codes.redeem(raw);
+        if (redeemed.result() != CodeStore.Result.OK || redeemed.purpose() != CodeStore.Purpose.RESET) {
+            recordFail(resetFails, key, config.pairingWindowSeconds());
+            json(ex, 401, error(redeemed.result() == CodeStore.Result.EXPIRED
+                    ? "重置码已过期，请让管理员重新执行 /account reset"
+                    : "重置码无效或已经用过，请让管理员重新执行 /account reset"));
+            return;
+        }
+        resetFails.remove(key);
+        final UUID uuid = redeemed.uuid();
+        final var target = accounts.byUuid(uuid);
+        if (target.isEmpty()) {
+            json(ex, 409, error("这个重置码对应的账号还不存在，请让管理员确认一下"));
+            return;
+        }
+        final String name = target.get().name();
+        if (password.equalsIgnoreCase(name)) {
+            json(ex, 400, error("密码不能和角色名相同，请换一个"));
+            return;
+        }
+        if (!accounts.changePassword(uuid, PasswordHash.create(password))) {
+            json(ex, 500, error("重设密码失败，请稍后再试"));
+            return;
+        }
+        sessions.revokeAll(uuid);
+        final String recovery = issueRecovery(uuid);
+        final String token = sessions.create(uuid, name, ip, header(ex, "User-Agent")).token();
+        ex.getResponseHeaders().set("Set-Cookie", cookie(token, config.sessionDays() * 86_400));
+        CaihongPortal.LOGGER.info("管理员重置码已使用：{}（{}）", name, uuid);
+        final JsonObject out = ok();
+        out.addProperty("name", name);
+        out.addProperty("uuid", uuid.toString());
+        out.addProperty("recoveryCode", recovery);
+        json(ex, 200, out);
+    }
+
+    /** {@code GET /api/sessions}：当前账号的登录设备列表（最近的在前，标出当前这台）。 */
+    private void sessionsApi(HttpExchange ex) throws IOException {
+        final SessionStore.Session me = Portal.session(ex);
+        if (me == null) {
+            json(ex, 401, error("请先登录"));
+            return;
+        }
+        final JsonArray items = new JsonArray();
+        for (SessionStore.View v : sessions.list(me.uuid(), Portal.cookie(ex))) {
+            final JsonObject o = new JsonObject();
+            o.addProperty("id", v.id());
+            o.addProperty("created", v.created());
+            o.addProperty("seen", v.seen());
+            o.addProperty("expiresAt", v.expiresAt());
+            o.addProperty("ip", v.ip());
+            o.addProperty("ua", v.ua());
+            o.addProperty("current", v.current());
+            items.add(o);
+        }
+        final JsonObject out = ok();
+        out.addProperty("count", items.size());
+        out.add("items", items);
+        json(ex, 200, out);
+    }
+
+    /**
+     * 退出某台设备（{@code revoke=true} 时退出除当前以外的全部）。
+     *
+     * <p>拿不到别人的会话：所有操作都限定在「当前登录账号自己的」会话里，
+     * 而且只能按对外短 id 操作，短 id 无法反推 token。</p>
+     */
+    private void sessionRevoke(HttpExchange ex, boolean others) throws IOException {
+        if (!post(ex)) {
+            json(ex, 405, error("只接受 POST"));
+            return;
+        }
+        if (!sameOrigin(ex)) {
+            json(ex, 403, error("请求来源不合法"));
+            return;
+        }
+        final SessionStore.Session me = Portal.session(ex);
+        if (me == null) {
+            json(ex, 401, error("请先登录"));
+            return;
+        }
+        final String token = Portal.cookie(ex);
+        if (others) {
+            final int n = sessions.revokeOthers(me.uuid(), token);
+            final JsonObject out = ok();
+            out.addProperty("revoked", n);
+            json(ex, 200, out);
+            return;
+        }
+        final JsonObject body = body(ex);
+        final String id = body.has("id") ? body.get("id").getAsString().trim() : "";
+        if (id.isEmpty()) {
+            json(ex, 400, error("缺少设备 id"));
+            return;
+        }
+        if (id.equalsIgnoreCase(sessions.idOf(token))) {
+            json(ex, 400, error("要退出当前这台设备，请点「退出登录」"));
+            return;
+        }
+        if (!sessions.revokeId(me.uuid(), id)) {
+            json(ex, 404, error("没有这台设备（可能已经退出或已过期）"));
+            return;
+        }
         json(ex, 200, ok());
     }
 

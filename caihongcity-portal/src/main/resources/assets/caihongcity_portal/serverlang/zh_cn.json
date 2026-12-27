@@ -22,5 +22,13 @@
   "caihongcity.portal.acct.useCode": "本服不需要第三方验证：请改用 /account code 领取网页登录码",
   "caihongcity.portal.acct.notRegistered": "账号不存在，请先用 /account code 创建",
   "caihongcity.portal.acct.changed": "网页密码已修改，所有网页会话已失效，请用新密码重新登录",
-  "caihongcity.portal.acct.fakePlayer": "该角色不是真实玩家连接（疑似假玩家），不能用这条命令"
+  "caihongcity.portal.acct.fakePlayer": "该角色不是真实玩家连接（疑似假玩家），不能用这条命令",
+  "caihongcity.portal.acct.recoverTitle": "[网页恢复码] %s（只显示这一次，请抄到安全的地方）",
+  "caihongcity.portal.acct.recoverHover": "点击复制恢复码",
+  "caihongcity.portal.acct.recoverNote": "忘记网页密码又进不了游戏时，在网页登录页点「用恢复码找回」，填游戏名 + 这个码 + 新密码；恢复码长期有效，用一次就换新的，旧的立即失效。",
+  "caihongcity.portal.acct.recoverNoAccount": "你还没有网页账号：请先用 /account code 创建，恢复码会一起发给你",
+  "caihongcity.portal.acct.resetTitle": "[重置码] %s（%s 分钟内有效，一次有效）→ %s",
+  "caihongcity.portal.acct.resetNote": "把这个码交给玩家：他在网页登录页点「用管理员重置码」，输码 + 新密码即可。码一次性，只对 %s 的账号生效，不会新建账号。",
+  "caihongcity.portal.acct.resetNoAccount": "没有找到网页账号：%s",
+  "caihongcity.portal.acct.resetUsage": "用法：/account reset <玩家名>（需要权限 2）"
 }

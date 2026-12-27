@@ -25,8 +25,13 @@ import java.util.UUID;
  */
 public final class AccountStore {
 
+    /**
+     * 一条网页账号。
+     *
+     * @param recovery {@code HMAC-SHA256(恢复码)}，空串表示还没发过（老账号）；明文恢复码从不落盘
+     */
     public record Account(String uuid, String name, PasswordHash.Record password,
-                          long createdAt, String verifiedVia, long updatedAt) {
+                          long createdAt, String verifiedVia, long updatedAt, String recovery) {
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -61,7 +66,8 @@ public final class AccountStore {
                         PasswordHash.Record.fromJson(o.getAsJsonObject("password")),
                         o.has("created") ? o.get("created").getAsLong() : 0L,
                         o.has("verified_via") ? o.get("verified_via").getAsString() : "",
-                        o.has("updated") ? o.get("updated").getAsLong() : 0L));
+                        o.has("updated") ? o.get("updated").getAsLong() : 0L,
+                        o.has("recovery") && !o.get("recovery").isJsonNull() ? o.get("recovery").getAsString() : ""));
             }
             CaihongPortal.LOGGER.info("已载入 {} 个网页账号", accounts.size());
         } catch (Exception e) {
@@ -81,6 +87,9 @@ public final class AccountStore {
                 o.addProperty("created", a.createdAt());
                 o.addProperty("verified_via", a.verifiedVia());
                 o.addProperty("updated", a.updatedAt());
+                if (a.recovery() != null && !a.recovery().isEmpty()) {
+                    o.addProperty("recovery", a.recovery());
+                }
                 map.add(a.uuid(), o);
             }
             root.add("accounts", map);
@@ -123,7 +132,7 @@ public final class AccountStore {
             return false;
         }
         final long now = System.currentTimeMillis();
-        accounts.put(uuid.toString(), new Account(uuid.toString(), name, password, now, verifiedVia, now));
+        accounts.put(uuid.toString(), new Account(uuid.toString(), name, password, now, verifiedVia, now, ""));
         save();
         return true;
     }
@@ -133,8 +142,9 @@ public final class AccountStore {
         if (old == null) {
             return false;
         }
+        // 换口令不动恢复码：只有显式 setRecovery 才会覆盖，避免「改密顺手把第二把钥匙弄丢」
         accounts.put(uuid.toString(), new Account(old.uuid(), old.name(), password,
-                old.createdAt(), old.verifiedVia(), System.currentTimeMillis()));
+                old.createdAt(), old.verifiedVia(), System.currentTimeMillis(), old.recovery()));
         save();
         return true;
     }
@@ -150,7 +160,23 @@ public final class AccountStore {
             return;
         }
         accounts.put(uuid.toString(), new Account(old.uuid(), name, old.password(),
-                old.createdAt(), old.verifiedVia(), System.currentTimeMillis()));
+                old.createdAt(), old.verifiedVia(), System.currentTimeMillis(), old.recovery()));
         save();
+    }
+
+    /**
+     * 换发恢复码（只存摘要）。
+     *
+     * @return 账号不存在时返回 false
+     */
+    public synchronized boolean setRecovery(UUID uuid, String hash) {
+        final Account old = accounts.get(uuid.toString());
+        if (old == null) {
+            return false;
+        }
+        accounts.put(uuid.toString(), new Account(old.uuid(), old.name(), old.password(),
+                old.createdAt(), old.verifiedVia(), System.currentTimeMillis(), hash == null ? "" : hash));
+        save();
+        return true;
     }
 }

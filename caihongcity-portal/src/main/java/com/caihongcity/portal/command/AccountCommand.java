@@ -8,6 +8,7 @@ import com.caihongcity.portal.account.AccountStore;
 import com.caihongcity.portal.account.CodeStore;
 import com.caihongcity.portal.account.PasswordHash;
 import com.caihongcity.portal.account.PendingStore;
+import com.caihongcity.portal.account.RecoveryCodes;
 import com.caihongcity.portal.account.SessionStore;
 import com.caihongcity.portal.auth.VerificationProvider;
 import com.mojang.brigadier.CommandDispatcher;
@@ -51,6 +52,18 @@ public final class AccountCommand {
                         .then(CommandManager.argument("password", StringArgumentType.word())
                                 .executes(ctx -> create(ctx.getSource(), StringArgumentType.getString(ctx, "password"),
                                         config, accounts, pending, provider, codes))))
+                .then(CommandManager.literal("recover")
+                        .executes(ctx -> recover(ctx.getSource(), accounts, config)))
+                .then(CommandManager.literal("reset")
+                        .requires(src -> src.hasPermissionLevel(2))
+                        .executes(ctx -> {
+                            ctx.getSource().sendError(
+                                    L10n.t("acct.resetUsage", "用法：/account reset <玩家名>（需要权限 2）"));
+                            return 0;
+                        })
+                        .then(CommandManager.argument("player", RestOfLineArgument.restOfLine())
+                                .executes(ctx -> reset(ctx.getSource(),
+                                        RestOfLineArgument.get("player", ctx), accounts, codes, config))))
                 .then(CommandManager.literal("change")
                         .then(CommandManager.argument("old", StringArgumentType.word())
                                 .then(CommandManager.argument("new", StringArgumentType.word())
@@ -91,6 +104,89 @@ public final class AccountCommand {
                         registered
                                 ? "你已经有网页账号：在网页登录页点「用游戏内登录码」，输入这个码并设置新密码即可重设密码（旧密码立即失效）。"
                                 : "在网页登录页点「用游戏内登录码」，输入这个码并设置密码即可创建账号。码一次性，用过作废。")
+                .formatted(Formatting.DARK_GRAY), false);
+        return 1;
+    }
+
+    /**
+     * {@code /account recover}：给自己换发一张恢复码，私聊只给本人。
+     *
+     * <p>用途有二：老账号从没领过恢复码（P1 之前注册的），以及自己把恢复码弄丢了。
+     * 同样走四道防冒充检查——能拿到新恢复码就等于能改网页口令，权限等级和 {@code /account code} 一致。</p>
+     */
+    private static int recover(ServerCommandSource source, AccountStore accounts, PortalConfig config) {
+        final ServerPlayerEntity player = requirePlayer(source);
+        if (player == null || !dedicated(source)) {
+            return 0;
+        }
+        if (!accounts.exists(player.getUuid())) {
+            source.sendError(L10n.t("acct.recoverNoAccount",
+                    "你还没有网页账号：请先用 /account code 创建，恢复码会一起发给你"));
+            return 0;
+        }
+        final String code = RecoveryCodes.generate();
+        if (!accounts.setRecovery(player.getUuid(), RecoveryCodes.hash(code, config.pairingSecret()))) {
+            source.sendError(L10n.t("acct.notRegistered", "账号不存在，请先用 /account code 创建"));
+            return 0;
+        }
+        final String name = player.getGameProfile().getName();
+        // 只记「谁换发了恢复码」，恢复码本身不进日志
+        CaihongPortal.LOGGER.info("已换发网页恢复码：{}（{}）", name, player.getUuid());
+        source.sendFeedback(() -> L10n.t("acct.recoverTitle",
+                        "[网页恢复码] %s（只显示这一次，请抄到安全的地方）", code)
+                .formatted(Formatting.GRAY), false);
+        source.sendFeedback(() -> Text.literal(code)
+                .formatted(Formatting.AQUA, Formatting.BOLD)
+                .styled(style -> style
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, code))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                L10n.t("acct.recoverHover", "点击复制恢复码")))), false);
+        source.sendFeedback(() -> L10n.t("acct.recoverNote",
+                        "忘记网页密码又进不了游戏时，在网页登录页点「用恢复码找回」，填游戏名 + 这个码 + 新密码；"
+                                + "恢复码长期有效，用一次就换新的，旧的立即失效。")
+                .formatted(Formatting.DARK_GRAY), false);
+        return 1;
+    }
+
+    /**
+     * {@code /account reset <玩家名>}（权限 2）：给**已有账号**发一个一次性重置码，由管理员转交玩家。
+     *
+     * <p>这是「玩家进不了游戏、也没保存恢复码」时的最后一条路：管理员只拿到一个 5 分钟、一次性的
+     * 改密权，看不到新口令；玩家自己在网页上输码 + 设新密码，改完会拿到新的恢复码。</p>
+     */
+    private static int reset(ServerCommandSource source, String playerName, AccountStore accounts,
+                             CodeStore codes, PortalConfig config) {
+        if (playerName == null || playerName.isBlank()) {
+            source.sendError(L10n.t("acct.resetUsage", "用法：/account reset <玩家名>（需要权限 2）"));
+            return 0;
+        }
+        if (codes == null) {
+            source.sendError(L10n.t("acct.pairingOff",
+                    "服务器关闭了游戏内登录码（config/caihongcity-portal/config.json 的 pairing.enabled）"));
+            return 0;
+        }
+        final var account = accounts.byName(playerName);
+        if (account.isEmpty()) {
+            source.sendError(L10n.t("acct.resetNoAccount", "没有找到网页账号：%s", playerName));
+            return 0;
+        }
+        final java.util.UUID uuid = java.util.UUID.fromString(account.get().uuid());
+        final String code = codes.issue(uuid, account.get().name(), CodeStore.Purpose.RESET);
+        CaihongPortal.LOGGER.info("已发放重置码：{}（{}），操作者 {}", account.get().name(), uuid,
+                source.getName());
+        source.sendFeedback(() -> L10n.t("acct.resetTitle",
+                        "[重置码] %s（%s 分钟内有效，一次有效）→ %s", code,
+                        minutes(config.pairingCodeTtlSeconds()), account.get().name())
+                .formatted(Formatting.YELLOW), false);
+        source.sendFeedback(() -> Text.literal(code)
+                .formatted(Formatting.AQUA, Formatting.BOLD)
+                .styled(style -> style
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, code))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                L10n.t("acct.codeHover", "点击复制登录码")))), false);
+        source.sendFeedback(() -> L10n.t("acct.resetNote",
+                        "把这个码交给玩家：他在网页登录页点「用管理员重置码」，输码 + 新密码即可。"
+                                + "码一次性，只对 %s 的账号生效，不会新建账号。", account.get().name())
                 .formatted(Formatting.DARK_GRAY), false);
         return 1;
     }

@@ -43,10 +43,18 @@ public final class CodeStore {
         EXPIRED
     }
 
-    public record Redeemed(Result result, UUID uuid, String name) {
+    /**
+     * 码的用途：{@code PAIR} 是玩家自己在游戏内领的登录码（可建号、可改密），
+     * {@code RESET} 是管理员 {@code /account reset <玩家名>} 发的重置码（只对**已有账号**改密，绝不建号）。
+     */
+    public enum Purpose {
+        PAIR, RESET
     }
 
-    private record Entry(String hash, UUID uuid, String name, long expiresAt) {
+    public record Redeemed(Result result, UUID uuid, String name, Purpose purpose) {
+    }
+
+    private record Entry(String hash, UUID uuid, String name, long expiresAt, Purpose purpose) {
     }
 
     /** Crockford Base32：没有 I/L/O/U，避免和 1/0/V 看混。 */
@@ -67,15 +75,20 @@ public final class CodeStore {
         load();
     }
 
-    /** 发一个新码，返回给人看的形态（{@code K7QD-3M2F}）；同一玩家之前的码作废。 */
-    public synchronized String issue(UUID uuid, String name) {
+    /** 发一个新码，返回给人看的形态（{@code K7QD-3M2F}）；同一玩家同用途的旧码作废。 */
+    public synchronized String issue(UUID uuid, String name, Purpose purpose) {
         purge();
-        entries.values().removeIf(e -> e.uuid().equals(uuid));
+        entries.values().removeIf(e -> e.uuid().equals(uuid) && e.purpose() == purpose);
         String code = generate();
         entries.put(hash(code), new Entry(hash(code), uuid, name,
-                System.currentTimeMillis() + ttlSeconds * 1_000L));
+                System.currentTimeMillis() + ttlSeconds * 1_000L, purpose));
         save();
         return format(code);
+    }
+
+    /** 玩家自己领的登录码。 */
+    public synchronized String issue(UUID uuid, String name) {
+        return issue(uuid, name, Purpose.PAIR);
     }
 
     /** 校验并消费一个码。无论成功失败都不会把码写进日志。 */
@@ -83,18 +96,18 @@ public final class CodeStore {
         purge();
         final String code = normalize(input);
         if (code == null) {
-            return new Redeemed(Result.UNKNOWN, null, null);
+            return new Redeemed(Result.UNKNOWN, null, null, null);
         }
         final String key = hash(code);
         final Entry entry = entries.remove(key);
         if (entry == null) {
-            return new Redeemed(Result.UNKNOWN, null, null);
+            return new Redeemed(Result.UNKNOWN, null, null, null);
         }
         save();
         if (entry.expiresAt() < System.currentTimeMillis()) {
-            return new Redeemed(Result.EXPIRED, entry.uuid(), entry.name());
+            return new Redeemed(Result.EXPIRED, entry.uuid(), entry.name(), entry.purpose());
         }
-        return new Redeemed(Result.OK, entry.uuid(), entry.name());
+        return new Redeemed(Result.OK, entry.uuid(), entry.name(), entry.purpose());
     }
 
     /** 当前有效码数量（排查用）。 */
@@ -189,10 +202,12 @@ public final class CodeStore {
                 }
                 final JsonObject o = element.getAsJsonObject();
                 try {
+                    final Purpose purpose = o.has("purpose")
+                            ? Purpose.valueOf(o.get("purpose").getAsString()) : Purpose.PAIR;
                     final Entry e = new Entry(o.get("hash").getAsString(),
                             UUID.fromString(o.get("uuid").getAsString()),
                             o.get("name").getAsString(),
-                            o.get("expiresAt").getAsLong());
+                            o.get("expiresAt").getAsLong(), purpose);
                     if (e.expiresAt() > now) {
                         entries.put(e.hash(), e);
                     }
@@ -217,6 +232,7 @@ public final class CodeStore {
                 o.addProperty("uuid", e.uuid().toString());
                 o.addProperty("name", e.name());
                 o.addProperty("expiresAt", e.expiresAt());
+                o.addProperty("purpose", e.purpose().name());
                 array.add(o);
             }
             if (file.getParent() != null) {
