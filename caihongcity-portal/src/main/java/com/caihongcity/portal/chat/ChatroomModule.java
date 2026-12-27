@@ -49,6 +49,8 @@ public final class ChatroomModule {
             LOGGER.info("聊天室已接入 ServerLang：{} 条文案", keys);
         }
         config = ChatroomConfig.get();
+        // 标签底色的缓存：重启后不用重新拉一遍头像
+        TagColors.load(ChatroomConfig.dir().resolve("tag-colors.json"));
         service = new ChatService(new ChatStore(ChatroomConfig.dir().resolve("history.jsonl"), config.historySize()));
 
         registerWeb();

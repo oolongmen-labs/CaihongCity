@@ -4,6 +4,7 @@ import com.caihongcity.portal.chat.ChatroomConfig;
 import com.caihongcity.portal.chat.ChatroomModule;
 import com.caihongcity.portal.chat.ChatService;
 import com.caihongcity.portal.chat.ChatStore;
+import com.caihongcity.portal.chat.TagColors;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -44,6 +45,10 @@ public final class ChatWeb {
      * 一页多少条：网页上滑加载用这个量级，一次给太多既慢又没人看。
      */
     public static final int PAGE_SIZE = 60;
+
+    /** SSE 队列里塞的「在线名单变了」标记（另一种元素是聊天条目本身）。 */
+    private record Presence(List<String> online) {
+    }
 
     /**
      * @param base           挂载前缀，固定为 {@code /chat}
@@ -115,6 +120,15 @@ public final class ChatWeb {
         out.addProperty("allowGuestSend", config.allowGuestSend());
         out.addProperty("avatarUrl", avatarTemplate);
         out.addProperty("guestName", GUEST_NAME);
+        // 在线名单：网页据此把标签在「在线 / 离线」之间翻面，改动由 SSE 的 presence 事件推
+        final List<String> online = service.onlineUuids();
+        final JsonArray onlineArr = new JsonArray();
+        for (String uuid : online) {
+            onlineArr.add(uuid);
+            // 顺手把头像底色取回来（异步），页面第一次打开时标签就有颜色
+            TagColors.forPlayer(uuid, avatarTemplate);
+        }
+        out.add("onlineUuids", onlineArr);
         json(exchange, 200, out);
     }
 
@@ -170,7 +184,9 @@ public final class ChatWeb {
                 ? Math.max(0L, body.get("replyTo").getAsLong()) : 0L;
         try {
             final ChatStore.Entry entry = guest
-                    ? service.sendFromWeb(guestKey(exchange), GUEST_NAME, null, text, replyTo)
+                    // 访客的标签底色由来源 IP 决定，写死进这条记录，免得以后 IP 变了颜色跟着变
+                    ? service.sendFromWeb(guestKey(exchange), GUEST_NAME, null, text, replyTo,
+                            TagColors.forGuest(remoteIp(exchange)))
                     : service.sendFromWeb(viewer.key(), viewer.name(), viewer.uuid(), text, replyTo);
             final JsonObject out = ok();
             out.add("item", entryJson(entry));
@@ -182,10 +198,23 @@ public final class ChatWeb {
 
     /** 匿名访客的限流键：按来源 IP，避免一个人刷屏拖累其他人。 */
     private static String guestKey(HttpExchange exchange) {
+        final String ip = remoteIp(exchange);
+        return ip == null ? "guest:unknown" : "guest:" + ip;
+    }
+
+    /** 来源 IP：优先反代给的 {@code X-Forwarded-For} 第一段，没有才用连接的远端地址。 */
+    static String remoteIp(HttpExchange exchange) {
         try {
-            return "guest:" + exchange.getRemoteAddress().getAddress().getHostAddress();
+            final String xff = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                final String first = xff.split(",")[0].trim();
+                if (!first.isEmpty()) {
+                    return first;
+                }
+            }
+            return exchange.getRemoteAddress().getAddress().getHostAddress();
         } catch (Exception e) {
-            return "guest:unknown";
+            return null;
         }
     }
 
@@ -205,9 +234,11 @@ public final class ChatWeb {
         exchange.sendResponseHeaders(200, 0);
 
         final ChatroomConfig config = ChatroomConfig.get();
-        final LinkedBlockingQueue<ChatStore.Entry> queue = new LinkedBlockingQueue<>(config.streamQueueSize());
+        final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>(config.streamQueueSize());
         final Consumer<ChatStore.Entry> listener = entry -> queue.offer(entry);
+        final Consumer<List<String>> presence = online -> queue.offer(new Presence(online));
         service.addListener(listener);
+        service.addPresenceListener(presence);
 
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(("retry: " + config.sseRetryMs() + "\n\n").getBytes(StandardCharsets.UTF_8));
@@ -217,14 +248,18 @@ public final class ChatWeb {
             for (ChatStore.Entry e : service.since(since)) {
                 writeEvent(out, e);
             }
+            // 连上就先给一次当前在线名单，页面不用再等轮询
+            writePresence(out, service.onlineUuids());
             out.flush();
 
             while (!Thread.currentThread().isInterrupted()) {
-                final ChatStore.Entry entry = queue.poll(config.streamPingSeconds(), TimeUnit.SECONDS);
-                if (entry == null) {
+                final Object item = queue.poll(config.streamPingSeconds(), TimeUnit.SECONDS);
+                if (item == null) {
                     out.write(": ping\n\n".getBytes(StandardCharsets.UTF_8));
-                } else {
-                    writeEvent(out, entry);
+                } else if (item instanceof Presence p) {
+                    writePresence(out, p.online());
+                } else if (item instanceof ChatStore.Entry e) {
+                    writeEvent(out, e);
                 }
                 out.flush();
             }
@@ -234,14 +269,33 @@ public final class ChatWeb {
             // 浏览器关页面 / 断网，正常退出
         } finally {
             service.removeListener(listener);
+            service.removePresenceListener(presence);
         }
     }
 
-    private static void writeEvent(OutputStream out, ChatStore.Entry entry) throws IOException {
+    private void writeEvent(OutputStream out, ChatStore.Entry entry) throws IOException {
         out.write(("data: " + GSON.toJson(entryJson(entry)) + "\n\n").getBytes(StandardCharsets.UTF_8));
     }
 
-    private static JsonObject entryJson(ChatStore.Entry e) {
+    /** 在线名单变化：命名事件，网页用 {@code addEventListener('presence')} 收。 */
+    private static void writePresence(OutputStream out, List<String> online) throws IOException {
+        final JsonArray arr = new JsonArray();
+        for (String uuid : online) {
+            arr.add(uuid);
+        }
+        final JsonObject o = new JsonObject();
+        o.add("onlineUuids", arr);
+        out.write(("event: presence\ndata: " + GSON.toJson(o) + "\n\n")
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 一条消息的网页形态。
+     *
+     * <p>{@code tagColor} 是「在线 / 离线 / 游客」标签的底色：游客用发消息时算好并存下的值，
+     * 玩家用头像各像素的平均色（取不到时给一个由 UUID 推出来的稳定色）。文字黑还是白由网页按亮度算。</p>
+     */
+    private JsonObject entryJson(ChatStore.Entry e) {
         final JsonObject o = new JsonObject();
         o.addProperty("seq", e.seq());
         o.addProperty("id", e.id());
@@ -256,6 +310,13 @@ public final class ChatWeb {
         if (e.deleted()) {
             o.addProperty("deleted", true);
         }
+        final String stored = e.tagColor();
+        final String color = stored != null && !stored.isBlank()
+                ? stored
+                : (e.uuid() == null || e.uuid().isBlank()
+                        ? "4A4E57"
+                        : TagColors.forPlayer(e.uuid(), avatarTemplate));
+        o.addProperty("tagColor", TagColors.css(color));
         return o;
     }
 

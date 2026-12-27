@@ -122,6 +122,10 @@
 | 撤回（软删除 + 广播） | ✅ 实测 | 控制台 `caihong chat delete 1` → 网页 #1 正文变「该消息已被撤回」、引用它的 #2 引用块同步变灰；`history.jsonl` 追加 `{"op":"delete"}` |
 | 经网页端反代提交 | ✅ 实测 | `ChatWeb.sameOrigin` 认 `Host`/`X-Forwarded-Host`/`public_url`；修前经 3142 的 `POST /chat/api/send` 一律 403「跨站请求被拒绝」，修后 200 |
 | 网页端交互（引用条、@ 高亮、撤回样式、未读、断线横幅、字数） | ✅ 实测 | Chromium + CDP 真操作（测试服 8890 + 网页端 3142）：未读 1→2 与点击回底、杀网页宿主后断线横幅出现并在重启后自动恢复 |
+| 标签底色 · 玩家头像平均 | ✅ 实测 | 服务端按 `avatar_url` 拉头像、`ImageIO` 求不透明像素平均色；测试用左黑右白 64×64 → `#7F7F7F`（白字），结果落 `config/caihongcity-chatroom/tag-colors.json`，重启不再重拉 |
+| 标签底色 · 游客按 IP | ✅ 实测 | `127.0.0.1 → 222223`、`X-Forwarded-For: 123.45.67.89 → 4F657B`、`200.200.200.200 → EAEAEA`；发消息时写进记录 `tag_color`，之后 IP 变化不影响旧消息 |
+| 标签文字黑白 | ✅ 实测 | 亮度 `0.299R+0.587G+0.114B` 与 `0x88` 比较：`#4F657B`（96）与 `#7F7F7F`（127）白字、`#EAEAEA`（234）黑字，浏览器 `getComputedStyle` 取到的 `color` 一致 |
+| 在线 / 离线翻面 | ✅ 代码路径实测（真机待实机） | `/chat/api/state` 的 `onlineUuids` + SSE 命名事件 `presence`（连上即推一条，此后名单变化才推）；无玩家上线时名单恒空，网页端用调试钩子 `#debug` 手动注入名单验证翻面：注 `9bc15356…` 后 #286 从「离线」变「在线」，清空后回到「离线」；真实上下线的推送要等有人进服 |
 | 网页端本地缓存 | ✅ 实测 | `localStorage` 的 `cc-chat-cache-v1` 最多 2000 条；服务端把 `history_size` 收到 30 条后刷新页面，本地仍显示 155 条（1–284 中的已见部分），顺序正确、无重复 |
 | 上滑分页 + 有序插入 | ✅ 实测 | 空缓存首屏 60 条，滚到顶连翻两页 60→120→155（服务端最早 #130），全程 `seq` 严格升序、无重复，翻到头显示「已经是最早的消息了」；滚动位置按 `scrollHeight` 差值补偿，读者不会跳走 |
 | 手机窄屏、真实皮肤头像 | 🟡 待实机 | 需要真人客户端/真机确认渲染与头像加载 |
@@ -261,3 +265,4 @@
 | 2026-12-26 | 测试服：网页接口（去页面）+ 网页端 3120 | 通过 | 模组端 `/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/portal-api.js` 全 404；`/api/state`、`/chat/api/state`、`/chat/api/messages` 200；`/dynmap/` 反代 200；经网页端 3120 访问页面、`/api/state`、`/chat/api/state`、`/dynmap/`、`/healthz` 均 200 |
 | 2026-12-26 | 测试服：门户（含内置聊天室）+ 地图 + 三张地图反代 + serverlang 0.2 | 通过 | 只装 `caihongcity-portal` 一个彩虹市网页模组：`ss -ltn` 只见 8890（8891 无监听），`/`、`/chat/`、`/chat/api/state`、`/chat/api/messages?since=0`、`/chat/custom.css` 均 200；`/api/state` 的 `modules` 含 `chat`；未登录 `POST /chat/api/send` 返回 403；控制台 `caihong chat url` / `stats` 回显正确（修掉 `%d` 不替换） |
 | 2026-12-27 | 测试服：网页接口 8890 + 网页端 3142（Chromium CDP） | 通过 | 聊天双向、不进控制台：网页发言存档并逐个 `sendMessage` 给在线玩家（当时 0 人，只能验「不报错 + 日志零命中」）；游客关 403 / 开 200；`?limit=5`、`?before=5&limit=3` 分页与 `hasEarlier` 正确；`history_size=30` 起服灌 120 条仍剩 30 条；`/caihong chat reload` 即时改冷却与访客开关；网页端空缓存首屏 60 → 连续上滑 120 → 155 无重复升序，服务端裁掉后本地缓存仍完整、顺序正确 |
+| 2026-12-27 | 测试服：网页接口 8890 + 网页端 3142（Chromium CDP） | 通过 | 身份色标签：玩家 `#7F7F7F`（左黑右白头像）、游客 `#4F657B` / `#EAEAEA` / `#222223`，文字黑白按亮度切换；`tag-colors.json` 落盘；SSE 连上首条 `event: presence`；`#debug` 钩子手动注入在线名单验证「在线↔离线」翻面 |

@@ -318,6 +318,21 @@
 
 撤回是**软删除**：`seq` 不复用，`since` 游标不受影响，历史里也不会出现空洞语义（拉到的是一条 `deleted:true` 的空正文条目）。
 
+### 「在线 / 离线 / 游客」标签的颜色
+
+每条消息头部有个小标签，文字只有三种：`在线`、`离线`、`游客`；**底色就是这个人在这页的身份色**，文字黑或白由底色亮度决定。
+
+| 谁 | 底色怎么来 |
+| --- | --- |
+| 玩家（在线或离线都一样） | 头像**各像素颜色的平均值**（完全透明的像素不参与，空头像/取不到时用一个由 UUID 推出来的稳定色顶着） |
+| 游客 | 来源 IPv4 的**后三段**当 RGB，各加 `0x22`（超过 255 钳到 255）：`123.45.67.89 → 45/67/89 → 2D4359 + 222222 = 4F657B`（口径里写的 `4F657A` 是末位算错一格，实际是 `59+22=7B`）。不是 IPv4（IPv6、回环、拿不到地址）时退化成按地址做的稳定色 |
+| 文字 | 亮度 `0.299R + 0.587G + 0.114B` 高于 `0x88` 用黑字，否则白字 |
+
+- 头像**由服务端取**：浏览器把 `<img>` 画到 canvas 再读像素会被跨域污染（mc-heads / 皮肤站都不发 CORS），服务端取一次就能缓存、对所有人一致，离线玩家的头像也算得出来。
+- 取到的平均值存进 `config/caihongcity-chatroom/tag-colors.json`（UUID → `RRGGBB`），重启不用重新拉；取失败的同一个 UUID 本次进程内不再重试。
+- 访客的颜色在**发消息时**按来源 IP 算好写进记录（`tag_color`），以后 IP 变了颜色也不会跟着变。
+- `online` 状态不是写死在消息里的：`/chat/api/state` 与 SSE 的 `presence` 事件给当前在线 UUID 列表，网页照这份名单把标签在「在线 / 离线」之间翻面（名单每 2 秒比一次，变了就推）。
+
 ### 分页与本地缓存的分工
 
 | 位置 | 负责什么 |
@@ -352,10 +367,12 @@
 ```
 
 - `kind`：`chat`（游戏内聊天）/ `web`（网页发言，含访客）
+- `tag_color`：只有游客有，发消息时按 IP 算出的标签底色（`RRGGBB`）；玩家的颜色按 UUID 现算，不落盘
 - `seq` 全局递增，重启接着文件里的最大值继续，网页用 `since` 增量补拉
 - 撤回以 `{"op":"delete","seq":N}` 事件行追加，回放时抹掉正文、保留序号
 - 超过容量阈值（`history_size + max(64, history_size/8)`）时整体重写，文件回落到最近 `history_size` 条
 - 删掉文件等于清空历史，下次启动从 `seq = 1` 重新开始
+- 同目录下的 `tag-colors.json` 是头像平均色的缓存（UUID → `RRGGBB`），删了只是下次重新拉头像
 
 ### 聊天室网页接口
 
@@ -363,14 +380,14 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/state` | 登录状态、在线人数、`maxLength`、`cooldownMs`、`capacity`、`stored`、`latest`、`pageSize`、`allowGuestSend`、`avatarUrl` |
+| GET | `/api/state` | 登录状态、在线人数、`onlineUuids`（在线玩家 UUID，标签翻面用）、`maxLength`、`cooldownMs`、`capacity`、`stored`、`latest`、`pageSize`、`allowGuestSend`、`avatarUrl` |
 | GET | `/api/messages?limit=60` | 最新一页（`before` 省略为 `0`，等价于「最新一页」） |
 | GET | `/api/messages?before=<seq>&limit=60` | 取 `seq` 之前的更早一页；返回 `latest` 与 `hasEarlier` |
 | GET | `/api/messages?since=<seq>` | 增量拉新消息（SSE 断开时的兜底） |
-| GET | `/api/stream?since=` | SSE 实时推送 |
+| GET | `/api/stream?since=` | SSE 实时推送；连上先给一条 `event: presence`，之后在线名单变化时再推同样的命名事件 |
 | POST | `/api/send` | `{"text":"…","replyTo":12}`（`replyTo` 可省），需登录或开 `allow_guest_send`；校验 Origin |
 
-`limit` 夹在 1–200，网页端默认一页 60 条。
+`limit` 夹在 1–200，网页端默认一页 60 条。每条消息都带 `tagColor`（`#RRGGBB`），就是上面那个标签的底色。
 
 ### 聊天接口排错
 
@@ -395,6 +412,8 @@
 ```
 
 ## 变更记录
+
+- 2026-12-27：**聊天消息带身份色标签**（`在线 / 离线 / 游客`）。新增 `TagColors`：玩家底色取**头像各像素颜色的平均值**（跳过透明像素，取不到时用 UUID 推出的稳定色），头像由服务端按 `avatar_url`/`avatar_source` 异步拉取并用 `ImageIO` 当场算，结果缓存在 `config/caihongcity-chatroom/tag-colors.json`；游客底色按**来源 IPv4 后三段各加 `0x22`**（`123.45.67.89 → 4F657B`，超 255 钳位，非 IPv4 退化成地址稳定色），在发消息时算好写进记录的 `tag_color`（IP 以后变了颜色不跟着变）。`remoteIp` 优先取 `X-Forwarded-For` 首段，反代后面拿到的是真实访客地址。`/chat/api/state` 增 `onlineUuids`，SSE 增命名事件 `presence`（连上先推一次，之后每 2 秒比一次名单、变了才推），网页据此把标签在「在线 / 离线」之间翻面；每条消息的 JSON 增 `tagColor`。实测（测试服 8890 + 网页端 3142）：本机 127.0.0.1 → `#222223`、伪造 `X-Forwarded-For: 123.45.67.89` → `#4F657B`、`200.200.200.200` → `#EAEAEA`（黑字），玩家头像用一张左黑右白的 64×64 图 → `#7F7F7F`（白字）并写进 `tag-colors.json`；SSE 连上第一条就是 `event: presence`；网页端标签底色/文字色/翻面全部对上（在线 ↔ 离线切换后计数同步变化）。
 
 - 2026-12-27：**聊天改成双向但都绕开控制台**（此前一直写成「网页发言不回传游戏」，按服主口径纠正）。网页发言存档后逐个 `player.sendMessage("[网页] <名字> 内容")` 给**当时在线**的每名玩家，**刻意不用 `broadcast`**（那会顺手写控制台）；游戏内发言照旧进网页与记录文件，控制台显示不受影响。`history_size` 默认 1024→**1000**，`require_login_to_read` 换成语义更直接的 `allow_guest_send`（默认 `false`，老键反读一次后删除），顺带清掉作废的 `standalone_port` / `standalone_bind` / `nickname_*`。新增 `GET /chat/api/messages?before=<seq>&limit=<n>`（往前翻页）与 `hasEarlier`，`?limit=` 首屏、`?since=` 增量依旧可用；`/chat/api/state` 增 `stored` / `pageSize` / `allowGuestSend`。新增 `/caihong chat reload`（权限 2）即时重读配置——配置改为每次用时读当前实例，不再由构造器捕获，所以 `max_length` / `cooldown_ms` / `allow_guest_send` / 头像不重启也能改。删死代码：`mode` 字段、`sendFromWeb` 四参重载、`ChatWeb`/`ChatService` 里缓存配置的字段。另外补齐 `reload` 文案并修掉 `%d` 占位（语言表统一 `%s`，`delete`/`stats` 的旧文案一并修）。实测（测试服 8890）：游客发言关 → 403 文案正确、开 → 200 且**控制台零命中年消息正文**（`grep -c` 为 0）；`?limit=5` 回 5 条且 `hasEarlier=true`、`?before=5&limit=3` 回 #2–#4；`history_size=30` 起服后 `stored=30`、灌 120 条后仍为 30 条、文件回落到 30 行，改了 `history_size` 的 `/caihong chat reload` 明确提示「改记录上限需重启」；登录态（`空降玩家`）网页发言 200 且 `uuid` 正确。
 

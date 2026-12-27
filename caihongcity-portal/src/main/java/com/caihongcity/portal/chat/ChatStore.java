@@ -41,10 +41,11 @@ public final class ChatStore {
      * @param id      短标识（8 位十六进制），给前端做节点索引与引用；旧数据回放时按 {@code s<seq>} 补齐
      * @param kind    {@code chat}（游戏内聊天）/ {@code web}（网页发言）
      * @param replyTo 引用的 {@code seq}，{@code 0} 表示不是引用
-     * @param deleted 已撤回：{@code text} 已被清空，前端显示「该消息已被撤回」
+     * @param deleted  已撤回：{@code text} 已被清空，前端显示「该消息已被撤回」
+     * @param tagColor 网页标签底色的线索：游客写死发消息时的 IP 颜色，玩家留空（读的时候按头像平均值算）
      */
     public record Entry(long seq, String id, long ts, String kind, String name, String uuid,
-                        String text, long replyTo, boolean deleted) {
+                        String text, long replyTo, boolean deleted, String tagColor) {
 
         JsonObject toJson() {
             final JsonObject o = new JsonObject();
@@ -61,12 +62,15 @@ public final class ChatStore {
             if (deleted) {
                 o.addProperty("deleted", true);
             }
+            if (tagColor != null && !tagColor.isBlank()) {
+                o.addProperty("tag_color", tagColor);
+            }
             return o;
         }
 
         /** 撤回后的形态：正文清空，其余保留（序号、作者、时间仍可用于审计）。 */
         Entry tombstone() {
-            return new Entry(seq, id, ts, kind, name, uuid, "", replyTo, true);
+            return new Entry(seq, id, ts, kind, name, uuid, "", replyTo, true, tagColor);
         }
     }
 
@@ -148,7 +152,8 @@ public final class ChatStore {
                     o.has("uuid") ? o.get("uuid").getAsString() : "",
                     o.has("text") ? o.get("text").getAsString() : "",
                     o.has("reply_to") ? o.get("reply_to").getAsLong() : 0L,
-                    o.has("deleted") && o.get("deleted").getAsBoolean());
+                    o.has("deleted") && o.get("deleted").getAsBoolean(),
+                    o.has("tag_color") && !o.get("tag_color").isJsonNull() ? o.get("tag_color").getAsString() : "");
         } catch (Exception e) {
             return null;
         }
@@ -168,14 +173,23 @@ public final class ChatStore {
     }
 
     public synchronized Entry add(String kind, String name, String uuid, String text) {
-        return add(kind, name, uuid, text, 0L);
+        return add(kind, name, uuid, text, 0L, "");
     }
 
     public synchronized Entry add(String kind, String name, String uuid, String text, long replyTo) {
+        return add(kind, name, uuid, text, replyTo, "");
+    }
+
+    /**
+     * @param tagColor 游客发言时按 IP 算出的标签底色（{@code RRGGBB}）；玩家聊天留空
+     */
+    public synchronized Entry add(String kind, String name, String uuid, String text, long replyTo,
+                                  String tagColor) {
         final long next = ++seq;
         final Entry entry = new Entry(next, newId(), System.currentTimeMillis(), kind,
                 name == null ? "" : name, uuid == null ? "" : uuid,
-                text == null ? "" : text, Math.max(0L, replyTo), false);
+                text == null ? "" : text, Math.max(0L, replyTo), false,
+                tagColor == null ? "" : tagColor);
         items.addLast(entry);
         while (items.size() > capacity) {
             items.removeFirst();

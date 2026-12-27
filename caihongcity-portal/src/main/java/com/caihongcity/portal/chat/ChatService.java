@@ -7,6 +7,8 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +40,10 @@ public final class ChatService {
 
     private final ChatStore store;
     private final List<Consumer<ChatStore.Entry>> listeners = new CopyOnWriteArrayList<>();
+    /** 在线名单（玩家 UUID），网页用它把标签在「在线 / 离线」之间翻面。 */
+    private final List<Consumer<List<String>>> presenceListeners = new CopyOnWriteArrayList<>();
+    private volatile List<String> onlineUuids = List.of();
+    private Thread ticker;
     private final Map<String, Long> lastSend = new ConcurrentHashMap<>();
     private final Map<String, LastSent> lastText = new ConcurrentHashMap<>();
     private volatile MinecraftServer server;
@@ -50,10 +56,82 @@ public final class ChatService {
 
     public void attach(MinecraftServer server) {
         this.server = server;
+        this.onlineUuids = computeOnline();
+        startTicker();
     }
 
     public void detach() {
         this.server = null;
+        if (!onlineUuids.isEmpty()) {
+            onlineUuids = List.of();
+        }
+    }
+
+    /** 当前在线玩家的 UUID（排序后，便于比较变化）。 */
+    public List<String> onlineUuids() {
+        final MinecraftServer mc = server;
+        if (mc == null) {
+            return List.of();
+        }
+        final List<String> now = computeOnline();
+        onlineUuids = now;
+        return now;
+    }
+
+    private List<String> computeOnline() {
+        final MinecraftServer mc = server;
+        if (mc == null) {
+            return List.of();
+        }
+        final List<String> list = new ArrayList<>();
+        for (ServerPlayerEntity p : mc.getPlayerManager().getPlayerList()) {
+            list.add(p.getUuidAsString());
+        }
+        Collections.sort(list);
+        return List.copyOf(list);
+    }
+
+    /**
+     * 每 2 秒比一次在线名单，变了就通知订阅者（SSE 里推一条 {@code presence}）。
+     *
+     * <p>不挂玩家上下线事件：成分不同（假玩家、断线重连）时事件会漏，轮询一次列表最省心，
+     * 一个 sv 也就几十个人。</p>
+     */
+    private synchronized void startTicker() {
+        if (ticker != null) {
+            return;
+        }
+        ticker = new Thread(() -> {
+            while (server != null) {
+                try {
+                    Thread.sleep(2_000L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                final List<String> now = computeOnline();
+                if (!now.equals(onlineUuids)) {
+                    onlineUuids = now;
+                    for (Consumer<List<String>> l : presenceListeners) {
+                        try {
+                            l.accept(now);
+                        } catch (Exception ignored) {
+                            // 单个订阅者出错不影响别人
+                        }
+                    }
+                }
+            }
+        }, "CaihongChatroom-Presence");
+        ticker.setDaemon(true);
+        ticker.start();
+    }
+
+    public void addPresenceListener(Consumer<List<String>> listener) {
+        presenceListeners.add(listener);
+    }
+
+    public void removePresenceListener(Consumer<List<String>> listener) {
+        presenceListeners.remove(listener);
     }
 
     public int onlineCount() {
@@ -127,6 +205,14 @@ public final class ChatService {
      * @throws IllegalStateException 触发限流、重复或内容为空
      */
     public ChatStore.Entry sendFromWeb(String key, String name, UUID uuid, String raw, long replyTo) {
+        return sendFromWeb(key, name, uuid, raw, replyTo, "");
+    }
+
+    /**
+     * @param tagColor 游客的标签底色（服务端按 IP 算好写进记录）；登录用户留空，由头像平均值决定
+     */
+    public ChatStore.Entry sendFromWeb(String key, String name, UUID uuid, String raw, long replyTo,
+                                      String tagColor) {
         final String text = truncate(clean(raw));
         if (text.isEmpty()) {
             throw new IllegalStateException("内容为空");
@@ -146,7 +232,7 @@ public final class ChatService {
         lastSend.put(key, now);
         lastText.put(key, new LastSent(text, now));
         final ChatStore.Entry entry = publish(store.add("web", name,
-                uuid == null ? "" : uuid.toString(), text, target));
+                uuid == null ? "" : uuid.toString(), text, target, tagColor));
         mirrorToGame(entry);
         return entry;
     }
