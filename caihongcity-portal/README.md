@@ -35,6 +35,18 @@
 页面侧的路径（`/`、`/login`、`/verify`、`/chat/`、`/custom.css`、`/hero.jpg`、`/portal-api.js` 等）
 由网页端提供；两边同源部署时，浏览器只看得到网页端那一层。
 
+## 三种部署形态
+
+登录不是「装了就能用」，两个仓库各管一半：
+
+| 形态 | 现象 | 原因 |
+| --- | --- | --- |
+| 只有网页端（模组没装） | 页面照常打开；点登录时提示「**没有配置登录功能**」，`/api/*`、`/chat/api/*` 回 `503 no_backend` | 网页端没有任何数据后端 |
+| 只有模组（网页端没部署） | 不报错、也不产生效果：`/api/*`、`/chat/api/*` 正常，`/`、`/login`、`/chat/` 一律 404；`/account code` 仍会发码，但没人能提交 | 本模组只出数据、不出页面 |
+| 双端齐全 | 登录、发消息、看地图都可用 | 网页端把 `/api/*` 反代到 `8890` |
+
+网页端配了后端但模组没起时，它会回 `503 backend_unreachable`「登录服务没有启动」——和上表第一行的「没有配置登录功能」是两种码，别混。本模组侧零配置也能起：`public_url` 为空只在控制台提一句，不影响任何接口。
+
 ## 登录态
 
 - 登录成功后下发 `cc_portal` Cookie（`HttpOnly; SameSite=Lax`，`public_url` 是 `https://` 时再加 `Secure`），所有接口共用这一份会话。
@@ -333,6 +345,8 @@
 ```
 
 ## 变更记录
+
+- 2026-12-27：补「三种部署形态」一节（只有网页端 / 只有模组 / 双端齐全分别是什么现象），并说明 `backend_unreachable` 与 `no_backend` 两种码的区别。本模组代码未改动：`public_url` 为空只影响验证链接前缀，不影响接口。
 
 - 2026-12-26：**新增游戏内登录码（配对码）**，注册不再必须配第三方验证。`/account code` 发 8 位 Crockford Base32 码（默认 5 分钟、一次性、每玩家同时一个），只私聊给本人、不进日志与聊天记录；网页端在登录页「用游戏内登录码」提交 `POST /api/pair {code,password}` 即建号并当场发会话，已有账号时同一动作变为**重设密码**（吊销全部旧会话）。新增 `CodeStore`（`config/caihongcity-portal/codes.json`，只存 HMAC-SHA256(码, `pairing.code_secret`)，40 bit 的码用 HMAC 而不是普通加盐哈希，避免文件泄漏后被离线爆破）；`PortalConfig` 新增 `pairing.{enabled,code_ttl_seconds,max_attempts,window_seconds,code_secret}`，老配置自动补写并生成密钥。`/account change` 在启用登录码时改为游戏内直接生效（不再走浏览器），`/account create` 变成可选路径。**防 execute 冒充**共四道：`execute/function` 包装拒绝、命令源必须有玩家实体、命令源名字必须等于角色名（`execute as` 换实体不换名字）、角色必须有真实客户端连接（挡 FakePlayer）；控制台执行实测被拒。`/api/state` 增加 `pairing.{enabled,codeTtlSeconds}`；`registrationEnabled` 在启用登录码时为真。同源检查增加 `X-Forwarded-Host` 与 `public_url` 候选，修复经网页端反代时 POST 一律 403 的问题。
 

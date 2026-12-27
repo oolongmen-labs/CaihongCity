@@ -30,6 +30,7 @@
 
 | 环节 | 状态 | 说明 / 证据 |
 |---|---|---|
+| 部署形态自洽（只有网页端 / 只有模组 / 双端齐全） | ✅ 实测 | 只有网页端：四页 200、`/api/state` 与 `POST /api/login` 回 `503 no_backend`「没有配置登录功能」、`/dynmap/` 404 文本；只有模组：`/`、`/login`、`/chat/` 404 而 `/api/state`、`/chat/api/state` 200，无副作用；双端齐全：`/api/state` 200、`POST /api/pair` 401（无效码）、`POST /api/login` 401（错密码）、`/dynmap/` 200 |
 | 单端口宿主（默认 `8890`） | ✅ 已实现 | `com.sun.net.httpserver` 单实例；门户与内置聊天室共用，测试服 `ss -ltn` 只见 8890 |
 | 子模块注册与路由（`/map/`、`/chat/`） | ✅ 已实现 | `Portal.match()` 前缀分发；`/api/state` 返回已挂模块 |
 | 注册（主路径）：游戏内登录码 | ✅ 实测 | `/account code` 发 8 位码（300 秒、一次性、每玩家一个、只私聊）→ `POST /api/pair` 建号并当场发 Cookie；`accounts.json` 里 `verified_via=pairing`；同一码二次使用 401 |
