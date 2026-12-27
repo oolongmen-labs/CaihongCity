@@ -1,6 +1,6 @@
 package com.caihongcity.currency;
 
-import com.caihongcity.currency.api.CurrencyApi;
+import com.caihongcity.currency.Denominations;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -20,7 +20,7 @@ import net.minecraft.text.Text;
  * 钱包的“箱格视图”：把 {@code Contents} 里的 {@code {currency,id,denom,count}}
  * 摊成若干个最多 64 张的物品栈，让原版 9×3 箱子界面直接读写。
  *
- * <p>与钢云纪元 {@code WalletInventory} 是同一套 NBT 语义，所以两个钱包可以互换内容：
+ * <p>NBT 语义在清空货币系统时保持不变，所以旧存档里的钱包打开后内容照旧：
  * <ul>
  *   <li>每次 {@link #setStack} 立刻写回钱包 NBT，玩家中途下线/切维度不会丢东西；</li>
  *   <li>同一面额超过 64 张会摊到多格；一页 27 格放不下的部分留在缓冲里，仍参与写回，
@@ -51,7 +51,7 @@ public final class WalletInventory implements Inventory {
             int denom = entry.getInt(WalletItem.DENOMINATION);
             int count = entry.getInt(WalletItem.COUNT);
             ItemStack probe = probeStack(entry.getString(WalletItem.ID), denom);
-            if (probe.isEmpty() || count <= 0 || CurrencyApi.denominationOf(probe) <= 0) {
+            if (probe.isEmpty() || count <= 0 || Denominations.denominationOf(probe) <= 0) {
                 foreignEntries.add(entry.copy());
                 continue;
             }
@@ -76,9 +76,9 @@ public final class WalletInventory implements Inventory {
         if (item == net.minecraft.item.Items.AIR) {
             return ItemStack.EMPTY;
         }
-        if (CurrencyApi.isAllowedDenomination(denom)) {
+        if (Denominations.isAllowedDenomination(denom)) {
             try {
-                return CurrencyApi.create(item, denom, 1);
+                return Denominations.create(item, denom, 1);
             } catch (IllegalArgumentException e) {
                 return ItemStack.EMPTY;
             }
@@ -109,7 +109,7 @@ public final class WalletInventory implements Inventory {
             if (stack == null || stack.isEmpty()) {
                 continue;
             }
-            int denom = CurrencyApi.denominationOf(stack);
+            int denom = Denominations.denominationOf(stack);
             if (denom <= 0) {
                 continue;
             }
@@ -209,13 +209,13 @@ public final class WalletInventory implements Inventory {
             }
         }
         Map<Integer, Integer> order = new HashMap<>();
-        List<Integer> ladder = CurrencyApi.allowedDenominations();
+        List<Integer> ladder = Denominations.allowedDenominations();
         for (int i = 0; i < ladder.size(); i++) {
             order.put(ladder.get(i), i);
         }
         nonEmpty.sort((a, b) -> Integer.compare(
-                order.getOrDefault(CurrencyApi.denominationOf(a), Integer.MAX_VALUE),
-                order.getOrDefault(CurrencyApi.denominationOf(b), Integer.MAX_VALUE)));
+                order.getOrDefault(Denominations.denominationOf(a), Integer.MAX_VALUE),
+                order.getOrDefault(Denominations.denominationOf(b), Integer.MAX_VALUE)));
         buffer.clear();
         buffer.addAll(nonEmpty);
     }
@@ -243,7 +243,7 @@ public final class WalletInventory implements Inventory {
         if (stack == null || stack.isEmpty()) {
             return true;
         }
-        return CurrencyApi.denominationOf(stack) > 0;
+        return Denominations.denominationOf(stack) > 0;
     }
 
     @Override

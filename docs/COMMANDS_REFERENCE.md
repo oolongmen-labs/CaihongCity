@@ -132,7 +132,8 @@ version
 
 ## 六、规划中、**尚未实现**的命令
 
-`COMMANDS.md` 里写了设计，但代码里还没有注册。现在输入会得到「未知的命令参数」或「未知命令」（测试服实测 `/caihong transit`、`/caihong currency balance` 均如此）：
+`COMMANDS.md` 里写了设计，但代码里还没有注册。现在输入会得到「未知的命令参数」或「未知命令」（测试服实测 `/caihong transit`、`/caihong currency balance` 均如此）。
+其中 `currency` 一组**已作废**（2026-12-27 货币模块清空为展品态），不会再实现：
 
 ```
 /caihong currency balance|give|take|grant

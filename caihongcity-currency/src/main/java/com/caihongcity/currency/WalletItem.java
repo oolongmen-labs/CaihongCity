@@ -1,6 +1,6 @@
 package com.caihongcity.currency;
 
-import com.caihongcity.currency.api.CurrencyApi;
+import com.caihongcity.currency.Denominations;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.entity.player.PlayerEntity;
@@ -23,18 +23,17 @@ import net.minecraft.world.World;
  * 条目按 (物品 id, 面额) 分组——同一种物品的不同面额是两条独立记录。
  * 余额 = Σ 面额 × 张数；旧数据缺 {@code denom} 时按物品默认面额回退。
  *
- * <p><b>为什么条目里要有 {@code currency}</b>：钢云纪元的 {@code SteelWalletItem}
- * 用同一个 {@code Contents} 结构，但它的条目多一个 {@code currency}（货币 id）。
- * 两边钱包可以同时存在、内容语义一致，所以本模组写入条目时必须带上该字段；
- * 读到旧格式（缺 {@code currency}）时仍按 (id, denom) 匹配，并在下次写入/合并时补齐。
+ * <p><b>为什么条目里仍有 {@code currency}</b>：这是 2026-12-27 清空货币系统前的旧存档字段。
+ * 钢云纪元已取消货币兼容，本模块也不再对外互通，但为了旧钱包读得出来、也不必迁移数据，
+ * 写入时照旧带上该字段；读到旧格式（缺 {@code currency}）时按 (id, denom) 匹配并顺手补齐。
  *
  * <p>交互：另一只手拿货币 → 存入；普通右键 → 打开 9×3 箱格界面（格子背后是
  * {@link WalletInventory}，每次改动立刻写回 NBT）；潜行 + 右键 → 快捷取出面额最大的一叠。
- * 与钢云纪元 {@code steelcloud:wallet} 的交互与 NBT 完全一致。
+ * 本模块现为展品态：物品与交互保留，便于旧存档继续使用，不再参与任何经济系统。
  */
 public class WalletItem extends Item {
     public static final String CONTENTS = "Contents";
-    /** 货币 id（与钢云纪元 SteelWalletItem 同名字段，值为 {@code caihongcity:chb} 这类 id）。 */
+    /** 条目里的货币 id（旧存档字段，值为 {@code caihongcity:chb} 这类 id）。 */
     public static final String CURRENCY = "currency";
     public static final String ID = "id";
     public static final String DENOMINATION = "denom";
@@ -132,18 +131,18 @@ public class WalletItem extends Item {
     }
 
     /**
-     * 造一叠纸币。阶梯内的面额走 {@link CurrencyApi#create}（校验 + 写 NBT）；
-     * 阶梯外的历史面额（早期版本留下的）直接按原数值写 NBT——这类纸币在彩虹市与钢云
-     * 都按 0 值处理（{@link CurrencyApi#denominationOf} 返回 0），但要能取出来，
+     * 造一叠纸币。阶梯内的面额走 {@link Denominations#create}（校验 + 写 NBT）；
+     * 阶梯外的历史面额（早期版本留下的）直接按原数值写 NBT——这类纸币按 0 值处理
+     * （{@link Denominations#denominationOf} 返回 0），但要能取出来，
      * 不能因为校验把旧钱卡死在钱包里，更不能抛异常。
      */
     private static ItemStack stackOf(Item item, int denomination, int count) {
-        if (CurrencyApi.isAllowedDenomination(denomination)) {
-            return CurrencyApi.create(item, denomination, count);
+        if (Denominations.isAllowedDenomination(denomination)) {
+            return Denominations.create(item, denomination, count);
         }
         ItemStack stack = new ItemStack(item, count);
         NbtCompound nbt = new NbtCompound();
-        nbt.putInt(CurrencyApi.NBT_DENOMINATION, denomination);
+        nbt.putInt(Denominations.NBT_DENOMINATION, denomination);
         stack.setNbt(nbt);
         return stack;
     }
@@ -158,7 +157,7 @@ public class WalletItem extends Item {
         if (wallet == currency) {
             return 0;
         }
-        int denomination = CurrencyApi.denominationOf(currency);
+        int denomination = Denominations.denominationOf(currency);
         if (denomination <= 0) {
             return 0;
         }
@@ -177,7 +176,7 @@ public class WalletItem extends Item {
         if (count <= 0) {
             return;
         }
-        int value = denomination > 0 ? denomination : CurrencyApi.defaultValue(itemId).orElse(0);
+        int value = denomination > 0 ? denomination : Denominations.defaultValue(itemId).orElse(0);
         if (value <= 0) {
             return;
         }
@@ -209,7 +208,7 @@ public class WalletItem extends Item {
             return 0;
         }
         Identifier itemId = Registries.ITEM.getId(item);
-        int value = denomination > 0 ? denomination : CurrencyApi.defaultValue(itemId).orElse(0);
+        int value = denomination > 0 ? denomination : Denominations.defaultValue(itemId).orElse(0);
         NbtCompound nbt = wallet.getNbt();
         if (nbt == null || !nbt.contains(CONTENTS)) {
             return 0;
@@ -283,6 +282,6 @@ public class WalletItem extends Item {
                 return value;
             }
         }
-        return CurrencyApi.defaultValue(Identifier.tryParse(entry.getString(ID))).orElse(0);
+        return Denominations.defaultValue(Identifier.tryParse(entry.getString(ID))).orElse(0);
     }
 }

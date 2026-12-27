@@ -1,6 +1,6 @@
 # CaihongCity
 
-彩虹市：独立于钢云纪元的货币与城市玩法，多模块子母项目。
+彩虹市：创造模式城建整合包的多模块子母项目（货币模块已于 2026-12-27 清空为展品态）。
 
 > 本文件为双语：上半为中文，English version below；更新日志只保留中文，放在文件最末尾。
 
@@ -8,7 +8,7 @@
 
 | 模块 | id | 职责 |
 | --- | --- | --- |
-| 货币 | `caihongcity-currency` | 彩虹币物品、钱包、面额与支付（可在其他整合包单独引用） |
+| 货币 | `caihongcity-currency` | **展品态（2026-12-27 清空）**：只留彩虹币与钱包两个物品、贴图与提示框，让旧存档照常可用；不再提供货币 API、不与其它模组互通、不再发启动资金。彩虹币后续改为数据化抽象货币，见 [`docs/CURRENCY_API.md`](docs/CURRENCY_API.md) 顶部的作废说明 |
 | 地图 | `caihongcity-map` | MTR 4.0.5 附属模组：把 MTR 网页线路图整页替换为可自定义页面，含 RMP 导入与两图车站绑定，见 [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | 地图 · 线路图工具（OPanel 扩展） | `caihongcity-map-opanel` | 把线路图工具作为一页挂进 OPanel 仪表板；未装 OPanel 时由地图模组的独立端口提供同一套功能 |
 | 交通 | `caihongcity-transit` | 独立子模组：只管交通玩法，与地图**互不依赖**；当前为骨架，见 [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
@@ -18,11 +18,15 @@
 
 ## 彩虹币
 
+> **已作废（2026-12-27）**：钢云纪元取消了与彩虹市的货币兼容，彩虹市本身是创造模式城建整合包，彩虹币将改成「抽象数据」而不是物品。因此货币模块已清空：删掉面值 API（`api/CurrencyApi`）、钢云兼容层（`compat/SteelCloudCompat`）、开局发放（`FirstJoinGrant` / `GrantedPlayersState`）。下面这段保留原文，只作历史参考；现存物品与钱包仅作**展品**，旧存档照常能开能取。
+
 - 物品 ID：`caihongcity:chb`（Mc 的 Identifier 强制小写，**不能**写成 `caihongcity:CHB`），代码常量名仍用 `CHB`
 - 面额：阶梯 **100 / 50 / 20 / 10 / 5 / 1**，单张默认 100；面额写在物品栈 NBT `Denomination`，阶梯外的值按 0 处理
 - 命名空间固定在 `caihongcity`，不借用钢云纪元的命名空间
 
 ## 与钢云纪元的兼容
+
+> **已取消（2026-12-27）**：这一节描述的互通已随货币模块清空一起移除，下方内容仅作历史参考。
 
 - 两边共用物品 id `caihongcity:chb`：装了 `caihongcity-currency`，钢云纪元不再重复注册彩虹币；彩虹市注册前也会先查注册表，已被注册就直接复用
 - 面额阶梯、NBT 键（`Denomination`）与钢云 `RainbowCurrency` 逐值一致；新增面额必须两边同时改
@@ -132,7 +136,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 | 版本号规则 | `docs/VERSIONING.md` | 母项目与子项目共用版本号的格式、递增与跨仓库契约 | 发版、改版本号或判断是否算不兼容改动 |
 | 命令总表 | `docs/COMMANDS_REFERENCE.md` | **已经实现**的每条命令：端（客户端/服务端）、权限、参数、执行后的效果、被拒的情况 | 想知道「有没有命令」「这条命令到底干什么」 |
 | 命令规范 | `docs/COMMANDS.md` | `/caihong <module>` 命名规则、现有命令、`/account` 例外 | 新增/修改命令之前 |
-| 货币 API | `docs/CURRENCY_API.md` | 面额阶梯、NBT `Denomination`、钱包格式、跨模组货币契约 | 改货币物品、面额、钱包或对接其他模组 |
+| 货币 API（**已作废**） | `docs/CURRENCY_API.md` | 面额阶梯、NBT `Denomination`、钱包格式、跨模组货币契约 | 只在查货币系统历史时看；现为展品态，无对外契约 |
 | 地图模块 | `caihongcity-map/README.md` | 地图功能、安装、MTR 兼容、门户可选关系 | 安装/使用地图，或判断功能归属 |
 | 自定义线路图 | `caihongcity-map/CUSTOMIZE.md` | 首页来源、`config.json`、换肤/整页替换/随包默认 | 改线路图页面或排查“改动没生效” |
 | 地图发布文案 | `caihongcity-map/MODRINTH.md` | Modrinth 标题、摘要、分类、环境与许可文案 | 发布/更新 Modrinth 页面 |
@@ -172,7 +176,7 @@ JDK 17；wrapper 用 Gradle 8.10 官方分发源。
 
 # CaihongCity (English)
 
-Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi-module parent project with sub-projects.
+Rainbow City: a multi-module parent project for a creative-mode city-building modpack (the currency module was cleared to exhibit-only on 2026-12-27).
 
 > Chinese version above, English version here. Changelog is kept in Chinese only, at the end of this file.
 
@@ -180,7 +184,7 @@ Rainbow City: currency and city gameplay, independent of Steelcloud Era. A multi
 
 | Module | id | Responsibility |
 | --- | --- | --- |
-| Currency | `caihongcity-currency` | Rainbow currency item, wallet, denominations and payments (can be referenced standalone from other modpacks) |
+| Currency | `caihongcity-currency` | **Exhibit only (cleared 2026-12-27)**: keeps just the rainbow coin and wallet items, textures and tooltips so old saves still work; no currency API, no cross-mod compatibility, no starting-funds grant. The currency will become abstract data later, see the deprecation notice at the top of [`docs/CURRENCY_API.md`](docs/CURRENCY_API.md) |
 | Map | `caihongcity-map` | Add-on for MTR 4.0.5: replaces MTR's web map page with a customizable page, including RMP import and station binding between the two maps, see [`caihongcity-map/README.md`](caihongcity-map/README.md) |
 | Map · route tool (OPanel extension) | `caihongcity-map-opanel` | Mounts the route tool as a page inside the OPanel dashboard; without OPanel the map mod serves the same tool on its own port |
 | Transit | `caihongcity-transit` | Independent sub-module: transit gameplay only, **no** dependency in either direction with the map; currently a skeleton, see [`caihongcity-transit/README.md`](caihongcity-transit/README.md) |
@@ -190,11 +194,15 @@ Planned modules (not created yet): city, commerce.
 
 ## Rainbow currency
 
+> **Deprecated (2026-12-27)**: Steelcloud Era dropped currency compatibility, and CaihongCity is a creative-mode city-building pack, so the rainbow currency will become abstract data instead of an item. The module has been cleared: the denomination API (`api/CurrencyApi`), the Steelcloud compatibility layer (`compat/SteelCloudCompat`) and the first-join grant (`FirstJoinGrant` / `GrantedPlayersState`) are gone. The text below is kept for history only; the remaining items and wallet are **exhibits** and old saves keep working.
+
 - Item ID: `caihongcity:chb` (Minecraft's Identifier is lowercase-only, **never** `caihongcity:CHB`); the code constant is still named `CHB`
 - Denominations: **100 / 50 / 20 / 10 / 5 / 1**, a single item defaults to 100; the denomination lives in stack NBT `Denomination`, values outside the ladder are treated as 0
 - Namespace is fixed to `caihongcity`; Steelcloud Era's namespace is never borrowed
 
 ## Compatibility with Steelcloud Era
+
+> **Removed (2026-12-27)**: the interoperability described here went away with the cleared currency module; the text below is historical.
 
 - Both sides share item id `caihongcity:chb`: with `caihongcity-currency` installed, Steelcloud Era skips registering the currency; CaihongCity also checks the registry first and reuses an existing registration
 - Denomination ladder, NBT key (`Denomination`) and Steelcloud's `RainbowCurrency` match value for value; a new denomination must be changed on both sides
@@ -348,6 +356,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-27：**货币模块清空为「展品态」**（钢云纪元已取消与彩虹市的货币兼容；彩虹市是创造模式城建整合包，彩虹币将改成抽象数据而非物品）。删除 `api/CurrencyApi`（对外面值契约）、`compat/SteelCloudCompat`（含 `SERVER_STARTING` 补注册）、`FirstJoinGrant` / `GrantedPlayersState`（开局发放），`fabric.mod.json` 去掉 `suggests: steelcloud-core`；面额读写内联为模块私有的 `Denominations`（不再是 API，也不写任何跨模组契约），物品、钱包、贴图模型、创造标签页与提示框**原样保留**，钱包 `Contents` 与 `Denomination` 的 NBT 一个字节没动、旧存档无需迁移，玩家提示框新增一行「展品」说明。文档按「保留原文、标注已作废」处理：`docs/CURRENCY_API.md` 顶部加作废说明，README 与 COMMANDS 的货币段落加提示。实测（测试服，仅 `caihongcity-currency` 新装）：起服日志 `CaihongCity currency in exhibit mode: chb=caihongcity:chb wallet=caihongcity:wallet ladder=[100, 50, 20, 10, 5, 1] (no economy API, no cross-mod compatibility, no first-join grant)`、`Done (…)!`、无异常；控制台 `summon` 出 `caihongcity:chb`（带 `Denomination:50/CustomModelData:50`）与 `caihongcity:wallet`（带 `Contents:[{currency,id,denom:100,count:5}]`）均成功，`data get entity` 读回的 NBT 与写入一致。
+
 - 2026-12-27：**模组端线路图两页去掉原生 `confirm` 与原生下拉**。`caihongcity_map/tool/index.html` 与 `caihongcity_map/examples/index.html` 内联了一份与网页仓库同源的 `ui/cc-ui.js`（两端各一份，注释里写明改的时候一起改）：4 处「清理多对一 / 按站名重建 / 按预览绑定整条交路 / 回到第 N 步」和示例页 1 处「按站名重建线路图绑定」全部改成 `await ccUI.confirm(...)`（所在函数同时改 `async`），弹窗是自制的深/浅色对话框，键盘与点遮罩都能用。工具页原本已有一套自带搜索框的自定义下拉（`.sf-*`），因此给它的 `select` 打上 `data-cc-skip`，不再让组件叠一层；示例页的 `#dim`、`.tsel`、`#rmpStyleSel` 这些仍是原生下拉，交给组件换肤——原生 `select` 留在 DOM 里当数据源，`.value` 与 `change` 监听照旧。配色只认页面自己声明的主题（工具页标 `<html data-cc-theme="light">`，示例页自带 `data-theme`），不继承正文色变量，避免深色页借到浅色正文色。实测（测试服 8899，Chromium + CDP）：工具页下拉 8 个全部由 `searchify` 接管、`ccUI.sel` 0 个且无脚本报错，点「清理多对一」弹出浅色自制确认框、文案逐字一致、点「取消」不改数据；示例页 5 个原生下拉全部换成自制按钮（标签与宽度跟原生一致），「车站样式」展开的菜单底色 `rgb(255,255,255)`、文字 `rgb(27,36,52)`，选中项写回 `#rmpStyleSel.value`，「按站名重建」同样弹自制确认框。
 
 - 2026-12-27：**聊天消息带身份色标签**（`在线 / 离线 / 游客`，为网页加辨识度）。玩家标签底色 = **头像各像素颜色的平均值**（服务端按 `avatar_url` 异步拉头像、`ImageIO` 现算，跳过透明像素；取不到时用 UUID 推出的稳定色），结果缓存在 `config/caihongcity-chatroom/tag-colors.json`；游客底色 = **来源 IPv4 后三段各加 `0x22`**（`123.45.67.89 → 2D4359 + 222222 = 4F657B`，超 255 钳位，非 IPv4 退化成地址稳定色），发消息时算好写进记录的 `tag_color`，以后 IP 变了颜色不跟着变。标签文字按亮度 `0.299R+0.587G+0.114B` 与 `0x88` 比较取黑/白。`/chat/api/state` 增 `onlineUuids`、SSE 增命名事件 `presence`（每 2 秒比一次名单，变了才推），网页据此把标签在「在线 / 离线」之间翻面；每条消息 JSON 增 `tagColor`。实测：本机 `127.0.0.1` → `#222223`、`123.45.67.89` → `#4F657B`、`200.200.200.200` → `#EAEAEA`（黑字）；左黑右白头像 → `#7F7F7F`（白字）并落盘；网页端底色、文字色、在线↔离线翻面均正确。
@@ -368,4 +378,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-13：自定义样式改为**按模块分文件**：门户页面用 `config/caihongcity-portal/pages/custom.css`（`/custom.css`），反代的地图页单独用 `pages/maps.css`（`/maps.css`），聊天室用自己模组的 `config/caihongcity-chatroom/custom.css`（门户模式 `/chat/custom.css`、独立模式 `/custom.css`），三者互不共用。
 - 2026-12-13：门户新增**样式自定义** `config/caihongcity-portal/pages/custom.css`：首启生成带注释模板、每次请求重读、写进 `</head>` 末尾，自动挂到大厅 / 登录 / 验证、反代的 dynmap / squaremap / MTR 页面与挂载的聊天室；内置页把颜色、圆角、内容宽度、头图高度抽成 CSS 变量，`<body>` 加 `cc-page-<页面>` 标识便于分页覆盖。聊天室独立模式另有 `config/caihongcity-chatroom/custom.css`。整页替换能力保留，二者可叠加。
 - 2026-12-13：门户内置页统一改为**浅色主题 + 顶部头图**：新增 `/hero.jpg` 路由（可用 `config/caihongcity-portal/pages/hero.*` 覆盖，内置一张方块风占位图，91 KB），头图向下渐隐到白色、正文卡片压在渐变下沿，其余区域纯白；大厅 / 登录 / 验证三页共用同一套头图、配色与卡片规格。
-- 2026-12-12：新增 [`docs/COMMANDS_REFERENCE.md`](docs/COMMANDS_REFERENCE.md) **命令总表**：`/account create|change`、`/caihong chat url`（`/chc` 别名）、`/caihongmap`（`/caihongtransit` 别名，7 个子命令 + 仅 CLI 的 `bind` 系列）、客户端 `/caihong assets[ sync]`，逐条写清端、权限、参数、效果与拒绝条件；并标注 `currency`/`projector`/`debug`/`caihong transit` 尚未实现。测试服实测 `/caihongmap help`、`/chc chat url`、未实现命令报错行为与 `pending_minutes=15`、`min_password_length=8` 默认值。

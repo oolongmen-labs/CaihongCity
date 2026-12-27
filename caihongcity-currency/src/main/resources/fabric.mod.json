@@ -3,7 +3,7 @@
   "id": "caihongcity-currency",
   "version": "${version}",
   "name": "CaihongCity Currency",
-  "description": "彩虹市：货币 —— 彩虹币与钱包",
+  "description": "彩虹市：货币（展品态）—— 彩虹币与钱包仅作展品保留，旧存档照常可用；模块不再提供货币 API、不与其它模组互通，彩虹币后续将改为数据化抽象货币",
   "authors": ["拉面", "乌龙"],
   "license": "All Rights Reserved",
   "icon": "assets/caihongcity-currency/icon.png",
@@ -17,8 +17,5 @@
     "fabric-api": "*",
     "minecraft": "~1.20.1",
     "java": ">=17"
-  },
-  "suggests": {
-    "steelcloud-core": ">=0.1.0"
   }
 }

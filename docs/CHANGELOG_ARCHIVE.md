@@ -103,3 +103,4 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
 
 - 2026-12-12：聊天室消息带头像（登录用户按服务器登录方式取 mc-heads / LittleSkin，失败退回首字方块），未登录发言显示为「访客」且无头像；`require_login_to_read=true` 改为「访客只读」而不拦访问。
 - 2026-12-12：门户**默认不拦截**「需登录」子页面的访客：`requiresLogin` 降级为大厅角标，拦截能力保留为 `Portal.ensureLogin`，由模块自行调用。
+- 2026-12-12：新增 [`docs/COMMANDS_REFERENCE.md`](docs/COMMANDS_REFERENCE.md) **命令总表**：`/account create|change`、`/caihong chat url`（`/chc` 别名）、`/caihongmap`（`/caihongtransit` 别名，7 个子命令 + 仅 CLI 的 `bind` 系列）、客户端 `/caihong assets[ sync]`，逐条写清端、权限、参数、效果与拒绝条件；并标注 `currency`/`projector`/`debug`/`caihong transit` 尚未实现。测试服实测 `/caihongmap help`、`/chc chat url`、未实现命令报错行为与 `pending_minutes=15`、`min_password_length=8` 默认值。

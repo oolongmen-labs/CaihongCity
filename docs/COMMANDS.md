@@ -13,7 +13,7 @@
 
 | 子项目 | 命令模块名 | 状态 |
 | --- | --- | --- |
-| `caihongcity-currency` | `currency` | 已有物品，命令待补 |
+| `caihongcity-currency` | `currency` | 展品态（2026-12-27 清空），命令作废、待数据化后重设 |
 | `caihongcity-map` | `map` | 已有 `/caihongmap`（`/caihongtransit` 为兼容别名） |
 | `caihongcity-transit` | `transit` | 骨架，命令待玩法落地 |
 | `caihongcity-portal` | `chat` | 已有 `/caihong chat url`、`/caihong chat stats`、`/caihong chat delete <seq>`（聊天室已并入门户，`chat` 分支由门户注册） |
@@ -94,6 +94,8 @@
 ## 八、已定命令表
 
 ### currency
+
+> **已作废（2026-12-27）**：货币模块已清空为展品态，下面这几条命令**从未实现、也不会再实现**；彩虹币将改成数据化抽象货币后再重新设计命令。
 
 ```
 /caihong currency balance [<player>]                  查余额（缺省查自己）

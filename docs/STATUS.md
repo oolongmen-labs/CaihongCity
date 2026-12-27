@@ -138,14 +138,16 @@
 | 线路/车站/调度玩法 | ⛔ 未实现 | 只到骨架 |
 | 与 MTR / OPanel 对接 | ⛔ 未实现 | 待线路玩法落地 |
 
-### 6. 货币（彩虹币）
+### 6. 货币（彩虹币）—— 2026-12-27 起为展品态
+
+> 钢云纪元取消货币兼容、彩虹市要改成数据化抽象货币，本链路不再是「货币系统」，只剩物品展示。
 
 | 环节 | 状态 | 说明 / 证据 |
 |---|---|---|
-| 面额阶梯 + NBT `Denomination` | ✅ 已实现 | 见 `docs/CURRENCY_API.md` |
-| 钱包格式与跨模组契约 | ✅ 已实现 | 钢云纪元复用同一套 |
-| 与钢云纪元互认（`registerOrReuse`） | ✅ 已实现 | 两边都不重复注册 |
-| 贴图与 CustomModelData | 🟡 待实机 | 各面额视觉验收 |
+| 面值 API / 跨模组契约 | ⛔ 已删除 | `api/CurrencyApi`、`compat/SteelCloudCompat`、`FirstJoinGrant` 全部移除 |
+| 物品与钱包（展品） | ✅ 已实现 | 测试服日志 `CaihongCity currency in exhibit mode …`、`Done (…)`；`summon caihongcity:chb` / `caihongcity:wallet` 成功 |
+| NBT 兼容（`Denomination` / `Contents`） | ✅ 已实现 | `data get entity` 读回写入值完全一致，旧存档无需迁移 |
+| 贴图与 CustomModelData | 🟡 待实机 | 各面额视觉验收（未变） |
 
 ### 7. 跨仓库兼容（钢云纪元 / 瓶盖模组）
 
@@ -268,3 +270,4 @@
 | 2026-12-27 | 测试服：网页接口 8890 + 网页端 3142（Chromium CDP） | 通过 | 身份色标签：玩家 `#7F7F7F`（左黑右白头像）、游客 `#4F657B` / `#EAEAEA` / `#222223`，文字黑白按亮度切换；`tag-colors.json` 落盘；SSE 连上首条 `event: presence`；`#debug` 钩子手动注入在线名单验证「在线↔离线」翻面 |
 | 2026-12-27 | 测试服：网页接口 8890 + 网页端 3143/3144（纯网页端，Chromium CDP） | 通过 | 三条离线提示语：登录页按「登录」弹自制弹窗「服务器未配置游戏接口，请联系服务器管理员解决」；3143（`--guest-send on`）聊天页「您只能通过访客身份发言」、3144（`off`）「您无法发言，只能查看历史信息」，两态输入框均 `disabled` |
 | 2026-12-27 | 测试服：线路图工具 8899 + 示例页 8888（Chromium CDP） | 通过 | 原生控件清零：工具页 8 个下拉由自带 `searchify` 接管（`ccUI.sel` 0 个）、4 处确认弹自制框；示例页 5 个原生下拉全部换肤、浅色菜单 `rgb(255,255,255)`、选中写回 `#rmpStyleSel.value`；两页无脚本报错 |
+| 2026-12-27 | 测试服：货币模块清空为展品态（仅 `caihongcity-currency` 新装） | 通过 | 起服日志 `CaihongCity currency in exhibit mode: chb=caihongcity:chb wallet=caihongcity:wallet ladder=[100, 50, 20, 10, 5, 1] (no economy API, no cross-mod compatibility, no first-join grant)`、`Done (…)!`、无异常；控制台 `summon` 出 `caihongcity:chb`（`tag:{Denomination:50b,CustomModelData:50}` 解析为 50）与 `caihongcity:wallet`（`Contents:[{currency:"caihongcity:chb",id:"caihongcity:chb",denom:100,count:5}]`）均成功，`data get entity` 读回与写入一致 |
