@@ -191,6 +191,8 @@ JAVA_HOME=/path/to/jdk17 ./gradlew :caihongcity-map:build
 
 > 约定：每次改动都在此追加一条，并把新增能力同步写进上面的「功能」小节。
 
+- 2026-12-27：工具页与示例页不再使用原生 `confirm` 与原生下拉。两页内联 `ui/cc-ui.js`（与 `CaihongCity-Website/ui/cc-ui.js` 同源）：5 处确认框改 `await ccUI.confirm(...)`（函数随之改 `async`），示例页的 `#dim` / `.tsel` / `#rmpStyleSel` 由组件换肤（原生 `select` 仍作数据源，`.value`、`change` 不变），工具页因为已有自带搜索框的下拉而给 `select` 打 `data-cc-skip` 跳过换肤；工具页加 `<html data-cc-theme="light">` 让弹窗走浅色。
+
 - 2026-12-05（第十五轮）：**车站只随可见线路出现 + 两图车站一对一绑定**：
   - 站点渲染改成只画「至少有一条可见线路经过」的车站。线路不可见的两种来源都算：
     种类开关被关掉，或该班次在铁路仪表板里勾掉了「在线路图中显示」（回库线）。全部不可见 → 该站连站标都不画。

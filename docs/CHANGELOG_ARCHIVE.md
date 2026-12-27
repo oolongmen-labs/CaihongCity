@@ -102,3 +102,4 @@ README「变更记录」只保留最近 20 条，更早的整段移到这里，�
 - 2026-12-12：聊天室 `require_login_to_read` 默认改为 `true`（门户模式下看聊天需先登录）；门户新增页面 API `/portal-api.js`（`CaihongPortal.addLink` 等）与 `GET /api/links`，自定义大厅页一行即可加按钮。
 
 - 2026-12-12：聊天室消息带头像（登录用户按服务器登录方式取 mc-heads / LittleSkin，失败退回首字方块），未登录发言显示为「访客」且无头像；`require_login_to_read=true` 改为「访客只读」而不拦访问。
+- 2026-12-12：门户**默认不拦截**「需登录」子页面的访客：`requiresLogin` 降级为大厅角标，拦截能力保留为 `Portal.ensureLogin`，由模块自行调用。
