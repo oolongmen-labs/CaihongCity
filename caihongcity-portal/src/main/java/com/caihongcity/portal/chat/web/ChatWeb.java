@@ -265,15 +265,42 @@ public final class ChatWeb {
         }
     }
 
+    /**
+     * 同源检查：{@code Origin} 的主机名必须等于 {@code Host}、反代传来的 {@code X-Forwarded-Host}，
+     * 或配置里的网页端地址 {@code public_url} 之一。
+     *
+     * <p>网页端和模组同源部署时，浏览器发的是网页端地址，而模组自己看到的是反代后的 Host
+     * （或只看到 {@code 127.0.0.1:8890}），只看 {@code Host} 会把经网页端提交的请求全判成跨站。</p>
+     */
     private static boolean sameOrigin(HttpExchange exchange) {
         final String origin = exchange.getRequestHeaders().getFirst("Origin");
-        if (origin == null || origin.equals("null")) {
-            return origin == null;
+        if (origin == null) {
+            // 没有 Origin：同源的非 CORS 请求（部分浏览器/命令行）不提供，按放行处理
+            return true;
         }
-        final String host = exchange.getRequestHeaders().getFirst("Host");
         try {
-            return host != null && URI.create(origin).getAuthority() != null
-                    && URI.create(origin).getAuthority().equalsIgnoreCase(host);
+            final String authority = URI.create(origin).getAuthority();
+            if (authority == null) {
+                return false;
+            }
+            String configured = null;
+            try {
+                final String publicUrl = com.caihongcity.portal.PortalConfig.get().publicUrl();
+                if (!publicUrl.isBlank()) {
+                    configured = URI.create(publicUrl).getAuthority();
+                }
+            } catch (Exception ignored) {
+                // 配置还没初始化：只用请求头判断
+            }
+            for (String candidate : new String[]{
+                    exchange.getRequestHeaders().getFirst("Host"),
+                    exchange.getRequestHeaders().getFirst("X-Forwarded-Host"),
+                    configured}) {
+                if (candidate != null && !candidate.isBlank() && candidate.equalsIgnoreCase(authority)) {
+                    return true;
+                }
+            }
+            return false;
         } catch (Exception e) {
             return false;
         }

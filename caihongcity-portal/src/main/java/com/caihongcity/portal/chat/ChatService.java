@@ -110,15 +110,17 @@ public final class ChatService {
             throw new IllegalStateException("内容为空");
         }
         final long now = System.currentTimeMillis();
+        // 先看重复再看限流：窗口（3s）比冷却（默认 1s）长，反过来的话同内容重发只会被当成「太快」，
+        // 前端拿不到真正的原因（双击、断线重试都会落在这里）。
+        final LastSent prev = lastText.get(key);
+        if (prev != null && prev.text().equals(text) && now - prev.at() < DEDUPE_MS) {
+            throw new IllegalStateException("刚刚已经发过同样的内容");
+        }
         final Long last = lastSend.get(key);
         if (last != null && now - last < config.cooldownMs()) {
             throw new IllegalStateException("发得太快了，稍等一下");
         }
         final long target = resolveReply(replyTo);
-        final LastSent prev = lastText.get(key);
-        if (prev != null && prev.text().equals(text) && now - prev.at() < DEDUPE_MS) {
-            throw new IllegalStateException("刚刚已经发过同样的内容");
-        }
         lastSend.put(key, now);
         lastText.put(key, new LastSent(text, now));
         return publish(store.add("web", name, uuid == null ? "" : uuid.toString(), text, target));

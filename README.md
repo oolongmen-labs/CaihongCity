@@ -348,6 +348,8 @@ The changelog is kept in Chinese only, in the last section of this file.
 
 ## 变更记录（仅中文）
 
+- 2026-12-27：**聊天室功能补齐**（后端在模组、交互在网页端）。服务端：`/chat/api/send` 支持 `replyTo`（目标不存在/已撤回时降级为普通消息）、同作者 3 秒重复内容判为重发（判断移到限流之前）、`/caihong chat delete <seq>` 软删除并实时广播；`ChatWeb.sameOrigin` 改为认 `Host`/`X-Forwarded-Host`/`public_url`，修掉经网页端反代时 `POST /chat/api/send` 一律 403 的老问题。网页端 `chatroom/index.html` 重写：引用（点消息右侧 ↩、引用块可点回原处、目标被撤回后引用块自动变灰）、`@名前高亮`（点名字把 `@某人` 插进输入框）、撤回样式、未读计数与「回到最新」、断线横幅 + SSE 自动重连与轮询兜底、字数计数，全部 `textContent` 渲染防注入；同时删掉早就失效的「填昵称」独立模式弹窗与 `api/nick` 死代码。实测（测试服 8890 + 网页端 3142，Chromium CDP 真操作）：引用摘要正确、重复/限流两种原因分别命中、`replyTo:9999` 降级、撤回后引用块同步、未读计数 1→2 与点击回底、杀网页宿主后断线横幅出现且重启后自动恢复。
+
 - 2026-12-27：**登录的三种部署形态对齐**（模组端零改动，只补文档与网页端的降级提示）。只有网页端时页面照常打开，`/api/*`、`/chat/api/*` 回 `503 no_backend`「没有配置登录功能」，登录页收表单改说明卡、大厅顶部同步提示；只装模组时不报错、`/api/*` 与 `/chat/api/*` 正常、`/`、`/login`、`/chat/` 仍 404（`/account code` 能发码但没人能提交，属「没有任何效果」而非故障）；双端齐全时才真正可登录。网页端识别「配了后端但模组没跑」（`backend_unreachable`）与「网页端没配后端」（`no_backend`）两种码，分别说「登录服务没有启动」与「没有配置登录功能」。实测（`vm`，测试服 8890）：`--backend off` 下四页 200、`/api/state` 与 `POST /api/login` 503 `no_backend`、`/dynmap/` 404 文本；后端指向未启动的 8890 时 503 `backend_unreachable`；模组起来后 `/api/state` 200、`POST /api/pair` 401、`POST /api/login` 401、`/dynmap/` 200；只访问 8890 时 `/` `/login` `/chat/` 均 404 而 `/api/state` `/chat/api/state` 200。
 
 - 2026-12-26：**登录不再必须先配第三方验证**：新增游戏内登录码 `/account code` + `POST /api/pair`。玩家在聊天栏领一个 8 位码（5 分钟、一次性、只私聊给他本人），网页登录页「用游戏内登录码」里提交码并设密码即建号；已有账号时同一个动作就是重设密码（旧密码与全部旧会话立即失效）。码只存 HMAC 摘要（`pairing.code_secret`），`pairing.enabled` 可整体关掉。`/account change` 在启用登录码时改为游戏内直接生效；`/account create` 降级为可选。**防冒充**四道检查：`execute`/`function` 包装、必须有玩家实体、命令源名字必须等于角色名、必须有真实客户端连接（挡假玩家）——控制台实测被拒。顺带修掉经网页端反代时 `Origin` 与后端 `Host` 不一致导致所有 POST 403 的问题（同源检查接受 `X-Forwarded-Host` 与 `public_url`）。
@@ -384,5 +386,3 @@ The changelog is kept in Chinese only, in the last section of this file.
 - 2026-12-12：聊天室 `require_login_to_read` 默认改为 `true`（门户模式下看聊天需先登录）；门户新增页面 API `/portal-api.js`（`CaihongPortal.addLink` 等）与 `GET /api/links`，自定义大厅页一行即可加按钮。
 
 - 2026-12-12：门户 LittleSkin 登录新增**授权码流**（`flow=code`）：`/api/browser/start` + `/api/browser/callback`（`/api/microsoft/*` 保留别名），配置新增 `flow` / `client_secret` / `redirect_uri` / `authorization_endpoint` / `token_endpoint`，`auto` 时有 secret 走授权码流、无 secret 走设备码流；验证页按钮文案按 `title` 显示。详见 [`docs/PORTAL_YGGDRASIL_CONNECT.md`](docs/PORTAL_YGGDRASIL_CONNECT.md)。
-
-- 2026-12-12：对齐 **serverlang `0f0554c`**（它这次改了查找顺序、新增 `translateIn`、修了两参 `translate` 误绑）：我们的 `register(key, language, pattern)` 签名未变，代码无需改动；复验 `en_us` / `zh_cn` 双向通过、`serverlang missing` 无本模组 key。已知差异：控制台选 `zh_tw` 会落到 `en_us` 兜底（要繁体需补一张 `zh_tw.json`）。细节见 [`docs/SERVERLANG_COMPAT.md`](docs/SERVERLANG_COMPAT.md) 第 7 节。
